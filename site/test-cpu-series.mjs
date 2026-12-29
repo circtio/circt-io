@@ -15,14 +15,14 @@ const experiments = {
     assert.equal(await frame.getByLabel('Probe signal').inputValue(), 'alu__overflow');
     assert.equal(await frame.locator('.net-info output').innerText(), '1');
     assert.equal(await frame.locator('.waves [data-probe=active]').getAttribute('data-signal'), 'alu__overflow');
-    await edit(page, 'lhs', 127);
-    await edit(page, 'rhs', 1);
-    await edit(page, 'seek', 15);
+    assert.equal(await frame.getByLabel('First byte').inputValue(), '127');
+    assert.equal(await frame.getByLabel('Second byte').inputValue(), '1');
     await pin(frame, 'alu__result', '$80');
     await pin(page, 'alu__overflow', '1');
     await pin(page, 'alu__cout', '0');
     await press(frame, 'One clock');
     await show(frame, '[data-register="ACC"]', '$80');
+    await frame.getByText('Live · clock 16', { exact: true }).waitFor();
     await edit(page, 'lhs', 253);
     await edit(page, 'rhs', 3);
     await edit(page, 'seek', 15);
@@ -33,6 +33,11 @@ const experiments = {
     await pin(frame, 'alu__result', '$80');
     await pin(page, 'alu__overflow', '1');
     await page.locator('[data-alu-note]').filter({ hasText: 'Signed -128' }).waitFor();
+    await edit(page, 'lhs', 127);
+    await edit(page, 'rhs', 1);
+    await edit(page, 'seek', 15);
+    await pin(frame, 'alu__b', '$7F');
+    await pin(frame, 'alu__a', '$01');
   },
   async cpu8(page, frame) {
     await edit(page, 'seek', 18);
@@ -45,11 +50,17 @@ const experiments = {
     await pin(page, 'mem_write_en', '0');
   },
   async 'cpu8-display'(page, frame) {
-    await edit(page, 'seek', 25);
+    // The article already seeks to the write pulse on load. Exercise
+    // replay after the write, so the old sample cannot satisfy the wait.
+    await frame.getByText('Live · clock 25', { exact: true }).waitFor();
     await pin(page, 'mem_addr', '$0B2A');
     await show(frame, '[data-register="$0B2A"]', '$00');
     await press(frame, 'One clock');
+    await frame.getByText('Live · clock 26', { exact: true }).waitFor();
     await show(frame, '[data-register="$0B2A"]', '$58');
+    await edit(page, 'seek', 25);
+    await frame.getByText('Live · clock 25', { exact: true }).waitFor();
+    await show(frame, '[data-register="$0B2A"]', '$00');
     await press(frame, '# at (0, 0)');
     await edit(page, 'seek', 28);
     await pin(page, 'display', '$23');

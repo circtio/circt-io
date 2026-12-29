@@ -14,6 +14,13 @@ process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const web = resolve(process.env.CIRCT_WEB || '../circt-workspace/packages/circt-web');
 const out = resolve('_site');
 const read = path => readFile(path, 'utf8');
+// Some Pages redirects arrive over HTTP. The Ruby runtime requires a
+// secure context. Keep local servers and third-party embed origins intact.
+const securePage = html => html.replace('<head>', `<head><script>
+  if (location.protocol === 'http:' && (location.host === 'circt.io' || location.host === 'www.circt.io')) {
+    location.replace('https://circt.io' + location.pathname + location.search + location.hash);
+  }
+</script>`);
 const write = async (path, content) => {
   const file = join(out, path);
   await mkdir(dirname(file), { recursive: true });
@@ -37,7 +44,7 @@ function pinSources(html) {
     return prefix + pins.get(repo) + '/';
   });
 }
-const wrapper = await read('site/template.html');
+const wrapper = securePage(await read('site/template.html'));
 const catalog = JSON.parse(await read(fromWeb('dist/embed/v1/catalog.json')));
 if (!catalog.length) throw new Error('The v1 embed catalog is empty');
 const page = (page, path, title, description, content, extras = '') => {
@@ -62,12 +69,13 @@ if (full) {
   for (const file of await readdir(out, { recursive: true })) {
     if (!file.endsWith('.html')) continue;
     const input = await read(join(out,file));
-    const pinned = pinSources(input);
+    const pinned = securePage(pinSources(input));
     if (pinned !== input) await write(file, pinned);
   }
   await cp(fromWeb('dist'), join(out, 'simulator'), {
     recursive: true, filter: source => source !== fromWeb('dist/embed')
   });
+  await write('simulator/index.html', securePage(await read(fromWeb('dist/index.html'))));
   await write('.nojekyll', '');
 }
 await cp(fromWeb('dist/embed/v1'), join(out, 'embed/v1'), { recursive: true });

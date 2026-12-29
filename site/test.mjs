@@ -437,6 +437,30 @@ async function guides() {
   await page.close();
 }
 
+// The default Pages address can redirect a secure request to HTTP on
+// the custom domain. Test the real generated HTML without hitting DNS.
+async function secureLinks() {
+  const page = await browser.newPage();
+  try {
+    for (const [path, file] of [
+      ['/#cpu', 'index.html'],
+      ['/blog/cpu8-alu/#machine', 'blog/cpu8-alu/index.html'],
+      ['/docs/tools/embedding', 'docs/tools/embedding.html'],
+      ['/simulator/?example=half-adder', 'simulator/index.html']
+    ]) {
+      const html = await readFile('_site/' + file, 'utf8');
+      await page.route('**/*', route => {
+        if (!route.request().isNavigationRequest()) return route.abort();
+        return route.fulfill({ contentType: 'text/html', body: route.request().url().startsWith('http:') ? html : 'Secure' });
+      });
+      await page.goto('http://circt.io' + path, { waitUntil: 'commit' });
+      await page.waitForURL('https://circt.io' + path, { timeout: 5000 });
+      assert.equal(await page.locator('body').innerText(), 'Secure');
+      await page.unrouteAll({ behavior: 'wait' });
+    }
+  } finally { await page.close(); }
+}
+
 async function simulator() {
   const page = await open('/simulator/');
   await page.locator('#simStatus').filter({ hasText: 'Cycle 0' }).waitFor();
@@ -490,7 +514,10 @@ async function simulator() {
 }
 
 try {
-  if (!remote) await checkLinks(browser, web);
+  if (!remote) {
+    await checkLinks(browser, web);
+    await secureLinks();
+  }
   const snippet = await home();
   console.log('Cutaway, workflow, live circuits, tabs and clipboard passed.');
   await external(snippet);
