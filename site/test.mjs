@@ -57,6 +57,22 @@ async function ready(page, demo) {
 const pin = (frame, name, value) => frame.locator('[data-pin="' + name + '"]')
   .and(frame.getByText(value, { exact: true })).waitFor();
 
+async function checkSplitView(widget) {
+  // Expanding a dialog resizes the host first. The iframe's media query
+  // then moves the schematic, detaching its old node. Read both panels
+  // in one layout pass inside the frame after that move.
+  const frame = await (await widget.owner().elementHandle()).contentFrame();
+  const layout = await frame.waitForFunction(() => {
+    if (innerWidth < 790) return false;
+    const left = document.querySelector('.schematic')?.getBoundingClientRect();
+    const right = document.querySelector('.waves')?.getBoundingClientRect();
+    if (!left?.width || !left.height || !right?.width || !right.height) return false;
+    return { end: left.right, start: right.left };
+  });
+  const { end, start } = await layout.jsonValue();
+  assert.ok(end <= start + 1, 'Desktop schematic and waveform should be side by side');
+}
+
 async function fits(page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   assert.ok(overflow <= 1, page.url() + ' overflows by ' + overflow + 'px');
@@ -155,9 +171,7 @@ async function home() {
   assert.equal(await graph.locator('[data-probe=active]').getAttribute('data-signal'), 'mem_write_en');
   assert.equal(await graph.locator('[data-signal=mem_write_en]').getAttribute('data-level'), '1');
   assert.equal(await cpu.locator('.waves [data-probe=active] [data-tick]').count(), 8);
-  const left = await graph.boundingBox();
-  const right = await cpu.locator('.inspection .waves').boundingBox();
-  assert.ok(left && right && left.x + left.width <= right.x + 1, 'Desktop schematic and waveform should be side by side');
+  await checkSplitView(cpu);
   await page.locator('#cpu [data-until=mem_addr]').click();
   await cpu.getByText('Live · clock 18', { exact:true }).waitFor();
   assert.equal(await cpu.locator('.inspect-value output').innerText(), '0x000F');
@@ -416,13 +430,7 @@ async function guides() {
   const expand = page.locator('[data-embed-config]').getByRole('button', { name: 'Expand circuit' });
   await expand.press('Enter');
   await page.getByRole('button', { name: 'Restore inline view' }).waitFor();
-  await page.waitForFunction(() => {
-    const host = document.querySelector('.embed-preview circt-widget');
-    return host.getBoundingClientRect().width >= 790;
-  });
-  const schematic = await alu.locator('.schematic').boundingBox();
-  const waveform = await alu.locator('.waves').boundingBox();
-  assert.ok(schematic.x + schematic.width <= waveform.x + 1);
+  await checkSplitView(alu);
   await alu.getByLabel('Probe signal').press('Escape');
   await expand.waitFor();
   await page.waitForFunction(() => document.activeElement?.classList.contains('docs-circuit-expand'));
