@@ -496,6 +496,24 @@ async function simulator() {
   await screenshot(editor, 'ruby-editor');
   await editor.close();
 
+  // Match the final chapter's instructions to the runner the link opens.
+  // The short inline interrupt experiment stays in the original tab.
+  const chapter = await open('/blog/risc-v-xv6/');
+  const link = chapter.getByRole('link', { name: 'Open the RISC-V xv6 runner' });
+  assert.equal(await link.getAttribute('target'), '_blank');
+  const board = await open(await link.getAttribute('href'));
+  await board.locator('#simStatus').filter({ hasText: 'Cycle 0' }).waitFor({ timeout: 45000 });
+  for (const [selector, value] of [['#runnerSelect','riscv'], ['#backendSelect','compiler']]) {
+    assert.equal(await board.inputValue(selector), value);
+    const label = await board.locator(selector).evaluate(el => el.selectedOptions[0].text);
+    assert.ok(await chapter.locator('.essay-body strong').and(chapter.getByText(label, { exact: true })).count(), label);
+  }
+  await board.locator('[data-tab=ioTab]').click();
+  await board.locator('#runBtn').click();
+  await board.locator('#apple2TextScreen').filter({ hasText: 'xv6 kernel is booting' }).waitFor({ timeout: 60000 });
+  await board.close();
+  await chapter.close();
+
   // The Game Boy links in the workspace and developer guides bypass the
   // default runner. Exercise that path under the real /simulator/ prefix.
   const handheld = await open('/simulator/?runner=gameboy', 1440, 984);
@@ -529,7 +547,7 @@ try {
   await testSearch(browser, base);
   console.log('Documentation search, previews and article navigation passed.');
   await simulator();
-  console.log('Full simulator traced the Apple II reset vector, executed Ruby and restored Game Boy Level 1.');
+  console.log('Full simulator traced Apple II reset, executed Ruby, started xv6 and restored Game Boy Level 1.');
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

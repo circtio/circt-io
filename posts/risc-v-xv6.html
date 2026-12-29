@@ -2,14 +2,19 @@
 
 <h2>Boot the complete board</h2>
 
-<p><a href="/simulator/?runner=riscv">Open the RISC-V xv6 runner</a> in a separate tab and start the boot while reading this chapter. The <a href="https://github.com/circtio/circt-workspace/blob/main/examples/riscv/config.json#L1-L43">runner configuration</a> selects the single-cycle CPU, a kernel loaded at <code>0x80000000</code> and a separate filesystem image attached to the VirtIO block device.</p>
+<p><a href="/simulator/?runner=riscv" target="_blank" rel="noopener">Open the RISC-V xv6 runner</a> in a separate tab and start the boot while reading this chapter. The <a href="https://github.com/circtio/circt-workspace/blob/main/examples/riscv/config.json#L1-L43">runner configuration</a> selects the single-cycle CPU, a kernel loaded at <code>0x80000000</code> and a separate filesystem image attached to the VirtIO block device.</p>
 
 <ol>
-<li>Confirm <strong>RISC-V xv6 Runner</strong> in the runner selector. In <strong>Settings</strong> check that the backend is <strong>Compiler AOT (WASM)</strong>. Use <strong>Load</strong> if you changed either selection.</li>
+<li>Confirm <strong>RISC-V xv6 Runner</strong> in the runner selector. In <strong>Settings</strong>, check that <strong>Backend</strong> reads <strong>Compiler (AOT)</strong>. Use <strong>Load</strong> if you changed either selection.</li>
 <li>Open <strong>I/O</strong> and press <strong>Run</strong>. Look for <code>xv6 kernel is booting</code> and an advancing cycle counter. A <a href="https://github.com/circtio/circt-web/blob/main/test/integration/riscv_wasm_shell_boot.test.ts#L122-L141">cold boot</a> can take more than twenty million simulated cycles. Leave instruction tracing off during this interval.</li>
-<li>Wait for <code>init: starting sh</code> and the <code>$</code> prompt. Focus the UART display and type <kbd>echo rhdl_io_ok</kbd>, then press <kbd>Enter</kbd>. Keep the CPU running until the next prompt.</li>
+<li>Wait for <code>init: starting sh</code> and the <code>$</code> prompt. Click inside <strong>Display</strong> to send keystrokes to the UART. Type <kbd>echo rhdl_io_ok</kbd>, then press <kbd>Enter</kbd>. Keep the CPU running until the next prompt.</li>
 <li>If using the simulator’s separate command terminal, enter <code>terminal uart on</code> there before typing the shell command. This <a href="https://github.com/circtio/circt-web/blob/main/test/integration/riscv_ghostty_uart_shell.test.ts#L186-L210">routes keystrokes to the guest</a> instead of the simulator’s command parser.</li>
 </ol>
+
+<pre><code>init: starting sh
+$ echo rhdl_io_ok
+rhdl_io_ok
+$</code></pre>
 
 <p>Look for a complete line containing only <code>rhdl_io_ok</code>, followed by a new prompt. The <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/riscv/xv6_shell_io_spec.rb#L136-L146">shell I/O test</a> clears the old transmit history before sending the command and checks exactly that line. A substring match would pass even if the shell never started a child process.</p>
 
