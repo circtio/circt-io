@@ -1,131 +1,41 @@
 ---
-title: What is RHDL
+title: What is CIRCT?
 date: 2025-01-20
 tags:
   - introduction
-  - rhdl
+  - circt
 ---
 
-RHDL is a Ruby-based Hardware Description Language framework that provides a complete environment for designing, simulating, and exporting digital circuits. From primitive logic gates up through complex CPUs, RHDL lets you describe hardware using expressive Ruby code and then simulate, synthesize, or export it to Verilog.
+[LLVM CIRCT](https://circt.llvm.org/) is a collection of hardware compiler tools built on MLIR. The [circtio workspace](https://github.com/circtio/circt-workspace) uses those tools to connect hardware descriptions, simulators and applications. The Ruby hardware language you’ll see in older examples is called RHDL. New Ruby examples use the `CIRCT` namespace.
 
-## Architecture
+To see a design run before installing anything, [step through the CPU8 program](https://circt.io/blog/cpu8/). The program fits in eight bytes. Its processor has registers, an arithmetic unit and a controller that sequences memory reads and writes.
 
-RHDL is organized into several core subsystems:
+## What connects the tools?
 
-```
-lib/rhdl/
-├── simulation/             # Core simulation engine
-│   ├── sim_component.rb    # Base component class
-│   ├── simulator.rb        # Simulation runner
-│   ├── wire.rb             # Signal wires
-│   └── clock.rb            # Clock signal
-├── hdl/                    # HDL component library
-│   ├── gates/              # Logic gate primitives
-│   ├── sequential/         # Flip-flops, registers, counters
-│   ├── arithmetic/         # Adders, ALU, comparators
-│   ├── combinational/      # Multiplexers, decoders, encoders
-│   ├── memory/             # RAM, ROM, register files
-│   └── cpu/                # Sample CPU implementations
-├── dsl/                    # Component definition DSL
-├── export/                 # Verilog/gate-level export
-├── debug/                  # Debugging tools
-├── tui/                    # Terminal UI
-└── diagram/                # Diagram generation
-```
+Different source languages can describe the same circuit. MLIR is the shared representation that lets the compiler inspect that circuit. CIRCT defines groups of operations called dialects. For example, `hw.module` declares a hardware module, `comb.mux` chooses between two values and the `seq` dialect describes state such as registers.
 
-## Key Concepts
+| Starting point | How it reaches the compiler |
+| --- | --- |
+| [Ruby SDK](https://github.com/circtio/circt-rb) | Elaborate components, ports and behavior into hardware MLIR. |
+| [JavaScript SDK](https://github.com/circtio/circt-js) or [Rust SDK](https://github.com/circtio/circt-rs) | Generate or read MLIR, check it and produce bytecode. |
+| [Existing HDL](./circt-vs-traditional-hdl) | Import Verilog or SystemVerilog with `circt-verilog`. Mixed VHDL projects use GHDL staging. |
+| [Another frontend](https://github.com/circtio/circt-docs/blob/main/examples/frontend.rb) | Supply hardware MLIR and identify the top module. |
 
-### Signal Values
+Compiling a new design requires the pinned CIRCT tools. Verification checks the MLIR and the compiler selects a top module. The resulting design carries bytecode and available source information. You can also raise supported imported designs into editable Ruby.
 
-Signals in RHDL represent digital values:
+## What runs a simulation?
 
-- **Binary values** — `0` or `1` for single-bit signals, multi-bit integers for buses
-- **Unknown (X)** — uninitialized or conflicting values
-- **High-impedance (Z)** — disconnected or tri-state outputs
+The simulation backend chooses how to turn the verified design into an executable model.
 
-### Wires
+- The Rust interpreter, JIT and compiler consume a binary execution plan.
+- Arcilator lowers the circuit through LLVM.
+- Verilator uses SystemVerilog emitted by `firtool`.
+- Gate simulation uses a separate synthesis step when you want to inspect or exercise the resulting gates.
 
-Wires connect components and propagate signal changes:
+A saved model can run on its matching runtime and target without reinstalling the compiler. In the [browser simulator](https://circt.io/simulator/), a worker runs WebAssembly while the page handles controls and display.
 
-```ruby
-wire = RHDL::HDL::Wire.new("my_signal", width: 8)
-wire.set(0x42)
-wire.get  # => 66
-wire.bit(0)  # => 0 (LSB)
-wire.bit(6)  # => 1
-```
+Ruby also has a direct interpreter. You can change a component, drive its inputs and inspect outputs in a shell with just Ruby. To compare that reference against compiled models, use the same pin changes and expected outputs on each.
 
-### Components
+## Try a design
 
-Components are the building blocks of every design. They inherit from `SimComponent` and define ports using class macros:
-
-```ruby
-class MyGate < RHDL::HDL::SimComponent
-  port_input :a
-  port_input :b
-  port_output :y
-
-  behavior do
-    y <= a & b
-  end
-end
-```
-
-### Component Library
-
-RHDL ships with a rich library of pre-built components:
-
-| Category | Components |
-|----------|------------|
-| **Gates** | AND, OR, XOR, NOT, NAND, NOR, XNOR, Buffer, Tristate |
-| **Bitwise** | BitwiseAnd, BitwiseOr, BitwiseXor, BitwiseNot |
-| **Flip-flops** | DFlipFlop, TFlipFlop, JKFlipFlop, SRFlipFlop, SRLatch |
-| **Registers** | Register, ShiftRegister, Counter, ProgramCounter, StackPointer |
-| **Arithmetic** | HalfAdder, FullAdder, RippleCarryAdder, Subtractor, ALU, Multiplier, Divider |
-| **Combinational** | Mux2–MuxN, Demux, Decoders, Encoders, BarrelShifter, PopCount |
-| **Memory** | RAM, DualPortRAM, ROM, RegisterFile, Stack, FIFO |
-
-## Simulation Flow
-
-Designing with RHDL follows a straightforward cycle:
-
-1. **Create components** with their ports defined
-2. **Connect components** by linking output wires to input wires
-3. **Set inputs** on the top-level component
-4. **Propagate** to compute outputs
-5. **Clock** sequential components to update state
-
-```ruby
-# Create an AND gate
-and_gate = RHDL::HDL::AndGate.new("my_and")
-
-# Set inputs
-and_gate.set_input(:a0, 1)
-and_gate.set_input(:a1, 1)
-
-# Propagate to compute output
-and_gate.propagate
-
-# Read output
-and_gate.get_output(:y)  # => 1
-```
-
-For larger designs, the `Simulator` class manages multiple components and clocks:
-
-```ruby
-sim = RHDL::HDL::Simulator.new
-
-alu = RHDL::HDL::ALU.new("alu", width: 8)
-reg = RHDL::HDL::Register.new("reg", width: 8)
-sim.add_component(alu)
-sim.add_component(reg)
-
-clk = RHDL::HDL::Clock.new("clk")
-sim.add_clock(clk)
-
-sim.run(100)  # Run for 100 cycles
-```
-
-## Getting Started
-
-If you are new to RHDL, start with the [Installation guide](../installation/getting-started) to set up your environment, then explore the [Ruby DSL Fundamentals](../basics/ruby-dsl-fundamentals) to write your first hardware description.
+[Run an inverter](../installation/getting-started) or [build an eight-bit register](../installation/first-circuit). The [component guide](https://github.com/circtio/circt-docs/blob/main/docs/components.md) covers reusable building blocks. The [compiler guide](https://github.com/circtio/circt-docs/blob/main/docs/circt.md#compile-once-and-run) shows how to open sessions with different backends.

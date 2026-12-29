@@ -1,140 +1,70 @@
 ---
-title: RHDL vs Traditional HDLs
+title: Ruby and traditional HDLs
 date: 2025-01-25
 tags:
   - introduction
   - comparison
 ---
 
-How does designing hardware with RHDL compare to traditional Verilog/VHDL workflows and modern alternatives like Chisel? This article breaks down the key differences.
+Consider an eight-bit multiplexer. A control bit called `select_b` chooses which of two inputs reaches the output. You can write it directly in Verilog or construct the same circuit with Ruby. The useful comparison is what survives a trip between the two.
 
-## Language Expressiveness
+## A Verilog module
 
-| Feature | Verilog/VHDL | Chisel (Scala) | RHDL (Ruby) |
-|---------|-------------|----------------|-------------|
-| Parameterization | Generate statements | Scala generics | Ruby metaprogramming |
-| Type system | Basic wire/reg | Rich Scala types | Dynamic Ruby types |
-| Aggregate types | Structs (SV) | Bundle, Vec | Bundle, Vec |
-| Testing | Custom testbenches | ChiselTest | RSpec integration |
-| Package management | IP-XACT, vendor tools | sbt / Maven | RubyGems |
-| Code reuse | Copy-paste, includes | Scala traits, objects | Modules, mixins, gems |
-| State machines | Manual encoding | ChiselEnum + switch | Declarative DSL |
-| Memory abstractions | Vendor primitives | Mem / SyncReadMem | Memory DSL |
+Save this as `mux.v` in the workspace root.
 
-## What RHDL Shares with Chisel
+```verilog
+module ByteMux(
+  input select_b,
+  input [7:0] a, b,
+  output [7:0] y
+);
+  assign y = select_b ? b : a;
+endmodule
+```
 
-Both RHDL and Chisel are hardware construction languages embedded in general-purpose programming languages. The core ideas are similar:
+The conditional selects `b` when the control bit is one and `a` when it is zero. Both inputs are eight bits wide.
 
-- **Aggregate types** — Both support `Bundle` (structured interfaces) and `Vec` (hardware arrays) with direction flipping
-- **Parameterized generators** — Both use their host language for elaboration-time hardware generation
-- **Sequential logic** — Both provide register primitives with reset and enable semantics
-- **Hierarchical composition** — Both support instantiating sub-components and connecting ports
+## The same choice in Ruby
 
 ```ruby
-# RHDL Bundle — similar concept to Chisel Bundle
-class ValidBundle < RHDL::Sim::Bundle
-  field :data, width: 8, direction: :output
-  field :valid, width: 1, direction: :output
-  field :ready, width: 1, direction: :input
-end
+require 'circt/dsl'
 
-# Vec — hardware arrays with hardware-indexed access
-class MyMux < RHDL::Sim::Component
-  input_vec :data_in, count: 4, width: 8
-  input :sel, width: 2
-  output :result, width: 8
+class ByteMux < CIRCT::Component
+  input :select_b
+  input :a, width: 8
+  input :b, width: 8
+  output :y, width: 8
 
-  behavior do
-    result <= data_in[sel]  # Generates mux tree for synthesis
-  end
+  behavior { y <= mux(select_b, b, a) }
 end
 ```
 
-## Where RHDL Differs
+Ruby’s `mux` describes a hardware selector. Its first argument is a signal whose value can change while the circuit runs. Ruby can also choose which circuitry to build during elaboration. [The counter example](./why-ruby-for-hardware) uses a parameter to generate several widths.
 
-### Declarative State Machines
+Hardware construction languages such as Chisel use a similar division of work between a host language and the hardware being described. In Verilog and VHDL, parameters, generics and generate constructs handle many of the same tasks.
 
-RHDL provides a first-class state machine DSL that eliminates boilerplate state encoding:
+## Import the Verilog and inspect the result
 
-```ruby
-state_machine clock: :clk, reset: :rst do
-  state :RED, value: 0 do
-    output red: 1, yellow: 0, green: 0
-    transition to: :GREEN, when_cond: :sensor
-  end
+Follow the [compiler setup](../installation/dev-environment). Check that `circt-verilog` is on your path. Then import the file into a fresh output directory.
 
-  state :GREEN, value: 2 do
-    output red: 0, yellow: 0, green: 1
-    transition to: :YELLOW, after: 10
-  end
-
-  state :YELLOW, value: 1 do
-    output red: 0, yellow: 1, green: 0
-    transition to: :RED, after: 3
-  end
-
-  initial_state :RED
-  output_state :state
-end
+```sh
+bundle exec circt import --mode verilog --input mux.v --top ByteMux --out generated
 ```
 
-### Memory DSL
+Look at the three files the command produces.
 
-Memories are declared and accessed with dedicated syntax:
+| File | What to look for |
+| --- | --- |
+| `generated/mux.core.mlir` | A `comb.mux` operation inside `hw.module @ByteMux`. |
+| `generated/import_report.json` | The selected top, operation counts and list of raised files. |
+| `generated/byte_mux.rb` | A Ruby component containing `y <= mux(select_b, b, a)`. |
 
-```ruby
-class RAM256x8 < RHDL::Sim::Component
-  include RHDL::DSL::Memory
+The generated class uses the compatible `RHDL` namespace. Load it in a fresh Ruby process and recompile from the raised class.
 
-  input :clk, :we
-  input :addr, width: 8
-  input :din, width: 8
-  output :dout, width: 8
-
-  memory :mem, depth: 256, width: 8
-
-  sync_write :mem, clock: :clk, enable: :we, addr: :addr, data: :din
-  async_read :dout, from: :mem, addr: :addr
-end
+```sh
+bundle exec ruby -rcirct/dsl -r./generated/byte_mux -e 'puts ByteMux.to_circt_design(fresh: true).top_name'
 ```
 
-### Interactive Debugging
+The command prints `ByteMux`. Try printing `ByteMux.to_mlir` in place of the expression after `puts`. The selector and input order survive even though the temporary signal names may change.
 
-RHDL includes a built-in [TUI debugger](../simulation/rtl-simulation) with waveform display, breakpoints, and watchpoints — no external tools required.
-
-## Compilation Model
-
-Traditional HDL tools compile monolithically — a single tool transforms your source into a netlist with limited visibility into intermediate steps. RHDL uses a multi-stage pipeline:
-
-1. **Ruby DSL** → RTL model (components, ports, behavior)
-2. **RTL model** → Gate-level netlist (AND, OR, NOT, MUX, DFF primitives)
-3. **Gate-level netlist** → Exportable IR
-4. **IR** → Backend output (Verilog, simulation, diagrams)
-
-Each stage produces a well-defined intermediate representation that can be inspected, tested, and optimized independently.
-
-## Simulation Backends
-
-RHDL offers [multiple simulation backends](../simulation/rtl-simulation) — Ruby behavioral for rapid prototyping, gate-level for verification, a Rust native backend for performance, and a [WASM backend](../simulation/browser-simulation) for browser-based simulation. Traditional tools typically lock you into a single simulation environment.
-
-| Backend | Speed | Use Case |
-|---------|-------|----------|
-| Ruby behavioral | Baseline | Rapid prototyping, debugging |
-| Ruby gate-level | ~2x | Verification against gate netlist |
-| Rust native | ~50–100x | Performance-critical simulation |
-| WASM (browser) | ~10–20x | Interactive demos, education |
-
-## When to Use Traditional HDLs
-
-RHDL does not replace Verilog and VHDL everywhere. For FPGA vendor-specific primitives, legacy IP integration, and projects with strict tool certification requirements, traditional HDLs remain the right choice. RHDL's [Verilog export](../synthesis/verilog-export) lets you use RHDL for design and hand off to traditional tools for implementation.
-
-## Features on the Roadmap
-
-Based on analysis of mature HDL frameworks like Chisel, several features are planned for future RHDL releases:
-
-- **Signed types (SInt)** — first-class signed integer arithmetic
-- **DecoupledIO** — standard ready-valid handshake interfaces
-- **Arbiter / RRArbiter** — built-in arbitration components
-- **BlackBox** — integration of external Verilog modules
-- **Bulk connect** — automatic signal matching between interfaces
-- **Formal verification** — bounded model checking support
+A successful compile establishes that the raised circuit is valid. To check behavior, drive the same input values into both implementations and compare outputs. The [import guide](https://github.com/circtio/circt-docs/blob/main/docs/circt.md#import-and-regeneration) describes larger designs, mixed VHDL and SystemVerilog projects, and how to inspect unsupported operations. For the reverse direction, see [Verilog export](../installation/first-circuit#export-the-register).

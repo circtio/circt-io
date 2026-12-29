@@ -1,0 +1,74 @@
+<p>There’s a moment when this computer has finished adding 5 and 3, and the answer in memory is still zero. Can you catch it?</p>
+
+<p>Leave the two numbers alone for now. Watch <strong>ACC</strong>, the accumulator where the CPU does arithmetic, and <strong>$0F</strong>, the address where the program promises to leave the answer. The dollar sign means hexadecimal. Press <button type="button" data-target="machine" data-action="step">Step</button> four times.</p>
+
+<figure>
+  <circt-widget id="machine" demo="cpu"></circt-widget>
+  <figcaption>The handwritten CPU8 running in the WebAssembly interpreter. Each step finishes one instruction. The highlighted line shows where the program counter (PC) points.</figcaption>
+</figure>
+
+<p>After the fourth instruction, ACC holds <code>$08</code>. The highlighted line says <code>STA $0F</code>. It’s tempting to read that as an account of what just happened. In fact, it’s a promise about what happens <em>next</em>. Take <button type="button" data-target="machine" data-action="step">one more step</button> to make the two values agree.</p>
+
+<p>For a second experiment, set the first byte to <button type="button" data-target="machine" data-control="lhs" data-value="253">253</button>, the second to <button type="button" data-target="machine" data-control="rhs" data-value="3">3</button>, then <button type="button" data-target="machine" data-action="run">run the program</button>. Each edit resets the CPU. This time the answer stays at zero. Keep that result in mind.</p>
+
+<h2>Where did the 5 go?</h2>
+
+<p>Try adding on a calculator with room for just one number. Type 5, then replace it with 3. You have a problem. CPU8 solves it with a spare byte of memory. Before loading 3, the program saves 5 at <code>$0E</code>. The add instruction knows where to find it.</p>
+
+<pre><code>Address   Bytes    Instruction
+$20       A0 05    LDI #$05     ACC ← 5
+$22       2E       STA $0E     [$0E] ← ACC
+$23       A0 03    LDI #$03     ACC ← 3
+$25       3E       ADD $0E     ACC ← ACC + [$0E]
+$26       2F       STA $0F     [$0F] ← ACC
+$27       F0       HLT</code></pre>
+
+<p>Those six instructions occupy eight bytes. In <code>A0 05</code>, the processor must fetch a second byte to learn the number. In <code>3E</code>, the upper four bits, <code>3</code>, say “add” and the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L291-L298">lower four bits</a>, <code>E</code>, supply the address. The decoder has everything it needs to <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/instruction_decoder.rb#L78-L90">request a memory read</a>.</p>
+
+<h2>One instruction, four clocks</h2>
+
+<p>Put a probe on the CPU’s memory pins. At clock 14, the PC points to <code>$26</code>, but the address going to memory is <code>$0E</code>. How can both be right?</p>
+
+<figure class="cpu8-trace">
+  <div class="cpu8-scope">
+    <div class="cpu8-top">
+      <span>Recorded inputs</span>
+      <div role="group" aria-label="Recorded inputs">
+        <button type="button" data-run="5" aria-pressed="true">5 + 3</button>
+        <button type="button" data-run="253" aria-pressed="false">253 + 3</button>
+      </div>
+    </div>
+    <div class="cpu8-plot" aria-hidden="true">
+      <div class="cpu8-labels"><span>Clock</span><span>PC</span><span>ACC</span><span>[$0E]</span><span>[$0F]</span><span>Read</span><span>Write</span><span>Z</span></div>
+      <svg class="cpu8-chart" width="100%" height="240"></svg>
+    </div>
+    <div class="cpu8-scrub">
+      <button type="button" data-delta="-1" aria-label="Previous clock">−</button>
+      <input type="range" min="0" max="21" value="14" aria-label="Inspect a CPU8 clock">
+      <button type="button" data-delta="1" aria-label="Next clock">+</button>
+    </div>
+    <div aria-live="polite" aria-atomic="true">
+      <div class="cpu8-status"><strong data-clock>Clock 14</strong><span data-state>READ_MEM</span><span data-bus>Read $0E</span></div>
+      <p data-event>The program counter has moved ahead to $26. The address selector gives the memory bus to ADD, which asks for the byte at $0E.</p>
+      <span data-registers></span>
+    </div>
+  </div>
+  <figcaption>Two recordings of the same program, sampled at every clock in the Wasm interpreter. Drag across a trace or use the slider. The first four rows show hexadecimal values. A raised line means the signal is on. The recordings stay fixed as you edit the live CPU.</figcaption>
+</figure>
+
+<p>Move the cursor from 14 to 15. The read signal falls. A little register called <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L212-L217"><code>mem_data_reg</code></a> has captured the 5, so the arithmetic unit can use it even after the bus goes idle. Here are the two data inputs to the arithmetic unit in the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L250-L256">Ruby hardware description</a>.</p>
+
+<pre><code>port :acc_out     =&gt; [:alu, :a]
+port :alu_b_input =&gt; [:alu, :b]</code></pre>
+
+<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L290-L301">second wire</a> carries the saved memory value. On clock 16 the accumulator accepts the sum. Reading the instruction, decoding it, reading its operand and executing it took four clocks. Only the last one changed ACC.</p>
+
+<p>Now count the whole program. One clock takes the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/control_unit.rb#L134-L152">control unit</a> out of reset. The two loads take four clocks each. The two stores take three each. Add four for <code>ADD</code> and two for <code>HLT</code>. That’s <strong>21 clocks</strong>, including the three between the answer appearing in ACC and reaching memory.</p>
+
+<h2>How do you prove a zero was written?</h2>
+
+<p>Back to that second experiment. The sum of 253 and 3 is 256. In binary, that is <code>1 0000 0000</code>. The accumulator has room for the eight digits on the right. The zero flag, <strong>Z</strong>, goes high when those eight digits are all zero.</p>
+
+<p>Choose <strong>253 + 3</strong> in the recording and look at clock 18. The trace for <code>[$0F]</code> is a perfectly flat line. You could remove the store entirely and a test that checked only the final byte would still pass. But the write signal goes high, the address is <code>$0F</code>, and the CPU drives <code>$00</code> onto the bus. That pulse is the evidence the flat line can’t give you.</p>
+
+<p>For a larger experiment, the <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/8bit/hdl/cpu/circt_program_spec.rb#L6-L25">CPU8 integration test</a> starts at the same address, <code>$20</code>, and runs Conway’s Game of Life for 12,000 clocks. This time it looks for a live cell in the display memory, repeating the experiment on three simulation backends.</p>

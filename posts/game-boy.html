@@ -1,0 +1,118 @@
+<p>Press Right in <em>Prince of Persia</em>. How long does the Game Boy take to respond? Count the first pixel that changes and you get one frame. Watch the prince and you’ll wait longer.</p>
+
+<p>Start in Level 1. Hold the right arrow on the pad, or press Play and use the arrow keys. On the keyboard, Z and X are A and B.</p>
+
+<figure>
+  <circt-widget id="machine" demo="gameboy"></circt-widget>
+  <figcaption>A live simulation of the handwritten Ruby Game Boy design, compiled with Verilator to WebAssembly. The three scene buttons restore saved machine states. After that the cartridge code runs on the simulated CPU.</figcaption>
+</figure>
+
+<p><button type="button" data-target="machine" data-action="pause">Pause</button> and use Frame to advance to the next vertical blank, the interval between pictures. You can <button type="button" data-target="machine" data-control="scene" data-value="level1">rewind to Level 1</button> as often as you like.</p>
+
+<h2>Run the same half-second twice</h2>
+
+<p>There’s a catch. A torch can flicker even if you never touch the controls. To find the effect of Right, we need to know what the picture would have looked like without it.</p>
+
+<p>We restored the Level 1 checkpoint in two copies of this machine. We left one alone and held Right in the other before either advanced a single clock. At each new frame we compared all 23,040 pixel values at matching coordinates. Anything that animated identically in both runs disappeared from the count.</p>
+
+<figure class="gb-difference">
+  <div class="gb-panel">
+    <div class="gb-heading"><strong data-frame>Frame 808</strong><span data-total>458 different pixels</span></div>
+    <div class="gb-measurements">
+      <svg class="gb-bounds" viewBox="0 0 160 144" role="img" aria-label="Bounds of the pixel differences on a 160 by 144 LCD">
+        <defs><pattern id="gb-grid" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M8 0H0V8" fill="none"></path></pattern></defs>
+        <rect width="160" height="144" fill="url(#gb-grid)"></rect>
+        <path d="M0 120H160" class="gb-cut"></path>
+        <rect class="gb-upper" x="20" y="48" width="9" height="31"></rect>
+        <rect class="gb-lower" x="9" y="127" width="101" height="11"></rect>
+      </svg>
+      <div class="gb-chart">
+        <div class="gb-legend">
+          <span>Rows 0–119 · <b data-upper>120</b> px</span>
+          <span>120–143 · <b data-lower>338</b> px</span>
+        </div>
+        <svg width="100%" height="126" class="gb-bars" aria-hidden="true"></svg>
+        <div class="gb-axis"><span>+0</span><span>+10</span><span>+20</span><span>+30</span></div>
+      </div>
+    </div>
+    <label class="gb-scrub">Frames since restore
+      <input type="range" min="0" max="30" value="7">
+      <output data-offset>+7</output>
+    </label>
+    <div class="gb-jumps" role="group" aria-label="Jump to a measured frame">
+      <button type="button" data-jump="0">Restore</button>
+      <button type="button" data-jump="1">+1</button>
+      <button type="button" data-jump="6">+6</button>
+      <button type="button" data-jump="7" aria-pressed="true">+7</button>
+      <button type="button" data-jump="17">+17</button>
+    </div>
+    <p aria-live="polite" data-comparison>120 pixels now differ in the upper region. The two pictures have begun to diverge around the prince.</p>
+  </div>
+  <figcaption>Recorded comparison of two Verilator runs. Drag the slider to inspect a frame. Each bar counts different pixels across both regions. The rectangles outline the smallest box around the differences in each region. Pixels inside a box can still match.</figcaption>
+</figure>
+
+<p>The checkpoint opens on frame 801. Compare it with frame 802. Even with no input, 88 pixels change. Hold Right and 426 change. Now compare the two versions of frame 802 with each other. All 338 differences fall between rows 127 and 137, in the strip with the health icons and the <em>LEVEL 1</em> label.</p>
+
+<p>At frame 807, the top 120 rows still match perfectly. Then on frame 808, a cluster of 120 differences appears between columns 20 and 28 and rows 48 and 78.</p>
+
+<p>That seven-frame wait belongs to this scene, at this instant in the game. To understand what part the hardware plays, start at the other end of the experiment, with the button itself.</p>
+
+<h2>Eight buttons share four wires</h2>
+
+<p>The Game Boy’s SM83 processor can read a byte at address <code>$FF00</code>. Only its low four bits report key presses. Right and A even share the same bit. How can a game tell them apart?</p>
+
+<p>In the circuit below, Right is down. Switch the processor’s selection from Directions to Actions. Right stays down, but the last bit the CPU sees flips from 0 to 1. Press A and it falls to 0 again.</p>
+
+<figure class="gb-pad">
+  <div class="gb-panel">
+    <div class="gb-heading"><strong>CPU writes to $FF00</strong><span>0 = pressed</span></div>
+    <div class="gb-select" role="group" aria-label="CPU write to the joypad register">
+      <button type="button" data-select="32" aria-pressed="true">Directions <b>$20</b></button>
+      <button type="button" data-select="16" aria-pressed="false">Actions <b>$10</b></button>
+      <button type="button" data-select="0" aria-pressed="false">Both <b>$00</b></button>
+      <button type="button" data-select="48" aria-pressed="false">Neither <b>$30</b></button>
+    </div>
+    <div class="gb-matrix">
+      <div class="gb-row" role="group" aria-label="Direction switches" data-row="4">
+        <span>P14<b>0</b></span>
+        <button type="button" data-bit="3" aria-pressed="false">Down<b>1</b></button>
+        <button type="button" data-bit="2" aria-pressed="false">Up<b>1</b></button>
+        <button type="button" data-bit="1" aria-pressed="false">Left<b>1</b></button>
+        <button type="button" data-bit="0" aria-pressed="true">Right<b>0</b></button>
+      </div>
+      <div class="gb-row" role="group" aria-label="Action switches" data-row="5">
+        <span>P15<b>1</b></span>
+        <button type="button" data-bit="7" aria-pressed="false">Start<b>1</b></button>
+        <button type="button" data-bit="6" aria-pressed="false">Select<b>1</b></button>
+        <button type="button" data-bit="5" aria-pressed="false">B<b>1</b></button>
+        <button type="button" data-bit="4" aria-pressed="false">A<b>1</b></button>
+      </div>
+      <div class="gb-row gb-lines" aria-hidden="true">
+        <span>Out</span><b>1</b><b>1</b><b>1</b><b>0</b>
+      </div>
+    </div>
+    <div class="gb-heading gb-output" aria-live="polite" aria-atomic="true">
+      <span>Joystick <b data-joystick>$FE</b></span>
+      <span>CPU reads <b data-binary>11 10 1110</b> = <b data-hex>$EE</b></span>
+    </div>
+  </div>
+  <figcaption>An interactive model of the joypad logic in the Ruby design. Toggle any button to hold or release it. A dashed row is masked out. This diagram is independent of the live game.</figcaption>
+</figure>
+
+<p>Two conventions make this work. A pressed switch pulls its wire <em>low</em>. And writing a zero to bit 4 or bit 5 of <code>$FF00</code> selects a row, P14 or P15. A masked row supplies four ones. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gameboy.rb#L244-L262">top-level circuit</a> combines the rows one column at a time.</p>
+
+<pre><code>joy_din_computed &lt;= joy_dir_masked &amp; joy_btn_masked</code></pre>
+
+<p>That single AND explains the ambiguity. Select Both and a zero on either row wins. The CPU can tell <em>somebody</em> pulled the last wire low. To learn who, it can select each row separately. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L573-L581">read circuit</a> puts two constant ones above the two selection bits and the four results. With just Right held, the two reads are <code>$EE</code> and <code>$DF</code>.</p>
+
+<p>The board can also request an interrupt when a sampled line falls from 1 to 0. Waking from <code>STOP</code> uses a <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L642-L648">separate test</a>. On a clock enable, any selected line held low wakes the CPU. In a <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/gameboy/hdl/clock_enable_spec.rb#L73-L88">small hardware test</a>, the CPU executes <code>STOP</code>. Driving the joystick to <code>$FE</code>, exactly our Right press, wakes it up.</p>
+
+<h2>What happens in 70,224 dots?</h2>
+
+<p>The cartridge program decides what to do with the input. Meanwhile, a separate <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L289-L295">video circuit</a> is drawing the picture one line at a time. It fetches rows of background tiles, considers sprites that overlap them and chooses a shade for each pixel.</p>
+
+<p>Look at one detail of the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/ppu/video.rb#L339-L355">pixel mixer</a>. A sprite pixel with color index zero is transparent. A background pixel with index zero can still be visible. The circuit has to decide which pixel wins <em>before</em> it can look up a shade in the appropriate palette.</p>
+
+<p>A complete picture has 160 × 144 visible pixels. But a whole frame takes <strong>456 × 154 = 70,224</strong> units of display time, called dots. A line includes time to look for sprites and fetch data. The last ten lines are vertical blank. The saved state starts partway through a frame, so our first advance took 68,387 dots. Each of the next 29 took 70,224.</p>
+
+<p>That gives us two different tests. For exact timing, the <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/gameboy/hdl/ppu/scanout_spec.rb#L9-L24">LCD test</a> feeds the board a striped pattern and checks every pixel of two consecutive frames. For playability, we can replay a button press and compare the pictures. A test that stopped at the first changed pixel would have declared success six frames before the first visible change around the prince.</p>

@@ -7,6 +7,8 @@ tags:
   - emulation
 ---
 
+> [Write to text memory](https://circt.io/blog/apple-ii/) in the current simulator. This earlier RHDL guide describes a previous version of the tools.
+
 RHDL includes a comprehensive Apple II emulation system — a complete computer built from HDL components, featuring the MOS 6502 CPU, video generator, keyboard, speaker, Disk II controller, and an interactive terminal interface.
 
 ## System Architecture
@@ -57,13 +59,13 @@ rhdl apple2 --karateka --sim compile --sub-cycles 2
 
 | Address | Size | Description |
 |---------|------|-------------|
-| $0000–$00FF | 256B | Zero Page |
-| $0100–$01FF | 256B | Stack |
-| $0400–$07FF | 1KB | Text Page 1 (40x24) |
-| $2000–$3FFF | 8KB | Hi-Res Page 1 (280x192) |
-| $4000–$5FFF | 8KB | Hi-Res Page 2 |
-| $C000–$C0FF | 256B | I/O Page (soft switches) |
-| $D000–$FFFF | 12KB | ROM |
+| `$0000–$00FF` | 256B | Zero Page |
+| `$0100–$01FF` | 256B | Stack |
+| `$0400–$07FF` | 1KB | Text Page 1 (40x24) |
+| `$2000–$3FFF` | 8KB | Hi-Res Page 1 (280x192) |
+| `$4000–$5FFF` | 8KB | Hi-Res Page 2 |
+| `$C000–$C0FF` | 256B | I/O Page (soft switches) |
+| `$D000–$FFFF` | 12KB | ROM |
 
 ## I/O Soft Switches
 
@@ -71,27 +73,27 @@ rhdl apple2 --karateka --sim compile --sub-cycles 2
 
 | Address | Function |
 |---------|----------|
-| $C000 | Read key data (bit 7 = strobe) |
-| $C010 | Clear keyboard strobe |
+| `$C000` | Read key data (bit 7 = strobe) |
+| `$C010` | Clear keyboard strobe |
 
 ### Video Modes
 
 | Address | Effect |
 |---------|--------|
-| $C050 | Graphics mode |
-| $C051 | Text mode |
-| $C052 | Full screen |
-| $C053 | Mixed mode (4 lines text) |
-| $C054 | Display page 1 |
-| $C055 | Display page 2 |
-| $C056 | Lo-res graphics |
-| $C057 | Hi-res graphics |
+| `$C050` | Graphics mode |
+| `$C051` | Text mode |
+| `$C052` | Full screen |
+| `$C053` | Mixed mode (4 lines text) |
+| `$C054` | Display page 1 |
+| `$C055` | Display page 2 |
+| `$C056` | Lo-res graphics |
+| `$C057` | Hi-res graphics |
 
 ### Speaker
 
 | Address | Effect |
 |---------|--------|
-| $C030 | Toggle speaker click |
+| `$C030` | Toggle speaker click |
 
 ## Video Modes
 

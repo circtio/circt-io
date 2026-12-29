@@ -7,6 +7,8 @@ tags:
   - cpu
 ---
 
+> [Change a branch instruction](https://circt.io/blog/risc-v/) in the current simulator. This earlier RHDL guide describes a previous version of the tools.
+
 RHDL includes a RISC-V RV32 implementation featuring two core variants (single-cycle and 5-stage pipeline), a full privilege model, MMIO devices, and the ability to boot both xv6 and Linux.
 
 ## Quick Start

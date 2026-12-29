@@ -1,0 +1,54 @@
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { serve } from './serve.mjs';
+
+// Render link previews from the same typography and artwork as the site.
+// Chromium and the fonts are already installed for the browser checks.
+export async function renderCards(web, out, articles) {
+  const { chromium } = createRequire(join(web, 'package.json'))('playwright');
+  const browser = await chromium.launch();
+  const { app, base } = await serve();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, reducedMotion: 'reduce' });
+    await page.goto(base + '/blog/');
+    const covers = [
+      { slug: 'site', topic: 'circt.io', title: 'Build hardware. See it run.', demo: 'cpu' },
+      { slug: 'blog', topic: 'Interactive articles', title: 'Inside the hardware', demo: 'riscv' },
+      ...articles
+    ];
+    await page.addStyleTag({ content: `
+      body { display: grid; grid-template-columns: 53% 47%; height: 630px }
+      .card-copy { display: flex; flex-direction: column; align-items: start; padding: 70px 50px 66px 64px }
+      .brand { font-size: 40px; gap: 14px }
+      .brand img { width: 54px; height: 54px }
+      .topic { margin-block: auto 16px; font-size: 23px }
+      h1 { font-size: 68px; text-wrap: balance; letter-spacing: -.05em }
+      .art { display: flex; align-items: center; aspect-ratio: auto; margin: 0; border-radius: 0 }
+      .art svg { min-width: 140%; margin-left: -20% }
+    ` });
+    // Hold on to the original illustration nodes to preserve all SVG geometry.
+    await page.evaluate(() => {
+      const copy = document.createElement('div');
+      copy.className = 'card-copy';
+      const topic = document.createElement('div');
+      topic.className = 'topic';
+      copy.append(document.querySelector('.brand'), topic, document.querySelector('h1'));
+      const artwork = Array.from(document.querySelectorAll('.art'));
+      document.body.replaceChildren(copy, ...artwork);
+    });
+    for (const { slug, title, topic, demo } of covers) {
+      await page.evaluate(async ({ title, topic, demo }) => {
+        document.querySelector('h1').textContent = title;
+        document.querySelector('.topic').textContent = topic;
+        for (const art of document.querySelectorAll('.art')) art.hidden = !art.classList.contains('art-' + demo);
+        await document.fonts.ready;
+        if (document.body.scrollHeight > innerHeight) throw new Error('Link preview too tall for ' + title);
+      }, { title, topic, demo });
+      await page.screenshot({ path: join(out, 'assets/cards', slug + '.png') });
+    }
+  } finally {
+    app.closeAllConnections();
+    app.close();
+    await browser.close();
+  }
+}

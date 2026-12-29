@@ -36,57 +36,42 @@ export const sharedPageComponents: SharedLayout = {
   afterBody: [],
   footer: Component.Footer({
     links: {
-      "CIRCT Home": "https://circt.io",
-      Docs: "https://circt.io/docs/",
-      Blog: "https://circt.io/blog/",
-      GitHub: "https://github.com/skryl/rhdl",
+      Home: "/",
+      Docs: "/docs/",
+      Blog: "/blog/",
+      Simulator: "/simulator/",
+      GitHub: "https://github.com/circtio",
     },
   }),
 }
 
+const navigation = [
+  Component.PageTitle(),
+  Component.Darkmode(),
+  Component.Search(),
+  Component.Explorer({ sortFn: explorerSortFn }),
+]
+
+const articleHeader = [
+  Component.ConditionalRender({
+    component: Component.Breadcrumbs({ spacerSymbol: "/", showCurrentPage: false }),
+    condition: ({ fileData }) => !["index", "docs/index"].includes(fileData.slug!),
+  }),
+  Component.ArticleTitle(),
+  Component.ConditionalRender({
+    component: Component.ContentMeta(),
+    condition: ({ fileData }) => !fileData.slug?.startsWith("docs/"),
+  }),
+]
+
 export const defaultContentPageLayout: PageLayout = {
-  beforeBody: [
-    Component.ConditionalRender({
-      component: Component.Breadcrumbs(),
-      condition: (page) => page.fileData.slug !== "index",
-    }),
-    Component.ArticleTitle(),
-    Component.ContentMeta(),
-    Component.TagList(),
-  ],
-  left: [
-    Component.Flex({
-      components: [
-        { Component: Component.PageTitle(), grow: true },
-        { Component: Component.Darkmode() },
-      ],
-    }),
-    Component.MobileOnly(Component.Spacer()),
-    Component.Search(),
-    Component.Explorer({ sortFn: explorerSortFn }),
-  ],
-  right: [
-    Component.DesktopOnly(Component.TableOfContents()),
-    Component.Backlinks(),
-  ],
+  beforeBody: [...articleHeader, Component.TagList()],
+  left: navigation,
+  right: [Component.DesktopOnly(Component.TableOfContents()), Component.Backlinks()],
 }
 
 export const defaultListPageLayout: PageLayout = {
-  beforeBody: [
-    Component.Breadcrumbs(),
-    Component.ArticleTitle(),
-    Component.ContentMeta(),
-  ],
-  left: [
-    Component.Flex({
-      components: [
-        { Component: Component.PageTitle(), grow: true },
-        { Component: Component.Darkmode() },
-      ],
-    }),
-    Component.MobileOnly(Component.Spacer()),
-    Component.Search(),
-    Component.Explorer({ sortFn: explorerSortFn }),
-  ],
+  beforeBody: articleHeader,
+  left: navigation,
   right: [],
 }

@@ -1,0 +1,151 @@
+.a2-atlas .a2-map {
+  --a2-accent: color-mix(in srgb, var(--blue) 9%, transparent);
+  container-type: inline-size;
+  padding: clamp(12px, 3vw, 24px);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  font: 500 14px/1.4 var(--mono);
+}
+.a2-atlas .a2-select, .a2-atlas [role="group"] {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.a2-atlas .a2-select { justify-content: space-between; flex-wrap: wrap }
+.a2-atlas .a2-select output { font: 630 clamp(18px, 4.2cqi, 27px)/1.2 var(--mono); color: var(--blue) }
+.a2-atlas button {
+  font: inherit;
+  color: var(--ink);
+  background: transparent;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  padding: 6px 10px;
+  min-height: 36px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.a2-atlas button:hover, .a2-atlas button[aria-pressed=true] {
+  color: var(--blue);
+  border-color: var(--blue);
+  background: var(--a2-accent);
+}
+.a2-atlas input[type=range] {
+  display: block;
+  width: 100%;
+  margin: 10px 0;
+  height: 28px;
+  cursor: pointer;
+  accent-color: var(--blue);
+}
+.a2-atlas .a2-strips {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 5px 12px;
+  align-items: center;
+  font-size: clamp(12px, 2.8cqi, 14px);
+  color: var(--muted);
+}
+.a2-atlas .a2-strip {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40fr 40fr 40fr 8fr;
+  text-align: center;
+  background: var(--a2-accent);
+  border-radius: 5px;
+  cursor: crosshair;
+  user-select: none;
+  touch-action: manipulation;
+}
+.a2-atlas .a2-strip span { padding: 5px 0 }
+.a2-atlas .a2-strip span + span { border-left: 2px solid var(--paper, #fff) }
+.a2-atlas .a2-gap {
+  border-radius: 0 5px 5px 0;
+  background-image: repeating-linear-gradient(-45deg, var(--line) 0 3px, transparent 3px 6px);
+}
+.a2-atlas .a2-active { color: var(--ink) }
+.a2-atlas .a2-strip .a2-location { background-color: var(--blue); color: white }
+.a2-atlas .a2-location:first-child { border-radius: 5px 0 0 5px }
+.a2-atlas .a2-strip svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: #ffca45;
+  pointer-events: none;
+}
+.a2-atlas .a2-readout {
+  display: grid;
+  gap: clamp(10px, 3cqi, 26px);
+  grid-template-columns: 3fr 7fr;
+  padding: 17px 0;
+}
+.a2-atlas .a2-readout span { font-size: 13px; color: var(--muted) }
+.a2-atlas [data-a2-bits] { margin-top: 5px }
+.a2-atlas [data-a2-bits] button { flex: 1; min-width: 0; padding-inline: 0 }
+.a2-atlas [data-a2-result] { display: block; color: var(--ink); font: 600 16px/1.4 var(--mono); text-align: center }
+.essay button[data-a2-jump] {
+  padding: 0;
+  color: var(--blue);
+  font: inherit;
+  background: transparent;
+  cursor: pointer;
+  border: 0;
+  border-bottom: 1px dashed currentColor;
+}
+@container (max-width: 410px) {
+  .a2-atlas .a2-select button { font-size: 12px; padding: 5px 8px }
+  .a2-atlas .a2-strips { column-gap: 6px }
+  .a2-atlas [role="group"] { gap: 3px }
+}
+.a2-patch .a2-store {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 530px;
+  margin-inline: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: var(--ink);
+  font: 500 14px/1.45 var(--mono);
+}
+.a2-patch .a2-opcode {
+  display: grid;
+  gap: 5px;
+  text-align: center;
+  color: var(--muted);
+  font-size: clamp(12px, 2.8vw, 14px);
+  padding-block: 15px;
+}
+.a2-patch .a2-opcode output {
+  color: var(--ink);
+  font: 600 clamp(21px, 5vw, 28px)/1.4 var(--mono);
+}
+.a2-patch .a2-opcode + .a2-opcode { border-left: 1px solid var(--line) }
+.a2-patch .a2-opcode:nth-child(3) {
+  background-color: color-mix(in srgb, var(--blue) 7%, transparent);
+  border-top-right-radius: 14px;
+}
+.a2-patch .a2-opcode:nth-child(3) output, .a2-patch .a2-sum output { color: var(--blue) }
+.a2-patch .a2-sum {
+  grid-column: 1/-1;
+  display: flex;
+  justify-content: space-between;
+  padding: 12px clamp(10px, 4vw, 24px);
+  border-top: 1px solid var(--line);
+}
+@media (pointer: coarse), (max-width: 480px) {
+  .a2-atlas button, .a2-atlas input[type=range] { min-height: 44px }
+  .a2-atlas .a2-select button { min-width: 44px }
+  .a2-atlas .a2-strip span { padding-block: 9px }
+
+  /* Keep the three block bits aligned over the seven offset bits. */
+  @container (max-width: 440px) {
+    .a2-atlas .a2-readout { grid-template-columns: 1fr; text-align: center }
+    .a2-atlas [data-a2-bits] {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .a2-atlas [data-a2-bits="9"] button:first-child { grid-column: 3 }
+  }
+}

@@ -7,6 +7,8 @@ tags:
   - emulation
 ---
 
+> [Trace a button press](https://circt.io/blog/game-boy/) in the current simulator. This earlier RHDL guide describes a previous version of the tools.
+
 RHDL includes a cycle-accurate Game Boy emulation system — a complete implementation of the original DMG hardware with Game Boy Color support, featuring the SM83 CPU, pixel processing unit (PPU), audio processing unit (APU), and multiple memory bank controllers.
 
 ## Running the Emulator
@@ -70,15 +72,15 @@ All channels are configurable through memory-mapped registers.
 
 | Address | Description |
 |---------|-------------|
-| $0000–$3FFF | ROM Bank 0 (16KB) |
-| $4000–$7FFF | ROM Bank N (switchable) |
-| $8000–$9FFF | Video RAM (8KB) |
-| $A000–$BFFF | External RAM (cartridge) |
-| $C000–$DFFF | Work RAM (8KB) |
-| $FE00–$FE9F | Sprite Attribute Table (OAM) |
-| $FF00–$FF7F | I/O Registers |
-| $FF80–$FFFE | High RAM (127B) |
-| $FFFF | Interrupt Enable Register |
+| `$0000–$3FFF` | ROM Bank 0 (16KB) |
+| `$4000–$7FFF` | ROM Bank N (switchable) |
+| `$8000–$9FFF` | Video RAM (8KB) |
+| `$A000–$BFFF` | External RAM (cartridge) |
+| `$C000–$DFFF` | Work RAM (8KB) |
+| `$FE00–$FE9F` | Sprite Attribute Table (OAM) |
+| `$FF00–$FF7F` | I/O Registers |
+| `$FF80–$FFFE` | High RAM (127B) |
+| `$FFFF` | Interrupt Enable Register |
 
 ## Cartridge Mappers
 

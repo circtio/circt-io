@@ -43,7 +43,7 @@ News, announcements, and articles about CIRCT and hardware design with Ruby.
 <div class="blog-list">
 
 <div class="blog-entry">
-<h3><a href="blog/introducing-rhdl">Introducing RHDL: Hardware Design Meets Ruby</a></h3>
+<h3><a href="./introducing-rhdl">Introducing RHDL: Hardware Design Meets Ruby</a></h3>
 <p class="blog-date">January 15, 2025</p>
 <p>RHDL brings hardware description into the Ruby ecosystem. Design digital circuits using Ruby's expressive syntax and get synthesizable output, simulation, and visualization for free.</p>
 </div>

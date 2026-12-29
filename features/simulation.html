@@ -1,88 +1,32 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Fast Simulation - CIRCT Features</title>
-  <meta name="description" content="RTL and gate-level simulation powered by a Rust backend with WASM support for in-browser testing.">
-  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/style.css">
-</head>
-<body class="showcase-page">
-  <!-- Navigation -->
-  <nav class="nav scrolled" id="nav">
-    <div class="nav-inner">
-      <a href="../" class="nav-logo">
-        <svg class="nav-logo-icon" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <rect x="2" y="2" width="28" height="28" rx="6" stroke="currentColor" stroke-width="2"/>
-          <circle cx="10" cy="10" r="2" fill="currentColor"/>
-          <circle cx="22" cy="10" r="2" fill="currentColor"/>
-          <circle cx="10" cy="22" r="2" fill="currentColor"/>
-          <circle cx="22" cy="22" r="2" fill="currentColor"/>
-          <line x1="12" y1="10" x2="20" y2="10" stroke="currentColor" stroke-width="1.5"/>
-          <line x1="10" y1="12" x2="10" y2="20" stroke="currentColor" stroke-width="1.5"/>
-          <line x1="22" y1="12" x2="22" y2="20" stroke="currentColor" stroke-width="1.5"/>
-          <line x1="12" y1="22" x2="20" y2="22" stroke="currentColor" stroke-width="1.5"/>
-        </svg>
-        <span>CIRCT</span>
-      </a>
-      <div class="nav-links">
-        <a href="../#features">Features</a>
-        <a href="../#code">Code</a>
-        <a href="../#showcase">Showcase</a>
-        <a href="https://github.com/skryl/rhdl" class="nav-btn" target="_blank" rel="noopener">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
-          GitHub
-        </a>
-      </div>
-    </div>
-  </nav>
+<header class="essay-head">
+  <div class="crumb"><a href="/docs/">Docs</a> <span>/</span> Features</div>
+  <h1>Fast Simulation</h1>
+  <p>RTL and gate-level simulation powered by a Rust backend. WASM support enables in-browser testing and debugging.</p>
+  <div class="showcase-tags"><span>Rust</span><span>WASM</span><span>RTL</span><span>Gate-Level</span></div>
+  <a class="text-link" href="/simulator/">Open the simulator <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
+</header>
 
-  <!-- Hero -->
-  <section class="showcase-hero">
-    <div class="container">
-      <a href="../#features" class="showcase-back">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5m7-7l-7 7 7 7"/></svg>
-        Back to features
-      </a>
-      <div class="showcase-hero-text" style="max-width: 720px;">
-        <h1>Fast <span class="gradient-text">Simulation</span></h1>
-        <p class="showcase-subtitle">RTL and gate-level simulation powered by a Rust backend. WASM support enables in-browser testing and debugging.</p>
-        <div class="showcase-tags">
-          <span>Rust</span>
-          <span>WASM</span>
-          <span>RTL</span>
-          <span>Gate-Level</span>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Simulation Architecture -->
   <section class="arch-section">
     <div class="container">
       <h2 class="arch-section-title">Simulation Architecture</h2>
 
-      <p class="code-excerpt-desc">RHDL's simulation engine is built in Rust for maximum performance. Ruby designs are compiled into an optimized intermediate representation that the Rust backend evaluates cycle-by-cycle. This architecture delivers 10-100x speedups over interpreted simulation while maintaining cycle-accurate behavior.</p>
+      <p class="code-excerpt-desc">You can drive a Ruby circuit directly while designing it. To run the same circuit on the Rust backend, compile it through CIRCT and open the resulting model in a simulation session. Both paths accept the same pin-level tests.</p>
 
       <div class="arch-diagram">
         <div class="arch-diagram-row">
           <div class="arch-block accent">
-            <h4>Ruby Design</h4>
+            <h3>Ruby Design</h3>
             <p>Components, ports, behavior</p>
           </div>
           <div class="arch-connector">&rarr;</div>
           <div class="arch-block">
-            <h4>Compilation</h4>
+            <h3>Compilation</h3>
             <p>Lower to simulation IR</p>
           </div>
           <div class="arch-connector">&rarr;</div>
           <div class="arch-block accent">
-            <h4>Rust Engine</h4>
-            <p>Event-driven evaluation</p>
+            <h3>Rust Engine</h3>
+            <p>Cycle-by-cycle evaluation</p>
           </div>
         </div>
         <div class="arch-connector-v">&darr;</div>
@@ -94,38 +38,21 @@
       </div>
 
       <div class="code-excerpt">
-        <p class="code-excerpt-desc">Run simulations directly from Ruby with full control over clock generation, stimulus, and waveform capture.</p>
+        <p class="code-excerpt-desc">Run <code>bundle exec ruby -Ilib simulation.rb</code> from the workspace root. The <a href="https://github.com/circtio/circt-workspace/blob/main/spec/rhdl/hdl/sequential/counter_spec.rb">library counter</a> starts at zero after reset. Its output <code>q</code> stays at zero while the clock is low and increments on the rising edge.</p>
         <div class="code-block">
           <div class="code-header">
-            <div class="code-dots"><span></span><span></span><span></span></div>
             <span class="code-filename">simulation.rb</span>
           </div>
-          <pre><code><span class="kw">require</span> <span class="str">'rhdl'</span>
+          <pre tabindex="0"><code><span class="kw">require</span> <span class="str">'circt/components'</span>
+<span class="kw">require</span> <span class="str">'circt/test'</span>
 
-<span class="var">counter</span> <span class="op">=</span> <span class="type">Counter</span>.<span class="fn">new</span>(<span class="key">width:</span> <span class="num">8</span>)
-
-<span class="cmt"># Create a simulation context</span>
-<span class="var">sim</span> <span class="op">=</span> <span class="type">RHDL::Sim::Simulator</span>.<span class="fn">new</span>(counter)
-
-<span class="cmt"># Configure waveform dumping</span>
-sim.<span class="fn">vcd</span>(<span class="str">"counter.vcd"</span>) <span class="kw">do</span> |<span class="var">vcd</span>|
-  vcd.<span class="fn">trace</span>(counter.count, counter.clk)
-<span class="kw">end</span>
-
-<span class="cmt"># Apply stimulus and run</span>
-sim.<span class="fn">run</span> <span class="kw">do</span>
-  counter.rst <span class="op">&lt;=</span> <span class="num">1</span>
-  <span class="fn">tick</span>
-  counter.rst <span class="op">&lt;=</span> <span class="num">0</span>
-  counter.en  <span class="op">&lt;=</span> <span class="num">1</span>
-
-  <span class="num">256</span>.<span class="fn">times</span> <span class="kw">do</span> |<span class="var">i</span>|
-    <span class="fn">tick</span>
-    <span class="fn">assert_eq</span> counter.count, i <span class="op">&amp;</span> <span class="num">0xFF</span>
-  <span class="kw">end</span>
-<span class="kw">end</span>
-
-<span class="fn">puts</span> <span class="str">"Simulation passed! #{sim.cycle_count} cycles"</span></code></pre>
+counter <span class="op">=</span> <span class="type">CIRCT::HDL::Counter</span>.new(<span class="str">'dut'</span>)
+<span class="type">CIRCT::Test</span>.check(counter, [
+  { inputs: { clk: <span class="num">0</span>, rst: <span class="num">1</span>, en: <span class="num">1</span>, up: <span class="num">1</span>, load: <span class="num">0</span> }, outputs: {} },
+  { inputs: { clk: <span class="num">1</span> }, commit: true, outputs: { q: <span class="num">0</span> } },
+  { inputs: { clk: <span class="num">0</span>, rst: <span class="num">0</span> }, outputs: { q: <span class="num">0</span> } },
+  { inputs: { clk: <span class="num">1</span> }, commit: true, outputs: { q: <span class="num">1</span> } }
+])</code></pre>
         </div>
       </div>
     </div>
@@ -136,73 +63,35 @@ sim.<span class="fn">run</span> <span class="kw">do</span>
     <div class="container">
       <h2 class="arch-section-title">RTL vs Gate-Level</h2>
 
-      <p class="code-excerpt-desc">RHDL supports simulation at multiple abstraction levels. RTL simulation runs your design at the register-transfer level for fast functional verification. Gate-level simulation runs the synthesized netlist for timing-accurate validation.</p>
+      <p class="code-excerpt-desc">RTL tests check the behavior of registers and combinational logic. After synthesis, gate-level tests can catch a changed reset value or a lost clock edge. Both check logical behavior. Establishing setup and hold margins requires separate timing analysis.</p>
 
+      <div class="table-scroll" role="region" tabindex="0" aria-label="RTL vs Gate-Level">
       <table class="spec-table">
-        <tr><th>Feature</th><th>RTL Simulation</th><th>Gate-Level Simulation</th></tr>
+        <tr><th scope="col">Feature</th><th scope="col">RTL Simulation</th><th scope="col">Gate-Level Simulation</th></tr>
         <tr><td>Abstraction</td><td>Behavioral / register-transfer</td><td>Primitive gates and flip-flops</td></tr>
-        <tr><td>Speed</td><td>Fast &mdash; millions of cycles/sec</td><td>Slower &mdash; evaluates every gate</td></tr>
-        <tr><td>Accuracy</td><td>Cycle-accurate, no timing</td><td>Gate delays, setup/hold checks</td></tr>
-        <tr><td>Use case</td><td>Functional verification, debugging</td><td>Post-synthesis validation</td></tr>
-        <tr><td>Waveforms</td><td>High-level signals</td><td>Gate-level nets, glitches visible</td></tr>
-        <tr><td>Debug</td><td>Maps to Ruby source lines</td><td>Maps to netlist nodes</td></tr>
+        <tr><td>Test focus</td><td>Does the design implement the intended behavior?</td><td>Does synthesis preserve it?</td></tr>
+        <tr><td>Example</td><td>Count on the rising edge</td><td>Preserve independent memory write clocks</td></tr>
       </table>
+      </div>
 
       <div class="arch-columns">
         <div class="code-excerpt">
-          <p class="code-excerpt-desc">RTL simulation evaluates behavior blocks directly. Fast iteration for design exploration.</p>
+          <p class="code-excerpt-desc">The <a href="https://github.com/circtio/circt-rb/blob/main/test/conformance.rb">counter conformance test</a> compares Ruby against a saved and reloaded Rust model. Run it with CIRCT and the Rust interpreter installed.</p>
           <div class="code-block">
             <div class="code-header">
-              <div class="code-dots"><span></span><span></span><span></span></div>
-              <span class="code-filename">rtl_sim.rb</span>
+              <span class="code-filename">Workspace shell</span>
             </div>
-            <pre><code><span class="cmt"># RTL-level simulation (default)</span>
-<span class="var">sim</span> <span class="op">=</span> <span class="type">RHDL::Sim::Simulator</span>.<span class="fn">new</span>(
-  design,
-  <span class="key">level:</span> <span class="sym">:rtl</span>
-)
-
-sim.<span class="fn">run</span> <span class="kw">do</span>
-  <span class="cmt"># Apply test vectors</span>
-  design.opcode <span class="op">&lt;=</span> <span class="num">0xA9</span>  <span class="cmt"># LDA imm</span>
-  design.data   <span class="op">&lt;=</span> <span class="num">0x42</span>
-  <span class="fn">tick</span> <span class="num">3</span>
-
-  <span class="fn">assert_eq</span> design.acc, <span class="num">0x42</span>
-  <span class="fn">assert</span> design.zero <span class="op">==</span> <span class="num">0</span>
-<span class="kw">end</span>
-
-<span class="fn">puts</span> <span class="str">"RTL sim: #{sim.cycles_per_sec} Hz"</span>
-<span class="cmt"># =&gt; RTL sim: 2_450_000 Hz</span></code></pre>
+            <pre tabindex="0"><code>bundle exec ruby -Ilib packages/circt-rb/test/conformance.rb</code></pre>
           </div>
         </div>
 
         <div class="code-excerpt">
-          <p class="code-excerpt-desc">Gate-level simulation evaluates the synthesized netlist. Catches issues that RTL simulation misses.</p>
+          <p class="code-excerpt-desc">The <a href="https://github.com/circtio/circt-workspace/blob/main/spec/rhdl/sim/native/netlist/clock_parity_spec.rb">netlist clock tests</a> exercise memory reads and writes across independent clocks. They use CIRCT and the gate backends.</p>
           <div class="code-block">
             <div class="code-header">
-              <div class="code-dots"><span></span><span></span><span></span></div>
-              <span class="code-filename">gate_sim.rb</span>
+              <span class="code-filename">Workspace shell</span>
             </div>
-            <pre><code><span class="cmt"># Gate-level simulation</span>
-<span class="var">netlist</span> <span class="op">=</span> design.<span class="fn">synthesize</span>
-<span class="var">sim</span> <span class="op">=</span> <span class="type">RHDL::Sim::Simulator</span>.<span class="fn">new</span>(
-  netlist,
-  <span class="key">level:</span> <span class="sym">:gate</span>
-)
-
-sim.<span class="fn">run</span> <span class="kw">do</span>
-  <span class="cmt"># Same test vectors</span>
-  netlist.opcode <span class="op">&lt;=</span> <span class="num">0xA9</span>
-  netlist.data   <span class="op">&lt;=</span> <span class="num">0x42</span>
-  <span class="fn">tick</span> <span class="num">3</span>
-
-  <span class="fn">assert_eq</span> netlist.acc, <span class="num">0x42</span>
-  <span class="fn">assert</span> netlist.zero <span class="op">==</span> <span class="num">0</span>
-<span class="kw">end</span>
-
-<span class="fn">puts</span> <span class="str">"Gate sim: #{sim.cycles_per_sec} Hz"</span>
-<span class="cmt"># =&gt; Gate sim: 185_000 Hz</span></code></pre>
+            <pre tabindex="0"><code>bundle exec rspec spec/rhdl/sim/native/netlist/clock_parity_spec.rb</code></pre>
           </div>
         </div>
       </div>
@@ -214,63 +103,37 @@ sim.<span class="fn">run</span> <span class="kw">do</span>
     <div class="container">
       <h2 class="arch-section-title">Browser Simulation</h2>
 
-      <p class="code-excerpt-desc">The Rust simulation engine compiles to WebAssembly (WASM), enabling simulations to run entirely in the browser. This opens up possibilities for interactive tutorials, shareable demos, and collaborative debugging without any local toolchain installation.</p>
+      <p class="code-excerpt-desc">Try the <a href="/#counter">counter</a> in your browser. A web worker loads its compiled circuit and runs a Rust interpreter built for WebAssembly. The page displays the outputs after each clock edge. For larger machines, open the <a href="/simulator/">browser simulator</a>.</p>
 
       <div class="arch-diagram">
         <div class="arch-diagram-row">
           <div class="arch-block accent">
-            <h4>Rust Sim Engine</h4>
-            <p>Native simulation core</p>
+            <h3>Ruby counter</h3>
+            <p>Describe the register</p>
           </div>
           <div class="arch-connector">&rarr;</div>
           <div class="arch-block">
-            <h4>wasm-pack</h4>
-            <p>Compile to WASM + JS bindings</p>
+            <h3>CIRCT</h3>
+            <p>Compile the circuit</p>
           </div>
           <div class="arch-connector">&rarr;</div>
           <div class="arch-block accent">
-            <h4>Browser</h4>
-            <p>Run in any modern browser</p>
+            <h3>Web worker</h3>
+            <p>Simulate in WebAssembly</p>
           </div>
         </div>
       </div>
 
       <div class="code-excerpt">
-        <p class="code-excerpt-desc">Compile your design for browser execution. The WASM output includes JavaScript bindings for controlling the simulation from web applications.</p>
+        <p class="code-excerpt-desc">Paste this HTML into a page to embed the same counter. You can choose other examples in the <a href="/#embed">embed menu</a>.</p>
         <div class="code-block">
           <div class="code-header">
-            <div class="code-dots"><span></span><span></span><span></span></div>
-            <span class="code-filename">wasm_export.rb</span>
+            <span class="code-filename">counter.html</span>
           </div>
-          <pre><code><span class="cmt"># Compile design to WASM for browser simulation</span>
-<span class="var">design</span> <span class="op">=</span> <span class="type">Counter</span>.<span class="fn">new</span>(<span class="key">width:</span> <span class="num">8</span>)
-
-design.<span class="fn">to_wasm</span>(<span class="str">"web/sim.wasm"</span>,
-  <span class="key">expose:</span> [<span class="sym">:clk</span>, <span class="sym">:rst</span>, <span class="sym">:en</span>, <span class="sym">:count</span>],
-  <span class="key">optimize:</span> <span class="sym">:size</span>   <span class="cmt"># optimize for download size</span>
-)
-
-<span class="cmt"># Generated JS usage:</span>
-<span class="cmt"># import init, { Simulation } from './sim.js';</span>
-<span class="cmt"># const sim = new Simulation();</span>
-<span class="cmt"># sim.set_input('rst', 1);</span>
-<span class="cmt"># sim.tick();</span>
-<span class="cmt"># sim.set_input('rst', 0);</span>
-<span class="cmt"># sim.set_input('en', 1);</span>
-<span class="cmt"># sim.tick();</span>
-<span class="cmt"># console.log(sim.get_output('count')); // 1</span></code></pre>
+          <pre tabindex="0"><code>&lt;<span class="kw">script</span> type=<span class="str">"module"</span>
+  src=<span class="str">"https://circt.io/embed/v1/embed.js"</span>&gt;&lt;/<span class="kw">script</span>&gt;
+&lt;<span class="kw">circt-widget</span> demo=<span class="str">"counter"</span>&gt;&lt;/<span class="kw">circt-widget</span>&gt;</code></pre>
         </div>
       </div>
     </div>
   </section>
-
-  <!-- Footer -->
-  <footer class="footer">
-    <div class="container">
-      <div class="footer-bottom">
-        <p>Built with Ruby & Rust. Open source under MIT License.</p>
-      </div>
-    </div>
-  </footer>
-</body>
-</html>

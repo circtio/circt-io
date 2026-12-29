@@ -20,21 +20,16 @@ type FolderState = {
 }
 
 let currentExplorerState: Array<FolderState>
-function toggleExplorer(this: HTMLElement) {
-  const nearestExplorer = this.closest(".explorer") as HTMLElement
-  if (!nearestExplorer) return
-  const explorerCollapsed = nearestExplorer.classList.toggle("collapsed")
-  nearestExplorer.setAttribute(
-    "aria-expanded",
-    nearestExplorer.getAttribute("aria-expanded") === "true" ? "false" : "true",
-  )
-
-  if (!explorerCollapsed) {
-    // Stop <html> from being scrollable when mobile explorer is open
-    document.documentElement.classList.add("mobile-no-scroll")
-  } else {
-    document.documentElement.classList.remove("mobile-no-scroll")
+function collapseExplorer(explorer: Element, collapsed: boolean) {
+  explorer.classList.toggle("collapsed", collapsed)
+  for (const el of explorer.querySelectorAll(".explorer-toggle, .explorer-content")) {
+    el.setAttribute("aria-expanded", String(!collapsed))
   }
+}
+
+function toggleExplorer(this: HTMLElement) {
+  const explorer = this.closest(".explorer")
+  if (explorer) collapseExplorer(explorer, !explorer.classList.contains("collapsed"))
 }
 
 function toggleFolder(evt: MouseEvent) {
@@ -228,7 +223,11 @@ async function setupExplorer(currentSlug: FullSlug) {
       // try to scroll to the active element if it exists
       const activeElement = explorerUl.querySelector(".active")
       if (activeElement) {
-        activeElement.scrollIntoView({ behavior: "smooth" })
+        // Keep the article at its heading or URL fragment. scrollIntoView
+        // would scroll every ancestor, including the document itself.
+        const item = activeElement.getBoundingClientRect()
+        const list = explorerUl.getBoundingClientRect()
+        if (item.bottom > list.bottom) explorerUl.scrollTop += item.top - list.top
       }
     }
 
@@ -273,30 +272,22 @@ document.addEventListener("nav", async (e: CustomEventMap["nav"]) => {
   const currentSlug = e.detail.url
   await setupExplorer(currentSlug)
 
-  // if mobile hamburger is visible, collapse by default
+  // Use the CSS breakpoint. Resize events within one layout (such as a
+  // mobile keyboard opening) should preserve the reader's choice.
   for (const explorer of document.getElementsByClassName("explorer")) {
-    const mobileExplorer = explorer.querySelector(".mobile-explorer")
-    if (!mobileExplorer) return
-
-    if (mobileExplorer.checkVisibility()) {
-      explorer.classList.add("collapsed")
-      explorer.setAttribute("aria-expanded", "false")
-
-      // Allow <html> to be scrollable when mobile explorer is collapsed
-      document.documentElement.classList.remove("mobile-no-scroll")
+    const toggle = explorer.querySelector(".mobile-explorer")
+    if (!toggle) continue
+    let mobile: boolean | undefined
+    const updateLayout = () => {
+      const compact = getComputedStyle(toggle).display !== "none"
+      if (mobile === compact) return
+      mobile = compact
+      collapseExplorer(explorer, compact)
     }
-
-    mobileExplorer.classList.remove("hide-until-loaded")
-  }
-})
-
-window.addEventListener("resize", function () {
-  // Desktop explorer opens by default, and it stays open when the window is resized
-  // to mobile screen size. Applies `no-scroll` to <html> in this edge case.
-  const explorer = document.querySelector(".explorer")
-  if (explorer && !explorer.classList.contains("collapsed")) {
-    document.documentElement.classList.add("mobile-no-scroll")
-    return
+    updateLayout()
+    toggle.classList.remove("hide-until-loaded")
+    window.addEventListener("resize", updateLayout)
+    window.addCleanup(() => window.removeEventListener("resize", updateLayout))
   }
 })
 

@@ -1,0 +1,115 @@
+# circt.io
+
+[Try a circuit](https://circt.io/#examples), [read an interactive article](https://circt.io/blog/)
+or [open the simulator](https://circt.io/simulator/). The homepage and articles
+use the same public widgets that you can put in your own HTML.
+
+```html
+<script type="module" src="https://circt.io/embed/v1/embed.js"></script>
+<circt-widget demo="adder"></circt-widget>
+```
+
+The [embedding guide](https://github.com/circtio/circt-web#embeddable-widgets)
+covers the eight demos, iframe embeds and host controls. The full simulator,
+widget code, workers and hardware plans live in
+[circt-web](https://github.com/circtio/circt-web). This repository maintains
+the site, articles, documentation and tests. Building the site creates a
+static `_site/` directory with no server-side runtime.
+
+## Reproduce the Pages build
+
+Use Node 22 or newer, npm, Ruby 3.3 with Bundler, Git with symlink support
+and Bun 1.4.5. The [workspace](https://github.com/circtio/circt-workspace)
+documents native build prerequisites. From this repository, create a
+**new** pinned workspace at the sibling path, or set `CIRCT_WEB` to the
+absolute path of `packages/circt-web` in an existing workspace checkout
+with the pinned revision available locally.
+
+```sh
+git clone --no-checkout https://github.com/circtio/circt-workspace.git ../circt-workspace
+git -C ../circt-workspace checkout --detach "$(cat site/workspace.rev)"
+git -C ../circt-workspace submodule update --init --depth 1 -- packages
+```
+
+Prepare the compiler, browser and simulation artifacts. The complete site
+uses the workspace's matching cartridge, boot ROM and checkpoints. The web
+repository also supports a standalone build without Game Boy media.
+
+```sh
+(
+  set -e
+  cd ../circt-workspace
+  ruby packages/circt-workspace/verify.rb
+  bundle install
+  (cd packages/circt-web && bun install --frozen-lockfile)
+  bundle exec rake deps:circt
+  export PATH="$HOME/.local/bin:$PATH"
+  export LD_LIBRARY_PATH="$HOME/.local/lib:${LD_LIBRARY_PATH:-}"
+  bundle exec rake web:check
+  bundle exec ruby web/tools/compile_widgets.rb --check
+  cd packages/circt-web
+  bun run verify:bundle
+  bun run build:widgets --roms ../../examples/gameboy/software/roms
+  bunx playwright install chromium --only-shell
+)
+```
+
+On a minimal Linux machine, use Playwright's `--with-deps` option to install
+the browser's system libraries. Now run these commands in `circt-io`.
+
+```sh
+(cd quartz && npm ci && npx --no-install quartz build -o ../quartz-output)
+node site/build.mjs
+bun site/test-recordings.ts
+node site/test.mjs
+node site/serve.mjs
+```
+
+Open [localhost:8080](http://127.0.0.1:8080/). Set `PORT` to use a different
+port. `node site/build.mjs --content-only` updates the authored HTML,
+site styles, article scripts, search index and feed in an existing build.
+Repeat the full build after changing the widget assets, documentation or
+artwork used for social previews.
+
+## Author an interactive article
+
+1. Add the title, date, description, topic, demo and illustration in
+   [site/articles.mjs](site/articles.mjs). These supply the homepage,
+   article index, link previews, RSS, sitemap and search results.
+2. Write the article body in `posts/<slug>.html` and add companion
+   `assets/essays/<slug>.js` and `.css` files. The site template supplies
+   the heading, navigation and next article. Use the shared
+   [site controls](assets/site.js) to connect text to a model. Link
+   to implementations using GitHub’s `blob/main` URLs. The build pins
+   those links to the exact workspace and component revisions, and
+   the link checker verifies the referenced files and line ranges.
+3. Add a reader interaction to [site/test-articles.mjs](site/test-articles.mjs).
+   State which figures use recordings, and check those measurements against
+   the same Wasm models in [site/test-recordings.ts](site/test-recordings.ts).
+
+```html
+<p>Take <button data-target="machine" data-action="step">one step</button>.
+   The accumulator now holds <output data-target="machine" data-pin="acc_out">…</output>.</p>
+<circt-widget id="machine" demo="cpu"></circt-widget>
+```
+
+The recordings check replays two CPU8 programs one clock at a time and
+compares two Game Boy runs with and without input. The browser suite
+checks local links, source paths, mobile layout, live prose controls,
+all eight widgets on another origin, documentation search and the full
+simulator. Set `CIRCT_SCREENSHOTS` to save test screenshots. To exercise a
+deployed site, run `SITE_URL=https://circt.io node site/test.mjs`.
+
+## Publish
+
+[Pages CI](.github/workflows/deploy.yml) builds and tests pull requests
+and publishes successful builds of `main`. Only the assembled artifact
+is uploaded. To adopt new models, update [site/workspace.rev](site/workspace.rev)
+to the full commit ID from the workspace. That revision pins all components,
+including the visualizer and browser. Run the complete build and both checks
+against that checkout before publishing.
+
+The earlier [reference pages](site/reference.mjs) retain their original
+addresses. The Markdown documentation lives under
+[quartz/content/docs](quartz/content/docs). Quartz generates these pages
+before the site build adds the current navigation, articles and search data.

@@ -1,5 +1,5 @@
 ---
-title: Why Ruby for Hardware Design
+title: Why Ruby for hardware?
 date: 2025-01-22
 tags:
   - introduction
@@ -7,95 +7,64 @@ tags:
   - dsl
 ---
 
-Hardware description languages like Verilog and VHDL were designed decades ago. They get the job done, but they lack the expressiveness and tooling that modern software developers expect. Ruby offers a compelling alternative as a host language for hardware DSLs.
+Suppose you need two counters. One wraps every four clocks and the other every eight. Both use the same reset and increment logic. Only the number of bits changes.
 
-## The Case for Ruby
+In the Ruby frontend, a function can construct a component class. That function runs while you build the design, a step called *elaboration*. The circuit it describes runs when you drive its pins.
 
-Ruby's metaprogramming capabilities make it uniquely suited for building domain-specific languages. With RHDL, hardware designers get:
+## One function, two counters
 
-- **Expressive syntax** — Ruby reads like pseudocode, reducing boilerplate
-- **Metaprogramming** — generate parameterized designs programmatically
-- **Testing with RSpec** — use a mature test framework for hardware verification
-- **Package management** — leverage RubyGems for reusable component libraries
-- **REPL-driven development** — explore designs interactively with IRB
-
-## DSL That Reads Like Hardware
-
-RHDL's DSL maps naturally to hardware concepts. Ports, behavior blocks, and sequential logic all have dedicated syntax:
+After [setting up the workspace](../installation/getting-started), save this as `counter.rb` in the workspace root.
 
 ```ruby
-class Counter < RHDL::Sim::SequentialComponent
-  parameter :width, default: 8
+require 'circt/dsl'
 
-  input  :clk, :rst, :en
-  output :q, width: :width
+def counter(bits)
+  Class.new(CIRCT::SequentialComponent) do
+    include CIRCT::DSL::Behavior
+    include CIRCT::DSL::Sequential
 
-  sequential clock: :clk, reset: :rst, reset_values: { q: 0 } do
-    q <= mux(en, q + lit(1, width: 8), q)
-  end
-end
-```
+    input :clk
+    input :rst
+    output :q, width: bits
 
-Compare with the equivalent Verilog — the RHDL version eliminates sensitivity lists, explicit always blocks, and repetitive type declarations while remaining clear about the hardware intent.
-
-## Parameterized Generators
-
-Ruby's dynamic nature makes hardware generators trivial. Parameters can be simple values or computed expressions:
-
-```ruby
-class Multiplier < RHDL::Sim::Component
-  parameter :width, default: 8
-  parameter :product_width, default: -> { @width * 2 }
-
-  input :a, width: :width
-  input :b, width: :width
-  output :product, width: :product_width
-
-  behavior do
-    product <= a * b
-  end
-end
-
-# Instantiate with different widths
-mult_8  = Multiplier.new('mult8',  width: 8)   # 8x8 → 16-bit product
-mult_16 = Multiplier.new('mult16', width: 16)  # 16x16 → 32-bit product
-```
-
-## Testing with RSpec
-
-Hardware verification uses the same RSpec framework Ruby developers already know:
-
-```ruby
-RSpec.describe Counter do
-  let(:counter) { Counter.new('test', width: 8) }
-
-  it "counts up when enabled" do
-    counter.set_input(:en, 1)
-    counter.set_input(:rst, 0)
-
-    5.times do
-      counter.set_input(:clk, 0); counter.propagate
-      counter.set_input(:clk, 1); counter.propagate
+    sequential clock: :clk, reset: :rst, reset_kind: :sync,
+               reset_values: { q: 0 } do
+      q <= q + lit(1, width: bits)
     end
-
-    expect(counter.get_output(:q)).to eq(5)
   end
+end
 
-  it "resets to zero" do
-    counter.set_input(:rst, 1)
-    counter.set_input(:clk, 0); counter.propagate
-    counter.set_input(:clk, 1); counter.propagate
-
-    expect(counter.get_output(:q)).to eq(0)
+[2, 3].each do |bits|
+  dut = counter(bits).new('counter')
+  samples = 6.times.map do |cycle|
+    dut.set_input(:rst, cycle.zero? ? 1 : 0)
+    [0, 1].each do |level|
+      dut.set_input(:clk, level)
+      dut.propagate
+    end
+    dut.get_output(:q)
   end
-
-  it "generates valid Verilog" do
-    verilog = Counter.to_verilog
-    expect(verilog).to include('module counter')
-  end
+  puts "#{bits} bits  #{samples.join(' ')}"
 end
 ```
 
-## Full Compilation Pipeline
+Run it in the direct Ruby interpreter.
 
-The Ruby DSL is a frontend to a multi-stage compilation pipeline. Your Ruby code is lowered through multiple stages — RTL model, gate-level netlist, and finally exportable IR — before being handed off to backends for [simulation](../simulation/rtl-simulation), [synthesis](../synthesis/gate-synthesis), or [Verilog export](../synthesis/verilog-export). This means you get the productivity of Ruby with the rigor of a real compiler infrastructure.
+```sh
+RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib counter.rb
+```
+
+```text
+2 bits  0 1 2 3 0 1
+3 bits  0 1 2 3 4 5
+```
+
+The first rising edge resets each counter. Four more edges reach the interesting case. The two-bit register can store only `00` through `11`, so incrementing 3 leaves `00`. A three-bit register has room for `100`.
+
+## Which part becomes hardware?
+
+The `bits` argument sets the output width and the width of the constant one. The `sequential` block describes the register update. The loop over six cycles is a testbench. Change six to ten to watch the wider counter wrap, without changing either circuit.
+
+The [Ruby SDK](https://github.com/circtio/circt-rb) uses this pattern in its [counter tests](https://github.com/circtio/circt-rb/blob/main/test/counter_vectors.rb). It records inputs and expected outputs at both clock levels so the same cases can check compiled models. For an example with an enable signal and assertions, try [your first circuit](../installation/first-circuit).
+
+Other frontends can express the same idea. Compare the [JavaScript counter](https://github.com/circtio/circt-js-examples/blob/main/counter.mjs) or follow [one instruction in a RISC-V processor](https://circt.io/blog/risc-v/).

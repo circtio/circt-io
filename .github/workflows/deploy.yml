@@ -1,61 +1,103 @@
-name: Deploy to GitHub Pages
+name: Interactive site
 
 on:
   push:
     branches: [main]
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: site-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CIRCT_WEB: ${{ github.workspace }}/.vendor/circt-workspace/packages/circt-web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: workspace
+        name: Read the pinned workspace revision
+        run: |
+          revision="$(cat site/workspace.rev)"
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          repository: circtio/circt-workspace
+          ref: ${{ steps.workspace.outputs.revision }}
+          path: .vendor/circt-workspace
+      - name: Initialize the pinned hardware and libraries
+        working-directory: .vendor/circt-workspace
+        run: git submodule update --init --jobs 4 --depth 1 -- packages
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: quartz/package-lock.json
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          working-directory: .vendor/circt-workspace
+          bundler-cache: true
+      - name: Install the browser dependencies
+        working-directory: .vendor/circt-workspace/packages/circt-web
+        run: bun install --frozen-lockfile
+      - name: Install the workspace compiler
+        working-directory: .vendor/circt-workspace
+        run: |
+          ruby packages/circt-workspace/verify.rb
+          bundle exec rake deps:circt
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "LD_LIBRARY_PATH=$HOME/.local/lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+      - name: Compile designs and verify the simulator binaries and widget models
+        working-directory: .vendor/circt-workspace
+        run: |
+          bundle exec rake web:check
+          bundle exec ruby web/tools/compile_widgets.rb --check
+          cd packages/circt-web
+          bun run verify:bundle
+          bun run build:widgets --roms ../../examples/gameboy/software/roms
+          bunx playwright install --with-deps chromium --only-shell
+      - name: Build documentation
+        working-directory: quartz
+        run: |
+          npm ci
+          npx --no-install quartz build -o ../quartz-output
+      - name: Assemble the site and exercise the published files
+        run: |
+          node site/build.mjs
+          bun site/test-recordings.ts
+          node site/test.mjs
+      - name: Upload the verified site
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
   deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: quartz/package-lock.json
-
-      - name: Install Quartz dependencies
-        run: npm ci
-        working-directory: quartz
-
-      - name: Build Quartz site
-        run: npx quartz build -o ../quartz-output
-        working-directory: quartz
-
-      - name: Prepare deployment artifact
-        run: |
-          mkdir -p _site
-          # Copy main site (everything except quartz source, node_modules, etc.)
-          rsync -a --exclude=quartz --exclude=_site --exclude=quartz-output --exclude=.git . _site/
-          # Copy built Quartz output (docs/, blog/, static assets) into site
-          cp -r quartz-output/* _site/
-          # Restore main site index.html over Quartz-generated one
-          cp index.html _site/index.html
-
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: '_site'
-
-      - name: Deploy to GitHub Pages
-        id: deployment
+      - uses: actions/configure-pages@v5
+      - id: deployment
         uses: actions/deploy-pages@v4

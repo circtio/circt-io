@@ -7,7 +7,9 @@ tags:
   - 6502
 ---
 
-RHDL includes a complete, cycle-accurate implementation of the MOS 6502 microprocessor — all 56 official instructions, 13 addressing modes, BCD arithmetic, and multiple simulation backends.
+> [Step through an indirect jump](https://circt.io/blog/mos-6502/) in the current simulator. This earlier RHDL guide describes a previous version of the tools.
+
+RHDL includes an implementation of the MOS 6502 microprocessor — all 56 official instructions, 13 addressing modes, BCD arithmetic, and multiple simulation backends.
 
 ## Architecture
 
@@ -86,13 +88,13 @@ Modes marked "+" take an extra cycle when crossing page boundaries.
 
 | Range | Description |
 |-------|-------------|
-| $0000–$00FF | Zero Page |
-| $0100–$01FF | Stack |
-| $0200–$7FFF | RAM |
-| $8000–$FFFF | ROM (program space) |
-| $FFFA–$FFFB | NMI Vector |
-| $FFFC–$FFFD | Reset Vector |
-| $FFFE–$FFFF | IRQ/BRK Vector |
+| `$0000–$00FF` | Zero Page |
+| `$0100–$01FF` | Stack |
+| `$0200–$7FFF` | RAM |
+| `$8000–$FFFF` | ROM (program space) |
+| `$FFFA–$FFFB` | NMI Vector |
+| `$FFFC–$FFFD` | Reset Vector |
+| `$FFFE–$FFFF` | IRQ/BRK Vector |
 
 ## Built-In Assembler
 

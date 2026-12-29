@@ -1,67 +1,11 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Combinational Components - CIRCT</title>
-  <meta name="description" content="Combinational logic components in RHDL: expressions, case statements, boolean logic, and multiplexers.">
-  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/style.css">
-</head>
-<body class="showcase-page">
-  <!-- Navigation -->
-  <nav class="nav scrolled" id="nav">
-    <div class="nav-inner">
-      <a href="../" class="nav-logo">
-        <svg class="nav-logo-icon" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <rect x="2" y="2" width="28" height="28" rx="6" stroke="currentColor" stroke-width="2"/>
-          <circle cx="10" cy="10" r="2" fill="currentColor"/>
-          <circle cx="22" cy="10" r="2" fill="currentColor"/>
-          <circle cx="10" cy="22" r="2" fill="currentColor"/>
-          <circle cx="22" cy="22" r="2" fill="currentColor"/>
-          <line x1="12" y1="10" x2="20" y2="10" stroke="currentColor" stroke-width="1.5"/>
-          <line x1="10" y1="12" x2="10" y2="20" stroke="currentColor" stroke-width="1.5"/>
-          <line x1="22" y1="12" x2="22" y2="20" stroke="currentColor" stroke-width="1.5"/>
-          <line x1="12" y1="22" x2="20" y2="22" stroke="currentColor" stroke-width="1.5"/>
-        </svg>
-        <span>CIRCT</span>
-      </a>
-      <div class="nav-links">
-        <a href="../#features">Features</a>
-        <a href="../#code">Code</a>
-        <a href="../#showcase">Showcase</a>
-        <a href="https://github.com/skryl/rhdl" class="nav-btn" target="_blank" rel="noopener">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
-          GitHub
-        </a>
-      </div>
-    </div>
-  </nav>
+<header class="essay-head">
+  <div class="crumb"><a href="/docs/">Docs</a> <span>/</span> Components</div>
+  <h1>Combinational Components</h1>
+  <p>Direct input-to-output mapping with expressions, case statements, and boolean logic. Pure functions in hardware.</p>
+  <div class="showcase-tags"><span>Expressions</span><span>Case Select</span><span>Boolean Logic</span><span>Mux</span></div>
+  <a class="text-link" href="/#gates">Try the logic gates <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
+</header>
 
-  <!-- Hero -->
-  <section class="showcase-hero">
-    <div class="container">
-      <a href="../#components" class="showcase-back">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5m7-7l-7 7 7 7"/></svg>
-        Back to components
-      </a>
-      <div class="showcase-hero-text" style="max-width: 720px;">
-        <h1>Combinational <span class="gradient-text">Components</span></h1>
-        <p class="showcase-subtitle">Direct input-to-output mapping with expressions, case statements, and boolean logic. Pure functions in hardware.</p>
-        <div class="showcase-tags">
-          <span>Expressions</span>
-          <span>Case Select</span>
-          <span>Boolean Logic</span>
-          <span>Mux</span>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- How Combinational Logic Works -->
   <section class="arch-section">
     <div class="container">
       <h2 class="arch-section-title">How Combinational Logic Works</h2>
@@ -70,14 +14,16 @@
 
       <p class="code-excerpt-desc">In RHDL, combinational logic is expressed using the <code>behavior</code> block. Every signal assignment inside a behavior block creates a direct wire from inputs to outputs with no implicit state. This maps directly to hardware constructs like logic gates, multiplexers, and lookup tables in an FPGA.</p>
 
+      <div class="table-scroll" role="region" tabindex="0" aria-label="How Combinational Logic Works">
       <table class="spec-table">
-        <tr><th>Property</th><th>Description</th></tr>
+        <tr><th scope="col">Property</th><th scope="col">Description</th></tr>
         <tr><td>Clock</td><td>Not required. Outputs change whenever inputs change.</td></tr>
         <tr><td>State</td><td>None. No memory between evaluations.</td></tr>
         <tr><td>Propagation</td><td>Outputs reflect inputs after gate delay (combinational path).</td></tr>
         <tr><td>Use cases</td><td>ALUs, decoders, multiplexers, encoders, comparators</td></tr>
         <tr><td>RHDL keyword</td><td><code>behavior</code></td></tr>
       </table>
+      </div>
 
       <h2 class="arch-section-title">Expression Types</h2>
 
@@ -88,10 +34,9 @@
           <p class="code-excerpt-desc">Arithmetic and logical operators perform bitwise and mathematical operations on signals. All operations are defined on fixed-width bit vectors, and overflow behavior matches hardware semantics (wrap-around).</p>
           <div class="code-block">
             <div class="code-header">
-              <div class="code-dots"><span></span><span></span><span></span></div>
               <span class="code-filename">arithmetic_ops.rb</span>
             </div>
-            <pre><code><span class="kw">class</span> <span class="type">ArithmeticOps</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::Component</span>
+            <pre tabindex="0"><code><span class="kw">class</span> <span class="type">ArithmeticOps</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::Component</span>
   <span class="fn">input</span>  <span class="sym">:a</span>, <span class="sym">:b</span>, <span class="key">width:</span> <span class="num">8</span>
   <span class="fn">output</span> <span class="sym">:sum</span>,  <span class="key">width:</span> <span class="num">8</span>
   <span class="fn">output</span> <span class="sym">:diff</span>, <span class="key">width:</span> <span class="num">8</span>
@@ -117,10 +62,9 @@
           <p class="code-excerpt-desc">Comparison and shift operations produce boolean results or shifted bit patterns. These are essential building blocks for control logic, priority encoders, and barrel shifters.</p>
           <div class="code-block">
             <div class="code-header">
-              <div class="code-dots"><span></span><span></span><span></span></div>
               <span class="code-filename">compare_shift.rb</span>
             </div>
-            <pre><code><span class="kw">class</span> <span class="type">CompareShift</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::Component</span>
+            <pre tabindex="0"><code><span class="kw">class</span> <span class="type">CompareShift</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::Component</span>
   <span class="fn">input</span>  <span class="sym">:a</span>, <span class="sym">:b</span>,   <span class="key">width:</span> <span class="num">8</span>
   <span class="fn">input</span>  <span class="sym">:shamt</span>,    <span class="key">width:</span> <span class="num">3</span>
   <span class="fn">output</span> <span class="sym">:eq</span>, <span class="sym">:lt</span>, <span class="sym">:gt</span>
@@ -149,10 +93,9 @@
       <div class="code-excerpt">
         <div class="code-block">
           <div class="code-header">
-            <div class="code-dots"><span></span><span></span><span></span></div>
             <span class="code-filename">instruction_decoder.rb</span>
           </div>
-          <pre><code><span class="kw">class</span> <span class="type">InstructionDecoder</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::Component</span>
+          <pre tabindex="0"><code><span class="kw">class</span> <span class="type">InstructionDecoder</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::Component</span>
   <span class="fn">input</span>  <span class="sym">:opcode</span>,     <span class="key">width:</span> <span class="num">4</span>
   <span class="fn">output</span> <span class="sym">:alu_ctrl</span>,   <span class="key">width:</span> <span class="num">3</span>
   <span class="fn">output</span> <span class="sym">:reg_write</span>
@@ -186,10 +129,9 @@
       <div class="code-excerpt">
         <div class="code-block">
           <div class="code-header">
-            <div class="code-dots"><span></span><span></span><span></span></div>
             <span class="code-filename">alu.rb</span>
           </div>
-          <pre><code><span class="kw">class</span> <span class="type">ALU</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::Component</span>
+          <pre tabindex="0"><code><span class="kw">class</span> <span class="type">ALU</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::Component</span>
   <span class="fn">input</span>  <span class="sym">:a</span>, <span class="sym">:b</span>,     <span class="key">width:</span> <span class="num">8</span>
   <span class="fn">input</span>  <span class="sym">:op</span>,        <span class="key">width:</span> <span class="num">3</span>
   <span class="fn">output</span> <span class="sym">:result</span>,    <span class="key">width:</span> <span class="num">8</span>
@@ -238,14 +180,3 @@
       </div>
     </div>
   </section>
-
-  <!-- Footer -->
-  <footer class="footer">
-    <div class="container">
-      <div class="footer-bottom">
-        <p>Built with Ruby & Rust. Open source under MIT License.</p>
-      </div>
-    </div>
-  </footer>
-</body>
-</html>

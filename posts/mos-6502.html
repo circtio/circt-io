@@ -1,0 +1,84 @@
+<p>Suppose you want the CPU to jump to <code>$9A56</code>. You have room for two bytes starting at <code>$12FF</code>. You put <code>$56</code> there and <code>$9A</code> in the very next byte, at <code>$1300</code>. Low byte first, just as the 6502 expects. The dollar sign means hexadecimal.</p>
+
+<p>Now try <code>JMP ($12FF)</code>. The parentheses tell the CPU to look up the destination in memory. We’ve paused just before that lookup. Press <button type="button" data-target="jump" data-action="step">Step</button> once to read the low byte. Press it again and watch the <strong>address</strong> on the bus. Where did the CPU go for the high byte?</p>
+
+<figure>
+  <circt-widget id="jump" demo="mos6502"></circt-widget>
+  <figcaption>This WebAssembly simulation runs the standalone <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/cpu.rb#L17-L22">MOS6502::CPU</a> written in Ruby. The <a href="/blog/apple-ii/">Apple II experiment</a> runs a separate implementation, <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/cpu6502.rb#L12-L18">Apple2::CPU6502</a>.</figcaption>
+</figure>
+
+<p>Take <button type="button" data-target="jump" data-action="step">one last step</button> to load the destination into the program counter (PC). At step <output data-target="jump" data-pin="ticks">4</output> the PC holds <output data-target="jump" data-pin="pc" data-format="hex">$8003</output>. With the original bytes, the jump lands at <strong>$7856</strong>. You can <button type="button" data-target="jump" data-control="seek" data-value="4">rewind to step 4</button> to watch it again.</p>
+
+<p>Where did the <code>$78</code> come from? The second read went to <code>$1200</code>, the first byte of the same 256-byte page. The <code>$9A</code> we put at the start of the next page never appeared on the bus.</p>
+
+<h2>Move the pointer back one byte</h2>
+
+<p>Compare <button type="button" data-target="jump" data-control="example" data-value="254">JMP ($12FE)</button> with <button type="button" data-target="jump" data-control="example" data-value="255">JMP ($12FF)</button>. Each button restores the original memory and runs the jump to completion. Both jumps read <code>$56</code> from <code>$12FF</code>. In the first jump it’s the <em>high</em> byte of <code>$5634</code>. In the second it’s the <em>low</em> byte of <code>$7856</code>.</p>
+
+<p>Split <code>$12FF</code> into a page number, <code>$12</code>, and an offset, <code>$FF</code>. That offset is 255, the largest number eight bits can hold. Add 1 and the offset rolls over to zero. Does the carry reach the page number?</p>
+
+<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/address_gen/indirect_address_calc.rb#L34-L51">indirect address calculator</a> forms two possible addresses for the high byte. One adds 1 to the full pointer. The other keeps the page number and sets all eight bits of the offset to zero. A switch called a <strong>multiplexer</strong> selects the second address only when the original offset is <code>$FF</code>.</p>
+
+<figure class="mos-page" data-wrap="true">
+  <div class="mos-circuit">
+    <div class="mos-choice" role="group" aria-label="Pointer for the indirect jump">
+      <button type="button" data-target="jump" data-control="pointer" data-value="254" aria-pressed="false">$12FE</button>
+      <button type="button" data-target="jump" data-control="pointer" data-value="255" aria-pressed="true">$12FF</button>
+    </div>
+    <div class="mos-input">Low byte at <strong data-mos-pointer>$12FF</strong> holds <strong data-mos-low>$56</strong></div>
+    <div class="mos-paths">
+      <div class="mos-add">Pointer + 1<strong data-mos-sum>$1300</strong></div>
+      <div class="mos-wrap">Start of page<strong>$1200</strong></div>
+    </div>
+    <div class="mos-switch">
+      <svg viewBox="0 0 400 72" preserveAspectRatio="none" aria-hidden="true">
+        <path class="mos-add" d="M100 0V14Q100 22 108 22H160V36"/>
+        <path class="mos-wrap" d="M300 0V14Q300 22 292 22H240V36"/>
+        <path class="mos-selected" d="M200 48V72"/>
+      </svg>
+      <div>Offset = $FF? <strong data-mos-condition>Yes</strong></div>
+    </div>
+    <div class="mos-output">High byte at <strong data-mos-next>$1200</strong> holds <strong data-mos-high>$78</strong></div>
+    <div class="mos-targets">
+      <div>Always add 1<strong data-mos-linear>$9A56</strong></div>
+      <div>Use the switch<strong data-mos-actual>$7856</strong></div>
+    </div>
+    <div class="mos-observed">
+      <button type="button" data-target="jump" data-control="seek" data-value="7">Finish jump</button>
+      <output data-mos-reading aria-live="polite">Waiting for the high byte</output>
+    </div>
+  </div>
+  <figcaption>The diagram predicts two destinations from the bytes in the simulator. Toggle the pointer or edit memory above. The last line shows the actual bus read and PC from the CPU once you finish the jump.</figcaption>
+</figure>
+
+<h2>How to hide the difference</h2>
+
+<p>Could a CPU that always adds 1 pass a test for this jump? <button type="button" data-target="jump" data-control="example" data-value="255">Restore the $12FF example</button>, then <button type="button" data-target="jump" data-control="m1300" data-value="120">write $78 to $1300</button>. Now the two predictions agree. Both locations hold the same value, so checking the final PC alone would let either circuit pass.</p>
+
+<p>Leave <code>$1300</code> alone and <button type="button" data-target="jump" data-control="m1200" data-value="121">change $1200 to $79</button>. One prediction moves by an entire page. The CPU follows it to <code>$7956</code>.</p>
+
+<p>That’s why the <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/mos6502/hdl/address_gen/indirect_address_calc_spec.rb#L167-L178">regression test</a> checks the two addresses directly. For a pointer of <code>$12FF</code>, it requires <code>$12FF</code> and <code>$1200</code>. It can catch a wrong turn even in a memory full of zeroes.</p>
+
+<h2>Reading the seven steps</h2>
+
+<p>The instruction at <code>$8000</code> occupies three bytes. Adding parentheses changes just one bit of the opcode, which tells the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/instruction_decoder.rb#L280-L281">decoder</a> to request the two extra reads.</p>
+
+<pre><code>4C FF 12   JMP $12FF     Jump to $12FF
+6C FF 12   JMP ($12FF)   Look up the target at $12FF</code></pre>
+
+<p>For the second instruction the CPU needs five bytes in all. Why does the simulator show seven reads? This <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/control_unit.rb#L241-L247">controller</a> spends a step decoding the opcode and another executing the jump. The bus stays active during both.</p>
+
+<p><button type="button" data-target="jump" data-control="example" data-value="255">Restore the original bytes</button> to follow the seven reads below.</p>
+
+<pre><code>Step   State        Address   Data
+  1    FETCH         $8000     6C
+  2    DECODE        $8001     FF
+  3    FETCH_OP1     $8001     FF
+  4    FETCH_OP2     $8002     12
+  5    ADDR_LO       $12FF     56
+  6    ADDR_HI       $1200     78
+  7    EXECUTE       $8003     00</code></pre>
+
+<p>These seven steps trace the states of the handwritten controller. For cycle timing on a physical MOS 6502, use the chip’s data sheet.</p>
+
+<p>At step 7 the bus still shows <code>$8003</code> as the CPU loads <code>$7856</code> into the PC. The next opcode fetch would use that new address. We stop just before it.</p>

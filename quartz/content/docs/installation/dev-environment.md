@@ -1,117 +1,52 @@
 ---
-title: Development Environment Setup
+title: Development environment
 date: 2025-02-03
 tags:
   - installation
   - tooling
 ---
 
-A well-configured development environment makes hardware design more productive. This guide covers editor setup, project structure, and the RHDL toolchain.
+The [quick start](./getting-started) covers the Ruby interpreter. Add the tools below when you need the CLI, Verilog export or a native simulator. Run the commands from the `circt-workspace` root after initializing the `packages` submodules.
 
-## Editor Support
+## Load the local SDK and CLI
 
-RHDL works with any Ruby-capable editor. Recommended setups:
+Ruby 3.3 matches the workspace compiler checks in CI. Install Bundler, a C++17 compiler, Make and libffi development headers. The native Rust engines also need stable Rust and Cargo.
 
-- **VS Code** — Ruby LSP extension for autocompletion and diagnostics
-- **Vim/Neovim** — Solargraph for Ruby language server support
-- **RubyMine** — full IDE with built-in Ruby support
-
-## Project Structure
-
-A typical RHDL project follows Ruby conventions:
-
-```
-my_design/
-├── Gemfile
-├── lib/
-│   ├── components/
-│   │   ├── alu.rb
-│   │   ├── counter.rb
-│   │   └── decoder.rb
-│   └── my_design.rb
-├── spec/
-│   ├── alu_spec.rb
-│   └── counter_spec.rb
-├── export/
-│   ├── verilog/          # Generated Verilog files
-│   ├── gates/            # Gate-level JSON netlists
-│   └── roms/             # Assembled ROM binaries
-└── diagrams/             # Generated circuit diagrams
+```sh
+bundle install
+bundle exec circt --help
 ```
 
-## RHDL CLI Toolchain
+Bundler selects the SDK and example gems from the workspace. The help output lists commands such as `diagram`, `export` and `import`. Use `bundle exec` to keep the CLI and libraries on the same versions.
 
-The `rhdl` command provides a unified interface for all design tasks:
+## Install the pinned compiler
 
-### Interactive Debugging
+Compiling a new design requires CIRCT release `firtool-1.143.0`. The setup task installs the tools and builds the C++ helpers used to inspect and convert designs.
 
-```bash
-# Launch TUI debugger with a counter
-rhdl tui sequential/counter
-
-# Debug an ALU with specific signals in hex
-rhdl tui arithmetic/alu_8bit --signals a,b,result --format hex
+```sh
+bundle exec rake deps:circt
+export PATH="$HOME/.local/bin:$PATH"
+circt-opt --version
+firtool --version
 ```
 
-### Circuit Diagrams
+On Linux, if the loader cannot find a shared library, add the local library directory to your shell and repeat the version checks.
 
-```bash
-# Generate all component diagrams
-rhdl diagram --all
-
-# Single component, specific format
-rhdl diagram RHDL::HDL::ALU --level component --format svg
+```sh
+export LD_LIBRARY_PATH="$HOME/.local/lib:${LD_LIBRARY_PATH:-}"
 ```
 
-### Verilog Export
+Look for `firtool-1.143.0` in both reports. If a different release appears, check `command -v firtool` and `command -v circt-opt` before compiling. You can now [export the eight-bit register](./first-circuit#export-the-register).
 
-```bash
-# Export all components
-rhdl export --all
+## Add native simulation
 
-# Export a single component
-rhdl export --lang verilog --out ./output RHDL::HDL::Counter
+Build the native extensions before selecting a Rust backend.
+
+```sh
+bundle exec rake native:build native:check
+bundle exec ruby packages/circt-docs/examples/frontend.rb interpreter
 ```
 
-### Gate-Level Synthesis
+The example compiles a four-bit inverter from MLIR and checks all 16 inputs. Here `interpreter` names the native Rust interpreter. The Ruby interpreter in the quick start runs the component directly.
 
-```bash
-# Synthesize all components to gate-level JSON
-rhdl gates --export
-
-# Show synthesis statistics
-rhdl gates --stats
-```
-
-## Development Tools
-
-| Tool | Purpose |
-|------|---------|
-| **RSpec** | Test framework for hardware verification |
-| **Guard** | File watcher for automatic re-simulation |
-| **Bundler** | Dependency management |
-| **IRB / Pry** | Interactive exploration of designs |
-| **Graphviz** | Required for PNG diagram output (`brew install graphviz` or `apt install graphviz`) |
-
-## Simulation Backends
-
-RHDL supports multiple simulation backends. The Ruby behavioral backend works out of the box. For better performance:
-
-| Backend | Setup | Speed |
-|---------|-------|-------|
-| Ruby behavioral | Built-in | Baseline |
-| Ruby gate-level | Built-in | ~2x |
-| Rust native | `cargo build` in RHDL directory | ~50–100x |
-| WASM (browser) | Rust toolchain + `wasm-pack` | ~10–20x |
-
-## Environment Variables
-
-| Variable | Description |
-|----------|-------------|
-| `RHDL_BENCH_LANES` | Number of SIMD lanes for gate-level benchmarks (default: 64) |
-| `RHDL_BENCH_CYCLES` | Number of cycles for benchmarks (default: 100,000) |
-
-## Next Steps
-
-- [Your First Circuit](../installation/first-circuit) — build a working design from scratch
-- [Ruby DSL Fundamentals](../basics/ruby-dsl-fundamentals) — learn the full DSL
+For team development, [the workspace guide](https://github.com/circtio/circt-workspace/blob/main/README.md#rake-tasks) describes package checks and test levels. The [compiler guide](https://github.com/circtio/circt-docs/blob/main/docs/circt.md#install-the-compiler) covers additional tools for Verilog and VHDL imports.

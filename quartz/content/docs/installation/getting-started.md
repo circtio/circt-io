@@ -1,78 +1,63 @@
 ---
-title: Getting Started
+title: Getting started
 date: 2025-02-01
 tags:
   - installation
   - quickstart
 ---
 
-Get RHDL installed on your system. This guide covers the minimum setup needed to design, simulate, and export your first hardware circuit.
+You need Git with symbolic links enabled and Ruby 3.1 or newer. The Ruby interpreter can run a circuit directly from the checkout, with gems disabled.
 
-## Prerequisites
+## Get the workspace
 
-- **Ruby** 3.1 or later
-- **Bundler** gem for dependency management
-- **Git** for version control
+The [CIRCT workspace](https://github.com/circtio/circt-workspace) pins compatible versions of the Ruby SDK, examples and other components. The public `rhdl` gem belongs to a different project. The public `circt` gem is a verifier preview. Use the local packages for this guide.
 
-## Install RHDL
-
-```bash
-gem install rhdl
+```sh
+git clone https://github.com/circtio/circt-workspace.git
+cd circt-workspace
+git submodule update --init --recursive -- packages
+ruby packages/circt-workspace/verify.rb
 ```
 
-Or add it to your project's Gemfile:
+The last command checks the pinned projects and their links. The larger board reference repositories can stay uninitialized. Run the remaining commands from the workspace root.
 
-```ruby
-gem 'rhdl'
+## Invert one bit
+
+Paste the entire block into a shell. It loads the Ruby hardware description language from `lib`, builds a one-bit inverter and tries both possible inputs.
+
+```sh
+RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib -rcirct/dsl <<'RUBY'
+class Inverter < CIRCT::Component
+  input :a
+  output :y
+
+  behavior { y <= ~a }
+end
+
+gate = Inverter.new('demo')
+[0, 1].each do |value|
+  gate.set_input(:a, value)
+  gate.propagate
+  puts "#{value} -> #{gate.get_output(:y)}"
+end
+RUBY
 ```
 
-Then run:
+You should see two lines.
 
-```bash
-bundle install
+```text
+0 -> 1
+1 -> 0
 ```
 
-## Verify the Installation
+Inside `behavior`, `y <= ~a` describes a wire carrying the inverse of `a`. After each input change, `propagate` lets the circuit settle before you read `y`.
 
-```bash
-rhdl --help
+## Keep experimenting
+
+If you have IRB, open an interactive session and paste the Ruby code between the two `RUBY` markers.
+
+```sh
+RHDL_MINIMAL_RUNTIME=1 irb -Ilib -rcirct/dsl
 ```
 
-You should see the available commands:
-
-| Command | Description |
-|---------|-------------|
-| `tui` | Launch interactive TUI debugger |
-| `diagram` | Generate circuit diagrams |
-| `export` | Export components to Verilog |
-| `gates` | Gate-level synthesis |
-| `apple2` | Apple II emulator and ROM tools |
-
-## Quick Smoke Test
-
-Create a simple AND gate and simulate it in IRB:
-
-```ruby
-require 'rhdl'
-
-and_gate = RHDL::HDL::AndGate.new("my_and")
-and_gate.set_input(:a0, 1)
-and_gate.set_input(:a1, 1)
-and_gate.propagate
-puts and_gate.get_output(:y)  # => 1
-```
-
-## List Available Components
-
-RHDL ships with a full library of pre-built components. To see them all:
-
-```bash
-rhdl tui --list
-```
-
-This lists components across all categories — gates, sequential, arithmetic, combinational, memory, and CPU.
-
-## Next Steps
-
-- [Development Environment Setup](../installation/dev-environment) — configure your editor, toolchain, and project structure
-- [Your First Circuit](../installation/first-circuit) — build a working design from scratch
+Continue with [a register that remembers a value](./first-circuit) using the same interpreter. For Verilog export or compiled simulation, [set up the development tools](./dev-environment).

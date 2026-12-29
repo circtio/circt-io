@@ -1,69 +1,11 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Architecture - CIRCT</title>
-  <meta name="description" content="CIRCT architecture: RHDL lowers to CIRCT IR, Verilog/VHDL imports to it, with Verilator, Arcilator, and Rust compiler backends.">
-  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css">
-</head>
-<body class="showcase-page">
-  <!-- Navigation -->
-  <nav class="nav scrolled" id="nav">
-    <div class="nav-inner">
-      <a href="./" class="nav-logo">
-        <svg class="nav-logo-icon" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <rect x="2" y="2" width="28" height="28" rx="6" stroke="currentColor" stroke-width="2"/>
-          <circle cx="10" cy="10" r="2" fill="currentColor"/>
-          <circle cx="22" cy="10" r="2" fill="currentColor"/>
-          <circle cx="10" cy="22" r="2" fill="currentColor"/>
-          <circle cx="22" cy="22" r="2" fill="currentColor"/>
-          <line x1="12" y1="10" x2="20" y2="10" stroke="currentColor" stroke-width="1.5"/>
-          <line x1="10" y1="12" x2="10" y2="20" stroke="currentColor" stroke-width="1.5"/>
-          <line x1="22" y1="12" x2="22" y2="20" stroke="currentColor" stroke-width="1.5"/>
-          <line x1="12" y1="22" x2="20" y2="22" stroke="currentColor" stroke-width="1.5"/>
-        </svg>
-        <span>CIRCT</span>
-      </a>
-      <div class="nav-links">
-        <a href="./#features">Features</a>
-        <a href="./#code">Code</a>
-        <a href="./#showcase">Showcase</a>
-        <a href="architecture.html">Architecture</a>
-        <a href="https://github.com/skryl/rhdl" class="nav-btn" target="_blank" rel="noopener">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
-          GitHub
-        </a>
-      </div>
-    </div>
-  </nav>
+<header class="essay-head">
+  <div class="crumb"><a href="/docs/">Docs</a> <span>/</span> Architecture</div>
+  <h1>Architecture Overview</h1>
+  <p>CIRCT IR is the central intermediate representation that connects all frontends to all backends. RHDL lowers to it, existing Verilog and VHDL import to it, and multiple execution targets compile from it.</p>
+  <div class="showcase-tags"><span>CIRCT IR</span><span>MLIR</span><span>Verilator</span><span>Arcilator</span><span>Rust Backend</span></div>
+  <a class="text-link" href="/docs/architecture/">Read the architecture guide <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
+</header>
 
-  <!-- Hero -->
-  <section class="showcase-hero">
-    <div class="container">
-      <a href="./#architecture" class="showcase-back">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5m7-7l-7 7 7 7"/></svg>
-        Back to overview
-      </a>
-      <div class="showcase-hero-text" style="max-width: 720px;">
-        <h1>Architecture <span class="gradient-text">Overview</span></h1>
-        <p class="showcase-subtitle">CIRCT IR is the central intermediate representation that connects all frontends to all backends. RHDL lowers to it, existing Verilog and VHDL import to it, and multiple execution targets compile from it.</p>
-        <div class="showcase-tags">
-          <span>CIRCT IR</span>
-          <span>MLIR</span>
-          <span>Verilator</span>
-          <span>Arcilator</span>
-          <span>Rust Backend</span>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Full Pipeline Diagram -->
   <section class="arch-section">
     <div class="container">
       <h2 class="arch-section-title">Compilation Pipeline</h2>
@@ -72,17 +14,17 @@
         <!-- Row 1: Frontends converging to CIRCT IR -->
         <div class="arch-diagram-row">
           <div class="arch-block">
-            <h4>RHDL</h4>
+            <h3>RHDL</h3>
             <p>Ruby hardware description language</p>
           </div>
           <div class="arch-connector">&rarr;</div>
-          <div class="arch-block accent" style="flex: 1.5;">
-            <h4>CIRCT IR</h4>
+          <div class="arch-block accent">
+            <h3>CIRCT IR</h3>
             <p>Central intermediate representation (MLIR-based)</p>
           </div>
           <div class="arch-connector">&larr;</div>
           <div class="arch-block">
-            <h4>Verilog / VHDL</h4>
+            <h3>Verilog / VHDL</h3>
             <p>Import existing HDL designs</p>
           </div>
         </div>
@@ -93,15 +35,15 @@
         <!-- Row 2: Three output backends -->
         <div class="arch-diagram-row">
           <div class="arch-block">
-            <h4>Normalized Verilog</h4>
+            <h3>Normalized Verilog</h3>
             <p>Verilator simulation</p>
           </div>
           <div class="arch-block">
-            <h4>Arc</h4>
+            <h3>Arc</h3>
             <p>Arcilator cycle-accurate simulation</p>
           </div>
           <div class="arch-block">
-            <h4>Rust Compilation</h4>
+            <h3>Rust Compilation</h3>
             <p>Native execution via Rust compiler</p>
           </div>
         </div>
@@ -116,8 +58,9 @@
           <p class="arch-detail-text">This hub-and-spoke model means adding a new frontend or backend requires only implementing a single translation, rather than N&times;M pairwise conversions.</p>
         </div>
         <div>
+          <div class="table-scroll" role="region" tabindex="0" aria-label="CIRCT IR &mdash; The Central Hinge">
           <table class="spec-table">
-            <tr><th>Property</th><th>Detail</th></tr>
+            <tr><th scope="col">Property</th><th scope="col">Detail</th></tr>
             <tr><td>Foundation</td><td>MLIR (Multi-Level IR) / LLVM</td></tr>
             <tr><td>Dialects</td><td>HW, Comb, Seq, SV, FIRRTL, Arc</td></tr>
             <tr><td>Inputs</td><td>RHDL lowering, Verilog import, VHDL import</td></tr>
@@ -125,6 +68,7 @@
             <tr><td>Passes</td><td>Canonicalization, CSE, DCE, lowering</td></tr>
             <tr><td>Verification</td><td>Built-in IR validation at every stage</td></tr>
           </table>
+          </div>
         </div>
       </div>
 
@@ -140,11 +84,10 @@
         <div class="code-excerpt">
           <div class="code-block">
             <div class="code-header">
-              <div class="code-dots"><span></span><span></span><span></span></div>
               <span class="code-filename">lowering pipeline</span>
               <span class="code-badge">Conceptual</span>
             </div>
-            <pre><code><span class="cmt"># 1. Ruby DSL (source)</span>
+            <pre tabindex="0"><code><span class="cmt"># 1. Ruby DSL (source)</span>
 <span class="kw">class</span> <span class="type">Counter</span> <span class="op">&lt;</span> <span class="type">SequentialComponent</span>
   <span class="fn">output</span> <span class="sym">:count</span>, <span class="key">width:</span> <span class="num">8</span>
   <span class="fn">sequential</span> { count <span class="op">&lt;=</span> count <span class="op">+</span> <span class="num">1</span> }
@@ -171,8 +114,9 @@
           <p class="arch-detail-text">This import capability means teams can incrementally adopt RHDL &mdash; wrapping existing Verilog IP in Ruby testbenches, or mixing hand-written HDL modules with RHDL-generated components in the same design hierarchy.</p>
         </div>
         <div>
+          <div class="table-scroll" role="region" tabindex="0" aria-label="Frontend: Verilog / VHDL Import">
           <table class="spec-table">
-            <tr><th>Import Feature</th><th>Support</th></tr>
+            <tr><th scope="col">Import Feature</th><th scope="col">Support</th></tr>
             <tr><td>Verilog modules</td><td>Full structural and behavioral</td></tr>
             <tr><td>SystemVerilog</td><td>Subset (interfaces, always_ff/comb)</td></tr>
             <tr><td>VHDL entities</td><td>Entity/architecture mapping</td></tr>
@@ -180,6 +124,7 @@
             <tr><td>IP integration</td><td>Black-box and wrapper support</td></tr>
             <tr><td>Testbench interop</td><td>Mixed RHDL + HDL simulation</td></tr>
           </table>
+          </div>
         </div>
       </div>
 
@@ -199,11 +144,10 @@
         <div class="code-excerpt">
           <div class="code-block">
             <div class="code-header">
-              <div class="code-dots"><span></span><span></span><span></span></div>
               <span class="code-filename">verilator output</span>
               <span class="code-badge">Generated</span>
             </div>
-            <pre><code><span class="cmt">// Normalized Verilog for Verilator</span>
+            <pre tabindex="0"><code><span class="cmt">// Normalized Verilog for Verilator</span>
 <span class="kw">module</span> <span class="type">Counter</span> (
   <span class="kw">input</span>        <span class="var">clk</span>,
   <span class="kw">input</span>        <span class="var">rst</span>,
@@ -240,8 +184,9 @@
           </ul>
         </div>
         <div>
+          <div class="table-scroll" role="region" tabindex="0" aria-label="Backend: Arcilator (Arc Simulation)">
           <table class="spec-table">
-            <tr><th>Property</th><th>Detail</th></tr>
+            <tr><th scope="col">Property</th><th scope="col">Detail</th></tr>
             <tr><td>IR dialect</td><td>Arc (register-transfer arcs)</td></tr>
             <tr><td>Compilation</td><td>CIRCT IR &rarr; Arc &rarr; LLVM IR &rarr; native</td></tr>
             <tr><td>Simulation model</td><td>Cycle-accurate, event-driven</td></tr>
@@ -249,6 +194,7 @@
             <tr><td>Waveform output</td><td>VCD trace support</td></tr>
             <tr><td>Verification</td><td>Lockstep mode with Verilator</td></tr>
           </table>
+          </div>
         </div>
       </div>
 
@@ -268,11 +214,10 @@
         <div class="code-excerpt">
           <div class="code-block">
             <div class="code-header">
-              <div class="code-dots"><span></span><span></span><span></span></div>
               <span class="code-filename">rust output</span>
               <span class="code-badge">Generated</span>
             </div>
-            <pre><code><span class="cmt">// Generated Rust simulation model</span>
+            <pre tabindex="0"><code><span class="cmt">// Generated Rust simulation model</span>
 <span class="kw">pub struct</span> <span class="type">Counter</span> {
     <span class="var">count</span>: <span class="type">u8</span>,
 }
@@ -297,8 +242,9 @@
 
       <!-- Compilation Flow Summary -->
       <h2 class="arch-section-title">Pipeline Summary</h2>
+      <div class="table-scroll" role="region" tabindex="0" aria-label="Pipeline Summary">
       <table class="spec-table">
-        <tr><th>Stage</th><th>Input</th><th>Output</th><th>Purpose</th></tr>
+        <tr><th scope="col">Stage</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col">Purpose</th></tr>
         <tr><td>RHDL Lowering</td><td>Ruby DSL source</td><td>CIRCT IR (HW/Comb/Seq)</td><td>Frontend compilation from Ruby</td></tr>
         <tr><td>HDL Import</td><td>Verilog / VHDL files</td><td>CIRCT IR (HW/Comb/Seq)</td><td>Ingestion of existing designs</td></tr>
         <tr><td>IR Optimization</td><td>CIRCT IR</td><td>Optimized CIRCT IR</td><td>Canonicalization, CSE, DCE</td></tr>
@@ -306,16 +252,6 @@
         <tr><td>Arc Lowering</td><td>CIRCT IR</td><td>Arc dialect &rarr; LLVM IR</td><td>Arcilator simulation</td></tr>
         <tr><td>Rust Codegen</td><td>CIRCT IR</td><td>Rust source &rarr; native/WASM</td><td>Rust compiler execution</td></tr>
       </table>
-    </div>
-  </section>
-
-  <!-- Footer -->
-  <footer class="footer">
-    <div class="container">
-      <div class="footer-bottom">
-        <p>Built with Ruby & Rust. Open source under MIT License.</p>
       </div>
     </div>
-  </footer>
-</body>
-</html>
+  </section>
