@@ -99,7 +99,12 @@ export default ((opts?: Partial<TagContentOptions>) => {
                         </>
                       )}
                     </p>
-                    <PageList limit={options.numPages} {...listProps} sort={options?.sort} />
+                    <PageList
+                      heading="h3"
+                      limit={options.numPages}
+                      {...listProps}
+                      sort={options?.sort}
+                    />
                   </div>
                 </div>
               )

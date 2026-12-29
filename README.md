@@ -62,6 +62,7 @@ the browser's system libraries. Now run these commands in `circt-io`.
 node site/build.mjs
 bun site/test-recordings.ts
 node site/test.mjs
+node site/test-accessibility.mjs
 node site/serve.mjs
 ```
 
@@ -100,13 +101,19 @@ all eight widgets on another origin, documentation search and the full
 simulator. Set `CIRCT_SCREENSHOTS` to save test screenshots. To exercise a
 deployed site, run `SITE_URL=https://circt.io node site/test.mjs`.
 
+The accessibility check uses axe-core in Chromium, verifies keyboard
+scrolling in wide code examples and exercises both documentation themes.
+It runs on the assembled site in CI. Add `--full` to scan all guides,
+articles and reference pages at both widths. Set `SITE_URL` to check the
+public build. The browser loads axe-core only during testing.
+
 ## Publish
 
 [Pages CI](.github/workflows/deploy.yml) builds and tests pull requests
 and publishes successful builds of `main`. Only the assembled artifact
 is uploaded. To adopt new models, update [site/workspace.rev](site/workspace.rev)
 to the full commit ID from the workspace. That revision pins all components,
-including the visualizer and browser. Run the complete build and both checks
+including the visualizer and browser. Run the complete build and all checks
 against that checkout before publishing.
 
 The earlier [reference pages](site/reference.mjs) retain their original

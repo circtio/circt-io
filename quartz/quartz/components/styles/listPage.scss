@@ -19,13 +19,13 @@ li.section-li {
       }
     }
 
-    & > .desc > h3 > a {
+    & > .desc > :is(h2, h3) > a {
       background-color: transparent;
     }
 
     & .meta {
       margin: 0 1em 0 0;
-      opacity: 0.6;
+      color: var(--gray);
     }
   }
 }

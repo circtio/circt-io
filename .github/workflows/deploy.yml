@@ -80,6 +80,7 @@ jobs:
           node site/build.mjs
           bun site/test-recordings.ts
           node site/test.mjs
+          node site/test-accessibility.mjs
       - name: Upload the verified site
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3

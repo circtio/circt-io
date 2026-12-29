@@ -168,6 +168,7 @@
 .sidebar :is(.explorer-content, .toc-content.overflow) li > :is(a.active, a.in-view),
 .sidebar .folder-container div > a.active,
 .sidebar li a:hover {
+  opacity: 1;
   color: var(--secondary);
   font-weight: 580;
 }

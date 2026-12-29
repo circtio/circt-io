@@ -96,6 +96,7 @@ for (const [i, article] of articles.entries()) {
   const body = await read('posts/' + slug + '.html');
   if (!body.includes(`demo="${article.demo}"`)) throw new Error('Missing live model for ' + slug);
   const extras = `<link rel="stylesheet" href="/assets/essays/${slug}.css">
+    <script type="module" src="/assets/scroll-regions.js"></script>
     <script type="module" src="/assets/essays/${slug}.js"></script>`;
   await page('article', '/blog/' + slug + '/', title + ' · CIRCT', description,
     articlePage(article, body, articles[(i + 1) % articles.length]), extras);

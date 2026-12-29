@@ -252,6 +252,21 @@ async function simulator() {
   await page.locator('#simStatus').filter({ hasText: /Cycle [1-9]/ }).waitFor();
   await screenshot(page, 'simulator');
   await page.close();
+
+  // The Game Boy links in the workspace and developer guides bypass the
+  // default runner. Exercise that path under the real /simulator/ prefix.
+  const handheld = await open('/simulator/?runner=gameboy', 1440, 984);
+  const panel = handheld.locator('rhdl-gameboy');
+  await panel.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+  assert.equal(await panel.locator('h2').innerText(), 'Prince of Persia');
+  assert.equal(await handheld.inputValue('#backendSelect'), 'verilator');
+  assert.equal(await panel.locator('select').inputValue(), 'menu');
+  await panel.locator('select').selectOption('level1');
+  await handheld.locator('#resetBtn').click();
+  await panel.getByRole('button', { name: 'Resume', exact: true }).waitFor();
+  await panel.getByText('Frame 801', { exact: true }).waitFor();
+  await screenshot(handheld, 'simulator-gameboy');
+  await handheld.close();
 }
 
 try {
@@ -266,7 +281,7 @@ try {
   await testSearch(browser, base);
   console.log('Documentation search, previews and article navigation passed.');
   await simulator();
-  console.log('Full simulator loaded and advanced a clock.');
+  console.log('Full simulator stepped the Apple II and restored Game Boy Level 1.');
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
