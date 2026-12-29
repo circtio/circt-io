@@ -278,10 +278,6 @@ footer {
   }
 }
 
-// Both indexes already link to every entry, grouped by topic.
-body:is([data-slug="docs/index"], [data-slug="docs/reference/index"]) .page-listing {
-  display: none;
-}
 // Keep long API names and paths within their cells. Allow dense hardware
 // tables to scroll when there are more columns than can be read at once.
 body[data-slug^="docs/reference/"] article {

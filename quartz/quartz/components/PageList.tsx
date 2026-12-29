@@ -82,7 +82,9 @@ export const PageList: QuartzComponent = ({
           <li class="section-li">
             <div class="section">
               <p class="meta">
-                {page.dates && <Date date={getDate(cfg, page)!} locale={cfg.locale} />}
+                {page.dates && !page.slug?.startsWith("docs/") && (
+                  <Date date={getDate(cfg, page)!} locale={cfg.locale} />
+                )}
               </p>
               <div class="desc">
                 <Heading>

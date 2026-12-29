@@ -82,11 +82,24 @@ export async function checkLinks(browser, web) {
         const nodes = selector => Array.from(template.content.querySelectorAll(selector));
         return {
           ids: nodes('[id]').map(node => node.id),
+          listing: Boolean(template.content.querySelector('.page-listing')),
+          articleLinks: nodes('article a[href]').map(node => node.getAttribute('href')),
           links: [...new Set(nodes('a[href],use[href],link[href],script[src],img[src],iframe[src],meta[property="og:image"]')
             .map(node => node.getAttribute('href') || node.getAttribute('src') || node.getAttribute('content')).filter(Boolean))]
         };
       }, html);
       docs.set(file, data);
+    }
+    // Every guide must be reachable through the authored indexes, even
+    // when scripts are off and the explorer has not been populated.
+    for (const file of guidePaths) {
+      assert.ok(!docs.get(file).listing, 'Duplicate directory listing on ' + file);
+      if (file === 'docs/index.html') continue;
+      const route = '/' + file.slice(0, -5).replace(/\/index$/, '/');
+      const parent = new URL('./', origin + route.replace(/\/$/, ''));
+      const index = parent.pathname.slice(1) + 'index.html';
+      assert.ok(docs.get(index)?.articleLinks.some(link => new URL(link, parent).href.split('#')[0] === origin + route),
+        'Missing link from ' + index + ' to ' + route);
     }
     for (const [route, ids] of Object.entries(bookmarks)) {
       assert.ok(locations.includes(origin + route), 'Missing guide ' + route);

@@ -54,9 +54,9 @@ export async function testSearch(browser, baseURL) {
       await card('/blog/series/' + id + '/').waitFor();
     }
     const published = await page.evaluate(() => fetch('/static/contentIndex.json').then(r => r.json()));
-    const references = Object.values(published).filter(({ slug }) => slug.startsWith('docs/reference/'));
-    assert.ok(references.length > 1, 'Expected the published technical reference');
-    for (const { slug, title } of references) {
+    const guides = Object.values(published).filter(({ slug }) => slug.startsWith('docs/'));
+    assert.ok(guides.some(({ slug }) => slug === 'docs/reference/index'), 'Expected the technical reference');
+    for (const { slug, title } of guides) {
       await bar.fill(title);
       await card('/' + slug.replace(/\/index$/, '/')).waitFor();
     }

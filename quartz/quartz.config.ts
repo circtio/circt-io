@@ -1,4 +1,5 @@
 import { QuartzConfig } from "./quartz/cfg"
+import { Content } from "./quartz/components"
 import * as Plugin from "./quartz/plugins"
 
 const config: QuartzConfig = {
@@ -72,8 +73,13 @@ const config: QuartzConfig = {
       Plugin.AliasRedirects(),
       Plugin.ComponentResources(),
       Plugin.ContentPage(),
-      Plugin.FolderPage(),
-      Plugin.TagPage(),
+      // The authored indexes group every page by task. A directory listing
+      // repeats those links and orders them by temporary file creation time.
+      Plugin.FolderPage({ pageBody: Content() }),
+      Plugin.TagPage({
+        sort: (a, b) =>
+          (a.frontmatter?.title ?? "").localeCompare(b.frontmatter?.title ?? "", "en"),
+      }),
       Plugin.ContentIndex({
         enableSiteMap: true,
         enableRSS: true,
