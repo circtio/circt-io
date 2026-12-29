@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { articles } from './articles.mjs';
+import { articles, series } from './articles.mjs';
+import { referencePages } from './reference.mjs';
 
 export async function testSearch(browser, baseURL) {
   const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
@@ -22,8 +23,16 @@ export async function testSearch(browser, baseURL) {
 
     await bar.fill('Getting started');
     await card(docs).waitFor();
+    for (const { id, name } of series) {
+      await bar.fill(name + ' · Complete series');
+      await card('/blog/series/' + id + '/').waitFor();
+    }
+    for (const { path, title } of await referencePages()) {
+      await bar.fill(title.replace(' · CIRCT', ' · Reference'));
+      await card(path).waitFor();
+    }
     for (const { topic, slug, title } of articles) {
-      await bar.fill(topic);
+      await bar.fill(title);
       const result = card('/blog/' + slug + '/');
       await result.waitFor();
       assert.ok((await result.locator('h3').innerText()).includes(title), topic);
@@ -35,7 +44,7 @@ export async function testSearch(browser, baseURL) {
 
     // The literal +, $ and ? must survive highlighting in both result cards
     // and previews. The title comes from the article, never from user markup.
-    for (const [slug, literal] of [['cpu8', '+'], ['mos-6502', '$12FF?']]) {
+    for (const [slug, literal] of [['cpu8', '+'], ['mos-6502-fetch', '$8001'], ['mos-6502-fetch', 'twice?']]) {
       const { title } = articles.find(article => article.slug === slug);
       await bar.fill(title);
       const result = card('/blog/' + slug + '/');

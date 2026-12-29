@@ -1,190 +1,65 @@
 <header class="essay-head">
   <div class="crumb"><a href="/docs/">Docs</a> <span>/</span> Systems</div>
-  <div class="chip-label" aria-hidden="true">RV32I</div>
-  <h1>RISC-V RV32I</h1>
-  <p>Modern 32-bit RISC-V processor implementing the base integer instruction set. Includes both single-cycle and 5-stage pipelined implementations with hazard detection and forwarding.</p>
-  <div class="showcase-tags"><span>32-bit</span><span>RV32I ISA</span><span>47 Instructions</span><span>5-Stage Pipeline</span><span>Forwarding</span><span>Branch Prediction</span></div>
-  <a class="text-link" href="/blog/risc-v/">Try signed and unsigned branches <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
+  <h1>RISC-V</h1>
+  <p>A pipelined processor can need a result before it reaches the register file. The forwarding unit chooses the newest value and the hazard unit decides when a consumer must wait.</p>
+  <div class="showcase-tags"><span>RV32</span><span>Forwarding</span><span>Pipeline hazards</span></div>
+  <a class="text-link" href="/blog/series/risc-v/">Follow the RISC-V series <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
 </header>
 
-  <section class="arch-section">
-    <div class="container">
-      <h2 class="arch-section-title">Pipeline Architecture</h2>
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Two instructions both write x5</h2>
+    <p>The executing instruction reads x5. Both the memory stage and writeback stage hold results for x5. Only the younger result should reach the operand input. Compare EX/MEM priority and MEM/WB fallback, then try a load-use hazard.</p>
+    <p>This experiment drives the forwarding and hazard components. It isolates their control decisions from a whole guest program.</p>
+    <div data-lab="pipeline"></div>
+  </div>
+</section>
 
-      <div class="arch-diagram">
-        <div class="arch-diagram-row">
-          <div class="arch-block accent">
-            <h3>IF</h3>
-            <p>Instruction fetch, PC+4, branch target</p>
-          </div>
-          <div class="arch-connector">&rarr;</div>
-          <div class="arch-block accent">
-            <h3>ID</h3>
-            <p>Decode, register read, immediate gen</p>
-          </div>
-          <div class="arch-connector">&rarr;</div>
-          <div class="arch-block accent">
-            <h3>EX</h3>
-            <p>ALU, branch resolve, forwarding MUX</p>
-          </div>
-          <div class="arch-connector">&rarr;</div>
-          <div class="arch-block accent">
-            <h3>MEM</h3>
-            <p>Data memory read/write</p>
-          </div>
-          <div class="arch-connector">&rarr;</div>
-          <div class="arch-block accent">
-            <h3>WB</h3>
-            <p>Register write-back</p>
-          </div>
-        </div>
-        <div class="arch-connector-v">&darr;</div>
-        <div class="arch-bus">
-          <div class="arch-bus-label">forwarding unit (EX&rarr;EX, MEM&rarr;EX)</div>
-          <div class="arch-bus-label">hazard detection (load-use stall)</div>
-          <div class="arch-bus-label">branch predictor (static not-taken)</div>
-        </div>
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Check the forwarding priority</h2>
+    <p>Hold the source register constant and vary the write enables. The second source reads x7, so it should always select the register file.</p>
+    <p>Set up the <a href="/docs/installation/getting-started">workspace</a>. Save <code>forward.rb</code> at the workspace root and run <code>RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib forward.rb</code>.</p>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-filename">forward.rb</span>
+        <button type="button" data-copy-text>
+          <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg>
+          <span aria-live="polite">Copy Ruby</span>
+        </button>
       </div>
+      <pre tabindex="0" role="region" aria-label="forward.rb"><code data-ruby="minimal">require 'circt/examples/riscv'
 
-      <h2 class="arch-section-title">Specifications</h2>
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Specifications">
-      <table class="spec-table">
-        <tr><th scope="col">Parameter</th><th scope="col">Value</th></tr>
-        <tr><td>ISA</td><td>RISC-V RV32I (base integer, 47 instructions)</td></tr>
-        <tr><td>Data width</td><td>32 bits</td></tr>
-        <tr><td>Registers</td><td>32 general-purpose (x0 hardwired to zero)</td></tr>
-        <tr><td>Instruction types</td><td>R, I, S, B, U, J formats</td></tr>
-        <tr><td>ALU operations</td><td>ADD, SUB, AND, OR, XOR, SLL, SRL, SRA, SLT, SLTU</td></tr>
-        <tr><td>Branch types</td><td>BEQ, BNE, BLT, BGE, BLTU, BGEU</td></tr>
-        <tr><td>Memory ops</td><td>LB/LH/LW/LBU/LHU (load), SB/SH/SW (store)</td></tr>
-        <tr><td>Pipeline</td><td>5-stage (IF, ID, EX, MEM, WB) with forwarding</td></tr>
-        <tr><td>Hazard handling</td><td>Data forwarding, load-use stall, branch flush</td></tr>
-      </table>
-      </div>
-
-      <h2 class="arch-section-title">RHDL Implementation</h2>
-      <div class="arch-columns">
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc">The instruction decoder extracts fields from all six RISC-V instruction formats and generates the immediate value using the sign-extension logic specified by the ISA.</p>
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">decoder_rv32i.rb</span>
-            </div>
-            <pre tabindex="0"><code><span class="kw">class</span> <span class="type">DecoderRV32I</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::Component</span>
-  <span class="fn">input</span>  <span class="sym">:instr</span>,    <span class="key">width:</span> <span class="num">32</span>
-  <span class="fn">output</span> <span class="sym">:rs1</span>,      <span class="key">width:</span> <span class="num">5</span>
-  <span class="fn">output</span> <span class="sym">:rs2</span>,      <span class="key">width:</span> <span class="num">5</span>
-  <span class="fn">output</span> <span class="sym">:rd</span>,       <span class="key">width:</span> <span class="num">5</span>
-  <span class="fn">output</span> <span class="sym">:imm</span>,      <span class="key">width:</span> <span class="num">32</span>
-  <span class="fn">output</span> <span class="sym">:alu_op</span>,   <span class="key">width:</span> <span class="num">4</span>
-  <span class="fn">output</span> <span class="sym">:mem_read</span>, <span class="sym">:mem_write</span>
-  <span class="fn">output</span> <span class="sym">:reg_write</span>, <span class="sym">:branch</span>
-
-  <span class="fn">behavior</span> <span class="kw">do</span>
-    <span class="var">opcode</span> <span class="op">=</span> instr[<span class="num">6</span>..<span class="num">0</span>]
-    <span class="var">funct3</span> <span class="op">=</span> instr[<span class="num">14</span>..<span class="num">12</span>]
-    <span class="var">funct7</span> <span class="op">=</span> instr[<span class="num">31</span>..<span class="num">25</span>]
-
-    rs1 <span class="op">&lt;=</span> instr[<span class="num">19</span>..<span class="num">15</span>]
-    rs2 <span class="op">&lt;=</span> instr[<span class="num">24</span>..<span class="num">20</span>]
-    rd  <span class="op">&lt;=</span> instr[<span class="num">11</span>..<span class="num">7</span>]
-
-    <span class="cmt"># Immediate generation</span>
-    imm <span class="op">&lt;=</span> <span class="fn">case_select</span>(opcode, {
-      <span class="num">0b0010011</span> <span class="op">=&gt;</span> <span class="fn">sign_ext</span>(instr[<span class="num">31</span>..<span class="num">20</span>]),
-      <span class="num">0b0100011</span> <span class="op">=&gt;</span> <span class="fn">sign_ext</span>(
-        { instr[<span class="num">31</span>..<span class="num">25</span>], instr[<span class="num">11</span>..<span class="num">7</span>] }),
-      <span class="num">0b1100011</span> <span class="op">=&gt;</span> <span class="fn">sign_ext</span>(
-        { instr[<span class="num">31</span>], instr[<span class="num">7</span>],
-          instr[<span class="num">30</span>..<span class="num">25</span>],
-          instr[<span class="num">11</span>..<span class="num">8</span>], <span class="num">1</span><span class="str">'b0'</span> }),
-    })
-  <span class="kw">end</span>
-<span class="kw">end</span></code></pre>
-          </div>
-        </div>
-
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc">The forwarding unit resolves data hazards by detecting when a source register matches a pending write-back destination and selecting the forwarded value.</p>
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">forwarding_unit.rb</span>
-            </div>
-            <pre tabindex="0"><code><span class="kw">class</span> <span class="type">ForwardingUnit</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::Component</span>
-  <span class="cmt"># Source registers (ID/EX stage)</span>
-  <span class="fn">input</span>  <span class="sym">:rs1</span>,         <span class="key">width:</span> <span class="num">5</span>
-  <span class="fn">input</span>  <span class="sym">:rs2</span>,         <span class="key">width:</span> <span class="num">5</span>
-  <span class="cmt"># EX/MEM stage write-back</span>
-  <span class="fn">input</span>  <span class="sym">:ex_mem_rd</span>,   <span class="key">width:</span> <span class="num">5</span>
-  <span class="fn">input</span>  <span class="sym">:ex_mem_wr</span>
-  <span class="cmt"># MEM/WB stage write-back</span>
-  <span class="fn">input</span>  <span class="sym">:mem_wb_rd</span>,   <span class="key">width:</span> <span class="num">5</span>
-  <span class="fn">input</span>  <span class="sym">:mem_wb_wr</span>
-  <span class="cmt"># Forward select (0=reg, 1=EX, 2=MEM)</span>
-  <span class="fn">output</span> <span class="sym">:fwd_a</span>,       <span class="key">width:</span> <span class="num">2</span>
-  <span class="fn">output</span> <span class="sym">:fwd_b</span>,       <span class="key">width:</span> <span class="num">2</span>
-
-  <span class="fn">behavior</span> <span class="kw">do</span>
-    <span class="cmt"># Priority: EX/MEM over MEM/WB</span>
-    fwd_a <span class="op">&lt;=</span> <span class="fn">cond</span>(
-      ex_mem_wr <span class="op">&amp;</span> ex_mem_rd.<span class="fn">neq?</span>(<span class="num">0</span>)
-        <span class="op">&amp;</span> ex_mem_rd.<span class="fn">eq?</span>(rs1),
-      <span class="num">1</span>,
-      <span class="fn">cond</span>(
-        mem_wb_wr <span class="op">&amp;</span> mem_wb_rd.<span class="fn">neq?</span>(<span class="num">0</span>)
-          <span class="op">&amp;</span> mem_wb_rd.<span class="fn">eq?</span>(rs1),
-        <span class="num">2</span>, <span class="num">0</span>))
-
-    fwd_b <span class="op">&lt;=</span> <span class="fn">cond</span>(
-      ex_mem_wr <span class="op">&amp;</span> ex_mem_rd.<span class="fn">neq?</span>(<span class="num">0</span>)
-        <span class="op">&amp;</span> ex_mem_rd.<span class="fn">eq?</span>(rs2),
-      <span class="num">1</span>,
-      <span class="fn">cond</span>(
-        mem_wb_wr <span class="op">&amp;</span> mem_wb_rd.<span class="fn">neq?</span>(<span class="num">0</span>)
-          <span class="op">&amp;</span> mem_wb_rd.<span class="fn">eq?</span>(rs2),
-        <span class="num">2</span>, <span class="num">0</span>))
-  <span class="kw">end</span>
-<span class="kw">end</span></code></pre>
-          </div>
-        </div>
-      </div>
-
-      <div class="code-excerpt">
-        <p class="code-excerpt-desc">The pipelined processor top-level connects all five stages with pipeline registers, forwarding unit, and hazard detection logic.</p>
-        <div class="code-block">
-          <div class="code-header">
-            <span class="code-filename">rv32i_pipeline.rb</span>
-          </div>
-          <pre tabindex="0"><code><span class="kw">class</span> <span class="type">RV32IPipeline</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::SequentialComponent</span>
-  <span class="fn">input</span>  <span class="sym">:clk</span>, <span class="sym">:rst</span>
-  <span class="fn">output</span> <span class="sym">:imem_addr</span>,  <span class="key">width:</span> <span class="num">32</span>
-  <span class="fn">input</span>  <span class="sym">:imem_data</span>,  <span class="key">width:</span> <span class="num">32</span>
-  <span class="fn">output</span> <span class="sym">:dmem_addr</span>,  <span class="key">width:</span> <span class="num">32</span>
-  <span class="fn">output</span> <span class="sym">:dmem_wdata</span>, <span class="key">width:</span> <span class="num">32</span>
-  <span class="fn">output</span> <span class="sym">:dmem_wr</span>
-  <span class="fn">input</span>  <span class="sym">:dmem_rdata</span>, <span class="key">width:</span> <span class="num">32</span>
-
-  <span class="cmt"># Pipeline stages</span>
-  <span class="fn">subcomponent</span> <span class="sym">:fetch</span>,   <span class="type">FetchStage</span>
-  <span class="fn">subcomponent</span> <span class="sym">:decode</span>,  <span class="type">DecodeStage</span>
-  <span class="fn">subcomponent</span> <span class="sym">:execute</span>, <span class="type">ExecuteStage</span>
-  <span class="fn">subcomponent</span> <span class="sym">:memory</span>,  <span class="type">MemoryStage</span>
-  <span class="fn">subcomponent</span> <span class="sym">:wb</span>,      <span class="type">WriteBackStage</span>
-
-  <span class="cmt"># Hazard handling</span>
-  <span class="fn">subcomponent</span> <span class="sym">:fwd</span>,     <span class="type">ForwardingUnit</span>
-  <span class="fn">subcomponent</span> <span class="sym">:hazard</span>,  <span class="type">HazardDetector</span>
-  <span class="fn">subcomponent</span> <span class="sym">:regfile</span>, <span class="type">RegisterFile</span>,
-    <span class="key">depth:</span> <span class="num">32</span>, <span class="key">width:</span> <span class="num">32</span>
-
-  <span class="fn">sequential</span> <span class="key">clock:</span> <span class="sym">:clk</span>, <span class="key">reset:</span> <span class="sym">:rst</span> <span class="kw">do</span>
-    <span class="cmt"># Pipeline register updates</span>
-    <span class="cmt"># Stall IF/ID on load-use hazard</span>
-    <span class="cmt"># Flush IF/ID + ID/EX on branch taken</span>
-    <span class="cmt"># Forward EX and MEM results to EX inputs</span>
-  <span class="kw">end</span>
-<span class="kw">end</span></code></pre>
-        </div>
-      </div>
+pipe = CIRCT::Examples::RISCV::Pipeline
+unit = pipe::ForwardingUnit.new('forward')
+{ ex_rs1_addr: 5, ex_rs2_addr: 7, mem_rd_addr: 5, wb_rd_addr: 5 }.each do |k, v|
+  unit.set_input(k, v)
+end
+[[1, 1, 1], [0, 1, 2], [0, 0, 0]].each do |mem, wb, expected|
+  unit.set_input(:mem_reg_write, mem)
+  unit.set_input(:wb_reg_write, wb)
+  unit.propagate
+  raise 'source A' unless unit.get_output(:forward_a) == expected
+  raise 'source B' unless unit.get_output(:forward_b) == 0
+end</code></pre>
     </div>
-  </section>
+    <p>Selection 1 takes the EX/MEM value. Selection 2 falls back to MEM/WB. Selection 0 reads the register file. The same rule runs independently for each operand.</p>
+  </div>
+</section>
+
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Check control interactions</h2>
+    <div class="table-scroll" role="region" tabindex="0" aria-label="Check control interactions">
+      <table class="spec-table">
+        <tr><th scope="col">Condition</th><th scope="col">Expected action</th></tr>
+        <tr><td>A matching newer write exists</td><td>Forward EX/MEM</td></tr>
+        <tr><td>Only the older matching write exists</td><td>Forward MEM/WB</td></tr>
+        <tr><td>The requested register is x0</td><td>Use constant zero</td></tr>
+        <tr><td>A load result is unavailable</td><td>Stall the consumer and insert a bubble</td></tr>
+        <tr><td>The PC is redirected</td><td>Flush the wrong path and let the redirect win</td></tr>
+      </table>
+    </div>
+    <p>The <a href="/docs/showcase/risc-v-rv32i">RISC-V system guide</a> tests this last interaction and follows a translated UART store. Open <a href="/simulator/?runner=riscv">xv6</a> or <a href="/simulator/?runner=riscv_linux">Linux</a> for the corresponding board and serial console.</p>
+  </div>
+</section>

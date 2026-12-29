@@ -1,84 +1,62 @@
 <header class="essay-head">
   <div class="crumb"><a href="/docs/">Docs</a> <span>/</span> Features</div>
-  <h1>Circuit Diagrams</h1>
-  <p>Multi-level circuit visualization in SVG, PNG, and DOT formats. See your hardware at any abstraction level, from high-level block diagrams to individual gates.</p>
-  <div class="showcase-tags"><span>SVG</span><span>PNG</span><span>DOT</span><span>Graphviz</span></div>
-  <a class="text-link" href="/simulator/">Explore a circuit in the simulator <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
+  <h1>Circuit diagrams</h1>
+  <p>Give a signal a name, follow its driver and compare the static connections with live samples. The best diagram depends on the question you want to answer.</p>
+  <div class="showcase-tags"><span>Hierarchy</span><span>Signal probes</span><span>SVG</span></div>
+  <a class="text-link" href="/docs/tools/diagrams">Explore the visualizer <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
 </header>
 
-  <section class="arch-section">
-    <div class="container">
-      <h2 class="arch-section-title">Output Formats</h2>
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Start at the carry output</h2>
+    <p>The carry in a full adder can come from two operands that are both one, or from an incoming carry that passes through unequal operands. Probe carry-out, then compare the routes at inputs 110 and 101.</p>
+    <p>The order of the three digits is <code>a</code>, <code>b</code> and <code>cin</code>. Both combinations produce the same sum and carry. Their intermediate signals explain the difference.</p>
+    <div data-lab="adder"></div>
+  </div>
+</section>
 
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Output Formats">
-      <table class="spec-table">
-        <tr><th scope="col">Format</th><th scope="col">Type</th><th scope="col">Best For</th><th scope="col">Scalability</th></tr>
-        <tr><td>SVG</td><td>Vector</td><td>Documentation, web embedding, zoom-friendly viewing</td><td>Unlimited resolution</td></tr>
-        <tr><td>PNG</td><td>Raster</td><td>Quick previews, presentations, reports</td><td>Fixed resolution</td></tr>
-        <tr><td>DOT</td><td>Graph description</td><td>Custom rendering with Graphviz, CI pipelines</td><td>Text-based, any renderer</td></tr>
-      </table>
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Save a graph and a scalable drawing</h2>
+    <p>A diagram in a code review should be reproducible. Generate the source graph and the rendered image from one named instance.</p>
+    <p>Set up the <a href="/docs/installation/dev-environment">compiler environment</a>. Save <code>views.rb</code> at the workspace root and run <code>bundle exec ruby views.rb</code>.</p>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-filename">views.rb</span>
+        <button type="button" data-copy-text>
+          <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg>
+          <span aria-live="polite">Copy Ruby</span>
+        </button>
       </div>
+      <pre tabindex="0" role="region" aria-label="views.rb"><code data-ruby="compiled">require 'circt/components'
+require 'circt/diagram'
 
-      <h2 class="arch-section-title">Abstraction Levels</h2>
-      <p class="code-excerpt-desc">CIRCT generates diagrams at three abstraction levels. Choose the right level for your needs.</p>
-
-      <div class="arch-columns">
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc"><strong>Hierarchical view</strong> shows component boundaries and interconnections as labeled blocks with port connections.</p>
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">hierarchical.rb</span>
-            </div>
-            <pre tabindex="0"><code><span class="var">cpu</span> <span class="op">=</span> <span class="type">CPU6502</span>.<span class="fn">new</span>
-
-<span class="var">cpu</span>.<span class="fn">diagram</span>(
-  <span class="key">level:</span> <span class="sym">:hierarchical</span>,
-  <span class="key">format:</span> <span class="sym">:svg</span>,
-  <span class="key">output:</span> <span class="str">"cpu_blocks.svg"</span>
-)</code></pre>
-          </div>
-        </div>
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc"><strong>RTL view</strong> shows registers, multiplexers, and arithmetic operators matching the source abstraction.</p>
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">rtl_view.rb</span>
-            </div>
-            <pre tabindex="0"><code><span class="var">alu</span> <span class="op">=</span> <span class="type">SimpleALU</span>.<span class="fn">new</span>
-
-<span class="var">alu</span>.<span class="fn">diagram</span>(
-  <span class="key">level:</span> <span class="sym">:rtl</span>,
-  <span class="key">format:</span> <span class="sym">:svg</span>,
-  <span class="key">output:</span> <span class="str">"alu_rtl.svg"</span>
-)</code></pre>
-          </div>
-        </div>
-      </div>
-
-      <h2 class="arch-section-title">Usage Examples</h2>
-
-      <div class="code-excerpt">
-        <p class="code-excerpt-desc">Generate diagrams in all formats at once, or target a specific abstraction level with custom options.</p>
-        <div class="code-block">
-          <div class="code-header">
-            <span class="code-filename">diagram_examples.rb</span>
-          </div>
-          <pre tabindex="0"><code><span class="var">counter</span> <span class="op">=</span> <span class="type">Counter</span>.<span class="fn">new</span>
-
-<span class="cmt"># Generate all three formats</span>
-<span class="var">counter</span>.<span class="fn">diagram</span>(<span class="key">format:</span> <span class="sym">:svg</span>, <span class="key">output:</span> <span class="str">"counter.svg"</span>)
-<span class="var">counter</span>.<span class="fn">diagram</span>(<span class="key">format:</span> <span class="sym">:png</span>, <span class="key">output:</span> <span class="str">"counter.png"</span>)
-<span class="var">counter</span>.<span class="fn">diagram</span>(<span class="key">format:</span> <span class="sym">:dot</span>, <span class="key">output:</span> <span class="str">"counter.dot"</span>)
-
-<span class="cmt"># Gate-level view after synthesis</span>
-<span class="var">netlist</span> <span class="op">=</span> <span class="var">counter</span>.<span class="fn">synthesize</span>(<span class="key">target:</span> <span class="sym">:gates</span>)
-<span class="var">netlist</span>.<span class="fn">diagram</span>(
-  <span class="key">format:</span> <span class="sym">:svg</span>,
-  <span class="key">output:</span> <span class="str">"counter_gates.svg"</span>,
-  <span class="key">show_labels:</span> <span class="num">true</span>,
-  <span class="key">color_by:</span> <span class="sym">:gate_type</span>
-)</code></pre>
-        </div>
-      </div>
+part = CIRCT::HDL::FullAdder.new('add')
+graph = part.to_dot
+drawing = part.to_svg
+raise 'missing graph' unless graph.include?('digraph')
+raise 'missing SVG' unless drawing.include?('&lt;svg')
+File.write('add.dot', graph)
+File.write('add.svg', drawing)
+puts part.to_diagram</code></pre>
     </div>
-  </section>
+    <p>Open <code>add.svg</code> to check the pin names. <code>add.dot</code> is the graph description. For a gate-level drawing, use <code>bundle exec circt diagram CIRCT::HDL::FullAdder --level gate --format svg --out build/views</code>.</p>
+  </div>
+</section>
+
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Pick the smallest useful view</h2>
+    <div class="table-scroll" role="region" tabindex="0" aria-label="Pick the smallest useful view">
+      <table class="spec-table">
+        <tr><th scope="col">Question</th><th scope="col">View</th></tr>
+        <tr><td>What can a caller connect?</td><td>Component boundary</td></tr>
+        <tr><td>Where is the ALU instantiated?</td><td>Hierarchy</td></tr>
+        <tr><td>Which wire reaches this input?</td><td>Netlist</td></tr>
+        <tr><td>Which operations generate a carry?</td><td>Gate path</td></tr>
+        <tr><td>When did that carry change?</td><td>Timing history or VCD</td></tr>
+      </table>
+    </div>
+    <p>The <a href="/docs/simulation/browser-simulation">browser simulator</a> connects live values to a schematic. To share an interactive view in your own article, use the <a href="/docs/tools/embedding">embed configurator</a>.</p>
+  </div>
+</section>

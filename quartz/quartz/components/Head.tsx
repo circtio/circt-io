@@ -47,6 +47,9 @@ export default (() => {
             )}
           </>
         )}
+        <link rel="stylesheet" href="/assets/labs.css" />
+        <link rel="stylesheet" href="/assets/diagrams.css" />
+        <script type="module" src="/assets/labs.js"></script>
         <script type="module" src="/assets/scroll-regions.js"></script>
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 

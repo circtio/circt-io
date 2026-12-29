@@ -1,0 +1,79 @@
+@import url('./game-boy-panel.css');
+.gb-panel .gb-select {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 14px 0;
+  font-size: clamp(12px, 3cqi, 14px);
+}
+
+.gb-panel .gb-select button b {
+  display: inline-block;
+}
+
+.gb-panel .gb-row {
+  display: grid;
+  grid-template-columns: 3.1em repeat(4, minmax(0, 1fr));
+  gap: clamp(4px, 2cqi, 14px);
+  align-items: center;
+  text-align: center;
+  padding: 9px 0;
+  font-size: clamp(11px, 3.3cqi, 14px);
+}
+
+.gb-panel .gb-row b {
+  display: block;
+  font-size: 15px;
+}
+
+.gb-panel .gb-row button {
+  padding: 7px 0;
+}
+
+.gb-panel .gb-row > span, .gb-panel .gb-masked button {
+  color: var(--muted);
+}
+
+.gb-panel .gb-masked button {
+  border-style: dashed;
+}
+
+.gb-panel .gb-masked button[aria-pressed="true"] {
+  color: var(--blue);
+}
+
+.gb-panel .gb-lines b {
+  position: relative;
+  justify-self: center;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.gb-panel .gb-lines b::before {
+  content: "";
+  position: absolute;
+  top: -19px;
+  height: 18px;
+  left: 50%;
+  width: 1px;
+  background: var(--muted);
+}
+
+.gb-panel .gb-lines .gb-low {
+  color: var(--blue);
+  background: var(--gb-tint);
+  border-color: var(--blue);
+}
+
+.gb-panel .gb-output {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 14px;
+}
+
+@container (max-width: 430px) {
+  .gb-panel .gb-select {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

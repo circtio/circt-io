@@ -1,41 +1,55 @@
 ---
-title: What is CIRCT?
-date: 2025-01-20
+title: "What is CIRCT?"
 tags:
   - introduction
   - circt
 ---
 
-[LLVM CIRCT](https://circt.llvm.org/) is a collection of hardware compiler tools built on MLIR. The [circtio workspace](https://github.com/circtio/circt-workspace) uses those tools to connect hardware descriptions, simulators and applications. The Ruby hardware language you’ll see in older examples is called RHDL. New Ruby examples use the `CIRCT` namespace.
+Write a component in Ruby, drive it with a test, and inspect the exact clock edge where its output diverges. The [circtio toolkit](https://github.com/circtio/circt-workspace) brings that workflow to digital hardware. It uses [LLVM CIRCT](https://circt.llvm.org/) for hardware compilation.
 
-To see a design run before installing anything, [step through the CPU8 program](https://circt.io/blog/cpu8/). The program fits in eight bytes. Its processor has registers, an arithmetic unit and a controller that sequences memory reads and writes.
+## Two inputs, one output
+
+Pick XOR, set both inputs to 1, then select OR. The input values stay put. XOR outputs 0 because both inputs agree. OR outputs 1 because at least one input is high.
+
+<div data-lab="gates"></div>
+
+This model computes all the gate outputs in parallel. Selecting a gate changes which output you inspect. To run the XOR part of the experiment locally, save this as `xor.rb` and follow [the Ruby setup](../installation/getting-started).
+
+```ruby
+require 'circt/dsl'
+
+class Different < CIRCT::Component
+  input :a
+  input :b
+  output :y
+  behavior { y <= a ^ b }
+end
+
+gate = Different.new('compare')
+gate.set_input(:a, 1)
+gate.set_input(:b, 1)
+gate.propagate
+raise unless gate.get_output(:y) == 0
+```
+
+`behavior` describes the dependency between wires. The last five lines are the **testbench**. They instantiate the circuit, drive its pins, settle the logic and assert the answer. Change `^` to `|` and the assertion fails for the same two inputs.
 
 ## What connects the tools?
 
-Different source languages can describe the same circuit. MLIR is the shared representation that lets the compiler inspect that circuit. CIRCT defines groups of operations called dialects. For example, `hw.module` declares a hardware module, `comb.mux` chooses between two values and the `seq` dialect describes state such as registers.
+The Ruby DSL builds the hardware description. Parameters fix dimensions such as the number of bits in a register. Running the Ruby that constructs this description is called **elaboration**. Later, changing a pin changes the values flowing through the circuit.
 
-| Starting point | How it reaches the compiler |
+| Software workflow | Hardware operation |
 | --- | --- |
-| [Ruby SDK](https://github.com/circtio/circt-rb) | Elaborate components, ports and behavior into hardware MLIR. |
-| [JavaScript SDK](https://github.com/circtio/circt-js) or [Rust SDK](https://github.com/circtio/circt-rs) | Generate or read MLIR, check it and produce bytecode. |
-| [Existing HDL](./circt-vs-traditional-hdl) | Import Verilog or SystemVerilog with `circt-verilog`. Mixed VHDL projects use GHDL staging. |
-| [Another frontend](https://github.com/circtio/circt-docs/blob/main/examples/frontend.rb) | Supply hardware MLIR and identify the top module. |
+| Configure a dependency | Instantiate a component with fixed parameters and connect its ports |
+| Run a unit test | Drive input values, settle the circuit and check output values |
+| Advance an event loop | Apply a clock edge so registers sample their inputs together |
+| Inspect a failing run | Trace signals over time, find the first wrong value and follow its source |
+| Produce a build artifact | Compile a verified design to a backend model or export Verilog |
 
-Compiling a new design requires the pinned CIRCT tools. Verification checks the MLIR and the compiler selects a top module. The resulting design carries bytecode and available source information. You can also raise supported imported designs into editable Ruby.
+The compiler accepts hardware MLIR, an intermediate representation with operations for modules, combinational logic and state. [Importing HDL](../synthesis/legacy-ip-integration) gives existing Verilog, SystemVerilog and staged VHDL designs a route into the same tools.
 
 ## What runs a simulation?
 
-The simulation backend chooses how to turn the verified design into an executable model.
+Use the Ruby interpreter while changing a component. Run the same [pin vectors](../basics/testing-with-rspec) through a compiled model when you want an independent check. The [backend guide](../architecture/frontends-and-backends) explains the different engines, startup costs and debugging controls.
 
-- The Rust interpreter, JIT and compiler consume a binary execution plan.
-- Arcilator lowers the circuit through LLVM.
-- Verilator uses SystemVerilog emitted by `firtool`.
-- Gate simulation uses a separate synthesis step when you want to inspect or exercise the resulting gates.
-
-A saved model can run on its matching runtime and target without reinstalling the compiler. In the [browser simulator](https://circt.io/simulator/), a worker runs WebAssembly while the page handles controls and display.
-
-Ruby also has a direct interpreter. You can change a component, drive its inputs and inspect outputs in a shell with just Ruby. To compare that reference against compiled models, use the same pin changes and expected outputs on each.
-
-## Try a design
-
-[Run an inverter](../installation/getting-started) or [build an eight-bit register](../installation/first-circuit). The [component guide](https://github.com/circtio/circt-docs/blob/main/docs/components.md) covers reusable building blocks. The [compiler guide](https://github.com/circtio/circt-docs/blob/main/docs/circt.md#compile-once-and-run) shows how to open sessions with different backends.
+The browser demos load precompiled models into WebAssembly workers. Change inputs here, or edit the Ruby source in a checkout and rebuild locally. Try [a register that remembers a byte](../installation/first-circuit) to see where the clock enters the picture.

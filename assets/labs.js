@@ -1,0 +1,229 @@
+import { catalog, embedCode, frameHeight } from '/embed/v1/options.js';
+
+const root = document.querySelector('main') ?? document;
+const lookup = name => catalog.find(item => item.demo === name);
+const make = (tag, text, cls) => {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+};
+const button = (text, cls) => {
+  const b = make('button', text, cls);
+  b.type = 'button';
+  return b;
+};
+function widget(demo, options) {
+  const el = make('circt-widget');
+  el.setAttribute('demo', demo);
+  el.setAttribute('loading', 'eager');
+  for (const [key,value] of Object.entries(options)) if (value) el.setAttribute(key, value);
+  return el;
+}
+
+// Clipboard permissions may resolve out of order or be unavailable on an
+// embedded host. In that case leave the correct text selected for manual copy.
+function copier(control, source, feedback) {
+  const label = control.querySelector('span') ?? control;
+  const initial = label.textContent;
+  let timer, generation = 0;
+  function reset() {
+    generation++;
+    clearTimeout(timer);
+    label.textContent = initial;
+    if (feedback) feedback.textContent = '';
+  }
+  control.addEventListener('click', async () => {
+    reset();
+    const current = generation;
+    const code = source.textContent;
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      if (generation !== current) return;
+      label.textContent = 'Copied';
+      if (feedback) feedback.textContent = 'Embed code copied';
+    } catch {
+      if (generation !== current) return;
+      const range = document.createRange();
+      range.selectNodeContents(source);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      label.textContent = 'Text selected';
+      if (feedback) feedback.textContent = 'Embed code selected for copying';
+    }
+    timer = setTimeout(reset, 2400);
+  });
+  return reset;
+}
+
+for (const control of root.querySelectorAll('[data-copy-text]')) {
+  const source = control.parentElement.parentElement.querySelector('code');
+  if (source) copier(control, source);
+}
+
+// Reference pages deliberately defer loading Wasm until the reader opens a lab.
+for (const slot of root.querySelectorAll('[data-lab]')) {
+  const model = lookup(slot.dataset.lab);
+  if (!model) continue;
+  const preset = slot.dataset.preset || '';
+  const title = model.presets[preset] ?? model.title;
+  const launch = button('Open live circuit', 'lab-launch');
+  const panel = make('div', '', 'lab-panel');
+  const bar = make('div', '', 'lab-bar');
+  bar.append(make('strong', title), launch);
+  slot.append(bar, panel);
+  launch.setAttribute('aria-expanded','false');
+  launch.addEventListener('click', async () => {
+    const open = launch.getAttribute('aria-expanded') !== 'true';
+    launch.setAttribute('aria-expanded', String(open));
+    launch.textContent = open ? 'Close circuit' : 'Open live circuit';
+    if (!open) return panel.replaceChildren();
+    await import('/embed/v1/embed.js');
+    if (launch.getAttribute('aria-expanded') === 'true') {
+      panel.replaceChildren(widget(model.demo, { preset, view: 'inspect' }));
+    }
+  });
+}
+
+function configure(slot) {
+  const form = make('form', '', 'embed-form');
+  const settings = make('div', '', 'embed-fields');
+  const pins = make('div', '', 'embed-pins');
+  const preview = make('div', '', 'embed-preview');
+  const output = make('div', '', 'embed-markup');
+  const text = make('pre');
+  const code = make('code');
+  code.id = 'code-sample';
+  const copy = button('Copy HTML');
+  copy.id = 'copy-code';
+  const feedback = make('span');
+  feedback.setAttribute('role','status');
+  feedback.id = 'copy-feedback';
+  const option = (title, id, choices) => {
+    const label = make('label', title);
+    const select = make('select');
+    select.id = id;
+    for (const [value, caption] of Object.entries(choices)) select.add(new Option(caption, value));
+    label.append(select);
+    settings.append(label);
+    return select;
+  };
+  const pick = option('Circuit', 'pick-code', Object.fromEntries(catalog.map(c => [c.demo, c.title])));
+  const view = option('View', 'pick-view', { compact: 'Compact', inspect: 'Inspect', cutaway: 'Cutaway' });
+  const preset = option('Program', 'pick-preset', {});
+  const format = option('HTML format', 'pick-format', { element: 'Custom element', iframe: 'iframe' });
+  const height = make('input');
+  height.type = 'number';
+  height.min = '100';
+  height.max = '3000';
+  const frameSize = make('label','Height (px)');
+  frameSize.append(height);
+  settings.append(frameSize);
+  const show = button('Preview circuit', 'lab-launch');
+  const controls = make('div', '', 'lab-bar');
+  const previewTitle = make('strong','Embed code');
+  const reset = copier(copy, code, feedback);
+  const notice = make('p', '', 'embed-note');
+  const resetPins = button('Reset inputs', 'reset-pins');
+  notice.textContent = 'Adjust the starting inputs. Your reader can change them in the running circuit.';
+  if (slot.closest('#quartz-body')) { pick.value = 'alu'; view.value = 'inspect'; }
+  controls.append(previewTitle, feedback, copy);
+  text.append(code);
+  output.append(controls, text);
+  form.append(settings, notice, pins, resetPins, show);
+  slot.append(form,output,preview);
+  form.addEventListener('submit', e => e.preventDefault());
+  show.setAttribute('aria-expanded','false');
+  let visible = false;
+  let revision = 0;
+  let previous = '';
+  function update() {
+    reset();
+    const request = ++revision;
+    const demo = pick.value;
+    const options = { view: view.value, preset: preset.value };
+    const fields = [...pins.querySelectorAll('input')];
+    const custom = fields.filter(el => el.value !== el.defaultValue);
+    resetPins.hidden = !custom.length;
+    if (custom.length) options.inputs = fields.map(el => el.name + '=' + el.valueAsNumber).join(',');
+    const iframe = format.value === 'iframe';
+    frameSize.hidden = height.disabled = !iframe;
+    const valid = form.checkValidity();
+    copy.disabled = !valid;
+    if (!valid) {
+      code.textContent = 'Check the input ranges before copying.';
+      preview.replaceChildren();
+      previous = '';
+      return;
+    }
+    const base = 'https://circt.io/embed/v1/';
+    const html = embedCode(base, demo, options, format.value);
+    code.textContent = iframe ? html.replace(/height="\d+"/, 'height="' + height.value + '"') : html;
+    if (!visible) { preview.replaceChildren(); previous = ''; return; }
+    if (code.textContent === previous) return;
+    if (iframe) {
+      const frame = make('iframe');
+      frame.title = lookup(demo).title + ' simulator preview';
+      frame.height = height.value;
+      const search = new URLSearchParams({ demo, ...options });
+      frame.src = '/embed/v1/index.html?' + search;
+      preview.replaceChildren(frame);
+      previous = code.textContent;
+    } else {
+      import('/embed/v1/embed.js').then(() => {
+        if (revision !== request) return;
+        preview.replaceChildren(widget(demo, options));
+        previous = code.textContent;
+      });
+    }
+  }
+
+  function refreshPins() {
+    const model = lookup(pick.value);
+    pins.replaceChildren();
+    const inputs = model.demo === 'cpu' && preset.value ? {} : model.inputs;
+    notice.hidden = !Object.keys(inputs).length;
+    for (const [name, [min, max, value]] of Object.entries(inputs)) {
+      const label = make('label', name + ' (' + min + '…' + max + ')');
+      const input = make('input');
+      Object.assign(input, { type: 'number', min, max, defaultValue: value, name, required: true });
+      label.append(input);
+      pins.append(label);
+    }
+  }
+  function refresh() {
+    const model = lookup(pick.value);
+    const game = model.demo === 'gameboy';
+    if (view.value === 'cutaway' && !game) view.value = 'compact';
+    view.options[2].disabled = view.options[2].hidden = !game;
+    const choices = Object.entries(model.presets);
+    const previousPreset = preset.value;
+    preset.replaceChildren(new Option('Default', ''), ...choices.map(([id,title]) => new Option(title, id)));
+    preset.parentElement.hidden = !choices.length || view.value === 'cutaway';
+    const sameModel = preset.dataset.demo === pick.value;
+    if (sameModel && view.value !== 'cutaway') preset.value = previousPreset;
+    preset.dataset.demo = pick.value;
+    height.value = frameHeight(model.demo, view.value, preset.value);
+    height.required = true;
+    // Switching between views doesn't reset the experiment a reader set up.
+    const showOperands = model.demo === 'cpu' && !preset.value;
+    if (!sameModel || (model.demo === 'cpu' && showOperands !== pins.hasChildNodes())) refreshPins();
+    update();
+  }
+  show.addEventListener('click', () => {
+    visible = !visible;
+    show.setAttribute('aria-expanded', String(visible));
+    show.textContent = visible ? 'Close preview' : 'Preview circuit';
+    update();
+  });
+  resetPins.addEventListener('click', () => { refreshPins(); update(); show.focus(); });
+  pick.addEventListener('change',refresh);
+  view.addEventListener('change',refresh);
+  preset.addEventListener('change', refresh);
+  format.addEventListener('change',update);
+  height.addEventListener('input', update);
+  pins.addEventListener('input', update);
+  refresh();
+}
+for (const slot of root.querySelectorAll('[data-embed-config]')) configure(slot);

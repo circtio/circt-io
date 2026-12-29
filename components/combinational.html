@@ -1,182 +1,76 @@
 <header class="essay-head">
   <div class="crumb"><a href="/docs/">Docs</a> <span>/</span> Components</div>
-  <h1>Combinational Components</h1>
-  <p>Direct input-to-output mapping with expressions, case statements, and boolean logic. Pure functions in hardware.</p>
-  <div class="showcase-tags"><span>Expressions</span><span>Case Select</span><span>Boolean Logic</span><span>Mux</span></div>
-  <a class="text-link" href="/#gates">Try the logic gates <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
+  <h1>Combinational components</h1>
+  <p>A priority encoder turns several competing requests into one selection. Its valid bit explains why a two-bit result alone cannot describe every input.</p>
+  <div class="showcase-tags"><span>Encoders</span><span>Selection</span><span>Exhaustive tests</span></div>
+  <a class="text-link" href="/docs/components/combinational-logic">Explore combinational logic <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
 </header>
 
-  <section class="arch-section">
-    <div class="container">
-      <h2 class="arch-section-title">How Combinational Logic Works</h2>
-
-      <p class="code-excerpt-desc">Combinational logic is the foundation of all digital circuits. Unlike sequential logic, combinational components have no memory and no clock. The outputs are determined entirely by the current values of the inputs. When any input changes, the outputs update immediately (after propagation delay). This makes combinational components behave like pure functions: the same inputs always produce the same outputs.</p>
-
-      <p class="code-excerpt-desc">In RHDL, combinational logic is expressed using the <code>behavior</code> block. Every signal assignment inside a behavior block creates a direct wire from inputs to outputs with no implicit state. This maps directly to hardware constructs like logic gates, multiplexers, and lookup tables in an FPGA.</p>
-
-      <div class="table-scroll" role="region" tabindex="0" aria-label="How Combinational Logic Works">
-      <table class="spec-table">
-        <tr><th scope="col">Property</th><th scope="col">Description</th></tr>
-        <tr><td>Clock</td><td>Not required. Outputs change whenever inputs change.</td></tr>
-        <tr><td>State</td><td>None. No memory between evaluations.</td></tr>
-        <tr><td>Propagation</td><td>Outputs reflect inputs after gate delay (combinational path).</td></tr>
-        <tr><td>Use cases</td><td>ALUs, decoders, multiplexers, encoders, comparators</td></tr>
-        <tr><td>RHDL keyword</td><td><code>behavior</code></td></tr>
-      </table>
-      </div>
-
-      <h2 class="arch-section-title">Expression Types</h2>
-
-      <p class="code-excerpt-desc">RHDL provides a rich set of operators for building combinational expressions. These map directly to hardware operations and can be freely composed to create complex logic.</p>
-
-      <div class="arch-columns">
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc">Arithmetic and logical operators perform bitwise and mathematical operations on signals. All operations are defined on fixed-width bit vectors, and overflow behavior matches hardware semantics (wrap-around).</p>
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">arithmetic_ops.rb</span>
-            </div>
-            <pre tabindex="0"><code><span class="kw">class</span> <span class="type">ArithmeticOps</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::Component</span>
-  <span class="fn">input</span>  <span class="sym">:a</span>, <span class="sym">:b</span>, <span class="key">width:</span> <span class="num">8</span>
-  <span class="fn">output</span> <span class="sym">:sum</span>,  <span class="key">width:</span> <span class="num">8</span>
-  <span class="fn">output</span> <span class="sym">:diff</span>, <span class="key">width:</span> <span class="num">8</span>
-  <span class="fn">output</span> <span class="sym">:prod</span>, <span class="key">width:</span> <span class="num">16</span>
-  <span class="fn">output</span> <span class="sym">:band</span>, <span class="sym">:bor</span>, <span class="sym">:bxor</span>, <span class="key">width:</span> <span class="num">8</span>
-
-  <span class="fn">behavior</span> <span class="kw">do</span>
-    <span class="cmt"># Arithmetic operations</span>
-    sum  <span class="op">&lt;=</span> a <span class="op">+</span> b
-    diff <span class="op">&lt;=</span> a <span class="op">-</span> b
-    prod <span class="op">&lt;=</span> a <span class="op">*</span> b
-
-    <span class="cmt"># Bitwise logical operations</span>
-    band <span class="op">&lt;=</span> a <span class="op">&amp;</span> b
-    bor  <span class="op">&lt;=</span> a <span class="op">|</span> b
-    bxor <span class="op">&lt;=</span> a <span class="op">^</span> b
-  <span class="kw">end</span>
-<span class="kw">end</span></code></pre>
-          </div>
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">What if two requests arrive together?</h2>
+    <p>Four peripherals can assert four independent request lines. A two-bit selector can identify the winner. If the lines are all low, every selector value still identifies a peripheral. Carry a separate valid bit so the receiver can tell when to ignore the result.</p>
+    <div class="arch-diagram">
+      <div class="arch-diagram-row">
+        <div class="arch-block">
+          <h3>Request bits</h3>
+          <p>Four independent inputs</p>
         </div>
-
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc">Comparison and shift operations produce boolean results or shifted bit patterns. These are essential building blocks for control logic, priority encoders, and barrel shifters.</p>
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">compare_shift.rb</span>
-            </div>
-            <pre tabindex="0"><code><span class="kw">class</span> <span class="type">CompareShift</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::Component</span>
-  <span class="fn">input</span>  <span class="sym">:a</span>, <span class="sym">:b</span>,   <span class="key">width:</span> <span class="num">8</span>
-  <span class="fn">input</span>  <span class="sym">:shamt</span>,    <span class="key">width:</span> <span class="num">3</span>
-  <span class="fn">output</span> <span class="sym">:eq</span>, <span class="sym">:lt</span>, <span class="sym">:gt</span>
-  <span class="fn">output</span> <span class="sym">:shl</span>, <span class="sym">:shr</span>, <span class="sym">:sra</span>, <span class="key">width:</span> <span class="num">8</span>
-
-  <span class="fn">behavior</span> <span class="kw">do</span>
-    <span class="cmt"># Comparison operators</span>
-    eq <span class="op">&lt;=</span> a.<span class="fn">eq?</span>(b)
-    lt <span class="op">&lt;=</span> a.<span class="fn">lt?</span>(b)
-    gt <span class="op">&lt;=</span> a.<span class="fn">gt?</span>(b)
-
-    <span class="cmt"># Shift operations</span>
-    shl <span class="op">&lt;=</span> a <span class="op">&lt;&lt;</span> shamt  <span class="cmt"># logical left</span>
-    shr <span class="op">&lt;=</span> a <span class="op">&gt;&gt;</span> shamt  <span class="cmt"># logical right</span>
-    sra <span class="op">&lt;=</span> a.<span class="fn">sra</span>(shamt) <span class="cmt"># arithmetic right</span>
-  <span class="kw">end</span>
-<span class="kw">end</span></code></pre>
-          </div>
+        <div class="arch-connector" aria-hidden="true">→</div>
+        <div class="arch-block accent">
+          <h3>Encoder4to2</h3>
+          <p>Highest set bit wins</p>
         </div>
-      </div>
-
-      <h2 class="arch-section-title">Case Statements</h2>
-
-      <p class="code-excerpt-desc">The <code>case_select</code> construct is RHDL's way of expressing multiplexer-like selection logic. It maps a selector value to one of several output expressions, similar to a case/switch statement in software but synthesized as parallel hardware. Every case_select should include a default value to ensure all paths are covered, preventing unintentional latch inference.</p>
-
-      <div class="code-excerpt">
-        <div class="code-block">
-          <div class="code-header">
-            <span class="code-filename">instruction_decoder.rb</span>
-          </div>
-          <pre tabindex="0"><code><span class="kw">class</span> <span class="type">InstructionDecoder</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::Component</span>
-  <span class="fn">input</span>  <span class="sym">:opcode</span>,     <span class="key">width:</span> <span class="num">4</span>
-  <span class="fn">output</span> <span class="sym">:alu_ctrl</span>,   <span class="key">width:</span> <span class="num">3</span>
-  <span class="fn">output</span> <span class="sym">:reg_write</span>
-  <span class="fn">output</span> <span class="sym">:mem_enable</span>
-  <span class="fn">output</span> <span class="sym">:branch</span>
-
-  <span class="fn">behavior</span> <span class="kw">do</span>
-    <span class="cmt"># Decode ALU control from opcode</span>
-    alu_ctrl <span class="op">&lt;=</span> <span class="fn">case_select</span>(opcode, {
-      <span class="num">0b0000</span> <span class="op">=&gt;</span> <span class="num">0b000</span>,  <span class="cmt"># ADD</span>
-      <span class="num">0b0001</span> <span class="op">=&gt;</span> <span class="num">0b001</span>,  <span class="cmt"># SUB</span>
-      <span class="num">0b0010</span> <span class="op">=&gt;</span> <span class="num">0b010</span>,  <span class="cmt"># AND</span>
-      <span class="num">0b0011</span> <span class="op">=&gt;</span> <span class="num">0b011</span>,  <span class="cmt"># OR</span>
-      <span class="num">0b0100</span> <span class="op">=&gt;</span> <span class="num">0b100</span>,  <span class="cmt"># XOR</span>
-      <span class="num">0b0101</span> <span class="op">=&gt;</span> <span class="num">0b101</span>,  <span class="cmt"># SLT</span>
-    }, <span class="key">default:</span> <span class="num">0b000</span>)
-
-    <span class="cmt"># Control signals with boolean case</span>
-    reg_write  <span class="op">&lt;=</span> opcode.<span class="fn">lt?</span>(<span class="num">0b1000</span>)
-    mem_enable <span class="op">&lt;=</span> opcode.<span class="fn">eq?</span>(<span class="num">0b1000</span>) <span class="op">|</span> opcode.<span class="fn">eq?</span>(<span class="num">0b1001</span>)
-    branch     <span class="op">&lt;=</span> opcode[<span class="num">3</span>] <span class="op">&amp;</span> opcode[<span class="num">1</span>]
-  <span class="kw">end</span>
-<span class="kw">end</span></code></pre>
-        </div>
-      </div>
-
-      <h2 class="arch-section-title">Building an ALU</h2>
-
-      <p class="code-excerpt-desc">An Arithmetic Logic Unit is the quintessential combinational component. It takes two data inputs and an operation selector, then produces a result and status flags. This example shows a complete 8-bit ALU with eight operations and four condition flags.</p>
-
-      <div class="code-excerpt">
-        <div class="code-block">
-          <div class="code-header">
-            <span class="code-filename">alu.rb</span>
-          </div>
-          <pre tabindex="0"><code><span class="kw">class</span> <span class="type">ALU</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::Component</span>
-  <span class="fn">input</span>  <span class="sym">:a</span>, <span class="sym">:b</span>,     <span class="key">width:</span> <span class="num">8</span>
-  <span class="fn">input</span>  <span class="sym">:op</span>,        <span class="key">width:</span> <span class="num">3</span>
-  <span class="fn">output</span> <span class="sym">:result</span>,    <span class="key">width:</span> <span class="num">8</span>
-  <span class="fn">output</span> <span class="sym">:zero</span>, <span class="sym">:carry</span>, <span class="sym">:negative</span>, <span class="sym">:overflow</span>
-
-  <span class="cmt"># Operation constants</span>
-  OP_ADD <span class="op">=</span> <span class="num">0b000</span>
-  OP_SUB <span class="op">=</span> <span class="num">0b001</span>
-  OP_AND <span class="op">=</span> <span class="num">0b010</span>
-  OP_OR  <span class="op">=</span> <span class="num">0b011</span>
-  OP_XOR <span class="op">=</span> <span class="num">0b100</span>
-  OP_SHL <span class="op">=</span> <span class="num">0b101</span>
-  OP_SHR <span class="op">=</span> <span class="num">0b110</span>
-  OP_SLT <span class="op">=</span> <span class="num">0b111</span>
-
-  <span class="fn">behavior</span> <span class="kw">do</span>
-    <span class="cmt"># Extended result for carry detection</span>
-    <span class="var">wide_sum</span>  <span class="op">=</span> a.<span class="fn">zero_ext</span>(<span class="num">9</span>) <span class="op">+</span> b.<span class="fn">zero_ext</span>(<span class="num">9</span>)
-    <span class="var">wide_diff</span> <span class="op">=</span> a.<span class="fn">zero_ext</span>(<span class="num">9</span>) <span class="op">-</span> b.<span class="fn">zero_ext</span>(<span class="num">9</span>)
-
-    <span class="cmt"># Select operation result</span>
-    result <span class="op">&lt;=</span> <span class="fn">case_select</span>(op, {
-      OP_ADD <span class="op">=&gt;</span> a <span class="op">+</span> b,
-      OP_SUB <span class="op">=&gt;</span> a <span class="op">-</span> b,
-      OP_AND <span class="op">=&gt;</span> a <span class="op">&amp;</span> b,
-      OP_OR  <span class="op">=&gt;</span> a <span class="op">|</span> b,
-      OP_XOR <span class="op">=&gt;</span> a <span class="op">^</span> b,
-      OP_SHL <span class="op">=&gt;</span> a <span class="op">&lt;&lt;</span> b[<span class="num">2</span>..<span class="num">0</span>],
-      OP_SHR <span class="op">=&gt;</span> a <span class="op">&gt;&gt;</span> b[<span class="num">2</span>..<span class="num">0</span>],
-      OP_SLT <span class="op">=&gt;</span> <span class="fn">cond</span>(a.<span class="fn">lt?</span>(b), <span class="num">1</span>, <span class="num">0</span>),
-    })
-
-    <span class="cmt"># Condition flags</span>
-    zero     <span class="op">&lt;=</span> result.<span class="fn">eq?</span>(<span class="num">0</span>)
-    negative <span class="op">&lt;=</span> result[<span class="num">7</span>]
-    carry    <span class="op">&lt;=</span> <span class="fn">cond</span>(op.<span class="fn">eq?</span>(OP_ADD), wide_sum[<span class="num">8</span>],
-               <span class="fn">cond</span>(op.<span class="fn">eq?</span>(OP_SUB), wide_diff[<span class="num">8</span>], <span class="num">0</span>))
-    overflow <span class="op">&lt;=</span> <span class="fn">cond</span>(op.<span class="fn">eq?</span>(OP_ADD),
-                 (a[<span class="num">7</span>].<span class="fn">eq?</span>(b[<span class="num">7</span>])) <span class="op">&amp;</span> (a[<span class="num">7</span>].<span class="fn">neq?</span>(result[<span class="num">7</span>])),
-               <span class="fn">cond</span>(op.<span class="fn">eq?</span>(OP_SUB),
-                 (a[<span class="num">7</span>].<span class="fn">neq?</span>(b[<span class="num">7</span>])) <span class="op">&amp;</span> (a[<span class="num">7</span>].<span class="fn">neq?</span>(result[<span class="num">7</span>])),
-                 <span class="num">0</span>))
-  <span class="kw">end</span>
-<span class="kw">end</span></code></pre>
+        <div class="arch-connector" aria-hidden="true">→</div>
+        <div class="arch-block">
+          <h3>Selection</h3>
+          <p>Two-bit index and valid flag</p>
         </div>
       </div>
     </div>
-  </section>
+  </div>
+</section>
+
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Check all sixteen masks</h2>
+    <p>The Ruby reference uses integer bit length to compute the highest asserted index, independently of the hardware implementation.</p>
+    <p>Set up the <a href="/docs/installation/getting-started">workspace</a>. Save <code>priority.rb</code> at the workspace root and run <code>RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib priority.rb</code>.</p>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-filename">priority.rb</span>
+        <button type="button" data-copy-text>
+          <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg>
+          <span aria-live="polite">Copy Ruby</span>
+        </button>
+      </div>
+      <pre tabindex="0" role="region" aria-label="priority.rb"><code data-ruby="minimal">require 'circt/components'
+require 'circt/test'
+
+encoder = CIRCT::HDL::Encoder4to2.new('requests')
+cases = 16.times.map do |mask|
+  { inputs: { a: mask },
+    outputs: { valid: mask.zero? ? 0 : 1, y: [mask.bit_length - 1, 0].max } }
+end
+results = CIRCT::Test.check(encoder, cases)
+p results.values_at(0, 1, 6, 9)</code></pre>
+    </div>
+    <p>Masks 0 and 1 produce the same encoded index. Only <code>valid</code> distinguishes the two. For multiple asserted bits, the highest numbered request wins.</p>
+  </div>
+</section>
+
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Read the priority rule</h2>
+    <div class="table-scroll" role="region" tabindex="0" aria-label="Read the priority rule">
+      <table class="spec-table">
+        <tr><th scope="col">Mask</th><th scope="col">Selected index</th><th scope="col">Valid</th><th scope="col">Reason</th></tr>
+        <tr><td>0000</td><td>0</td><td>0</td><td>No request</td></tr>
+        <tr><td>0001</td><td>0</td><td>1</td><td>Only request zero</td></tr>
+        <tr><td>0110</td><td>2</td><td>1</td><td>Request two outranks one</td></tr>
+        <tr><td>1001</td><td>3</td><td>1</td><td>Request three outranks zero</td></tr>
+      </table>
+    </div>
+    <p>The priority decision has no memory. A permanently asserted high-priority input can starve another source. To rotate priority after a grant, add <a href="/docs/components/sequential-logic">sequential state</a>.</p>
+  </div>
+</section>

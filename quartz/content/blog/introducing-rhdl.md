@@ -1,65 +1,50 @@
 ---
-title: "Introducing RHDL: Hardware Design Meets Ruby"
+title: "Introducing RHDL"
 date: 2025-01-15
 tags:
   - announcement
-  - rhdl
   - ruby
 ---
 
-RHDL brings hardware description into the Ruby ecosystem. Instead of writing verbose Verilog or VHDL, you describe digital circuits using Ruby's expressive syntax — and get synthesizable output, simulation, and visualization for free.
+*Originally published January 15, 2025. The project now uses the CIRCT name. This archived introduction updates the example for the current Ruby SDK. For older projects, see [Migrating from RHDL](https://circt.io/docs/introduction/migration).*
 
-## Why Ruby?
+The first idea behind RHDL was small. A Ruby method could describe a piece of hardware, then a test written in the same language could apply inputs and check the result. A counter is a good place to see why those two pieces of code do different jobs.
 
-Hardware description languages haven't evolved much in decades. Verilog and VHDL remain the industry standards, but their syntax and tooling feel stuck in the 1990s. Meanwhile, software development has embraced expressive, high-level languages with rich ecosystems.
+## One line of state
 
-Ruby offers exactly what HDL design needs:
-
-- **Metaprogramming** — define reusable hardware generators with clean DSL syntax
-- **Rich ecosystem** — leverage gems, testing frameworks, and tooling
-- **Readability** — hardware descriptions that read like specifications
-
-## A Quick Example
-
-Here's a simple 4-bit counter in RHDL:
+Save this as `four.rb` at the [workspace root](https://circt.io/docs/installation/getting-started). The counter has a clock, a reset pin and a four-bit output. Each rising edge adds one to the previous count.
 
 ```ruby
-class Counter < RHDL::Module
-  input  :clk
-  input  :reset
+require 'circt/dsl'
+
+class Four < CIRCT::SequentialComponent
+  include CIRCT::DSL::Sequential
+  input :clk
+  input :rst
   output :count, width: 4
 
-  always posedge(:clk) do
-    if reset
-      count <= 0
-    else
-      count <= count + 1
-    end
+  sequential clock: :clk, reset: :rst, reset_values: { count: 0 } do
+    count <= count + 1
   end
+end
+
+dut = Four.new('four')
+17.times do |n|
+  dut.set_input(:rst, n.zero? ? 1 : 0)
+  [0, 1].each do |level|
+    dut.set_input(:clk, level)
+    dut.propagate
+  end
+  value = dut.get_output(:count)
+  puts value
+  raise 'counter mismatch' unless value == (n & 15)
 end
 ```
 
-This compiles to clean, synthesizable Verilog — ready for FPGA or ASIC flows.
+Run `RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib four.rb`. After reset the output is zero. The next fifteen rising edges fill the register with ones. On the sixteenth increment, the answer needs five bits and the four-bit register wraps to zero.
 
-## What's in the Toolchain?
+The class defines the circuit. The loop chooses how long to run it. Double the loop length and you see another rollover. Widen the register and the circuit itself changes.
 
-RHDL isn't just a language — it's a complete hardware design toolkit:
+## Follow the same idea into a processor
 
-- **Component library** — gates, flip-flops, registers, ALUs, and memory modules
-- **Simulation** — RTL and gate-level simulation with a Rust backend
-- **Verilog export** — generate synthesizable HDL from Ruby designs
-- **Circuit diagrams** — multi-level visualization in SVG, PNG, and DOT formats
-- **Gate synthesis** — automatic lowering to primitive gates
-
-## Getting Started
-
-Install the gem and start designing:
-
-```bash
-gem install rhdl
-rhdl new my_design
-```
-
-Check out the [documentation](https://circt.io) for tutorials and API reference.
-
-We're excited to see what the community builds. Hardware design should be accessible, enjoyable, and powerful — and RHDL aims to make that a reality.
+[Step the four-bit counter](https://circt.io/blog/counter/) and compare the samples with the printed values. Then follow [the CPU8 implementation](https://circt.io/blog/series/cpu8/) to see a program counter that can also load a new address. The [component library](https://circt.io/docs/components/) documents the reusable parts, and the [compiler guide](https://circt.io/docs/architecture/) explains how a Ruby design reaches a simulation engine or Verilog export.

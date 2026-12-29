@@ -1,220 +1,66 @@
 ---
-title: Ruby DSL Fundamentals
-date: 2025-02-10
+title: "The Ruby hardware DSL"
 tags:
   - basics
+  - ruby
   - dsl
-  - tutorial
 ---
 
-RHDL provides several DSL modules for synthesizable hardware description. This guide covers the core language — ports, parameters, behavior blocks, and operators.
+A domain-specific language (DSL) gives Ruby methods a hardware meaning. Declaring a class describes a family of circuits. Instantiating one gives you a set of pins. Driving those pins and observing outputs is the testbench.
 
-## DSL Modules
+## Build a masked write
 
-| DSL | Purpose |
-|-----|---------|
-| **Ports** | Input/output port definitions (included by default) |
-| **Parameter** | Configurable component parameters (included by default) |
-| **Behavior** | Combinational logic |
-| **Sequential** | Clocked registers and state |
-| **Structure** | Hierarchical component composition |
-| **Memory** | RAM/ROM arrays |
-| **StateMachine** | Finite state machines |
-| **Vec** | Hardware signal arrays |
-| **Bundle** | Grouped signal interfaces |
-
-## Port Definitions
-
-### Inputs
+A cache might update just the low bits of a byte. The mask specifies which new bits to keep. Save this as `merge.rb` and run it from the [workspace](../installation/getting-started) with `RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib merge.rb`.
 
 ```ruby
-input :name                      # 1-bit input
-input :data, width: 8            # 8-bit input
-input :addr, width: :addr_width  # Parameterized width
-input :rst, default: 0           # Default value for unconnected port
-```
+require 'circt/dsl'
 
-### Outputs
-
-```ruby
-output :result                   # 1-bit output
-output :data_out, width: 8       # 8-bit output
-output :product, width: :width   # Parameterized width
-```
-
-### Internal Wires
-
-```ruby
-wire :intermediate, width: 8     # 8-bit internal signal
-wire :carry                      # 1-bit internal signal
-```
-
-## Parameters
-
-Simple parameters provide configurable values. Computed parameters use lambdas and can reference other parameters:
-
-```ruby
-class Multiplier < RHDL::Sim::Component
-  parameter :width, default: 8
-  parameter :product_width, default: -> { @width * 2 }
-  parameter :addr_width, default: -> { Math.log2(@depth).ceil }
-
-  input :a, width: :width
-  input :b, width: :width
-  output :product, width: :product_width
+class Merge < CIRCT::Component
+  parameter :bits, default: 8
+  input :before, width: :bits
+  input :incoming, width: :bits
+  input :mask, width: :bits
+  output :merged, width: :bits
 
   behavior do
-    product <= a * b
+    kept = before & ~mask
+    merged <= kept | (incoming & mask)
   end
 end
 
-# Instantiate with custom parameters
-mult = Multiplier.new('mult', width: 16)
-# @width = 16, @product_width = 32
-```
-
-## Behavior Blocks
-
-The `behavior` block defines combinational logic for both simulation and synthesis.
-
-### Operators
-
-```ruby
-behavior do
-  # Bitwise
-  and_result <= a & b       # AND
-  or_result  <= a | b       # OR
-  xor_result <= a ^ b       # XOR
-  not_result <= ~a          # NOT
-
-  # Arithmetic
-  sum      <= a + b         # Addition
-  diff     <= a - b         # Subtraction
-  product  <= a * b         # Multiplication
-  quotient <= a / b         # Division
-  modulo   <= a % b         # Modulo
-
-  # Shifts
-  left  <= a << 2           # Shift left by constant
-  right <= a >> 3           # Shift right by constant
-  dyn   <= a << amt         # Dynamic shift (barrel shifter)
-
-  # Comparisons (return 1-bit)
-  eq <= a == b
-  ne <= a != b
-  lt <= a < b
-  gt <= a > b
-
-  # Compound conditions
-  in_range <= (a >= 10) & (a <= 20)
+[[8, 0xf0, 0x31, 0x0f, 0xf1],
+ [4, 0x06, 0x09, 0x03, 0x05]].each do |bits, old, data, mask, result|
+  dut = Merge.new('update', bits: bits)
+  dut.set_input(:before, old)
+  dut.set_input(:incoming, data)
+  dut.set_input(:mask, mask)
+  dut.propagate
+  raise 'masked update' unless dut.get_output(:merged) == result
 end
 ```
 
-### Conditional Selection
+For the first row, the high nibble of `0xf0` survives. The low nibble of `0x31` contributes a single one. For the second row, the same class builds a four-bit datapath.
 
-```ruby
-behavior do
-  # mux(condition, when_true, when_false)
-  result <= mux(sel, a, b)
+## What each line controls
 
-  # Nested mux for multi-way selection
-  low    <= mux(sel[0], b, a)
-  high   <= mux(sel[0], d, c)
-  result <= mux(sel[1], high, low)
-end
-```
+| Construct | Meaning |
+| --- | --- |
+| `parameter :bits, default: 8` | Pick a size before simulation. The instance can override it. |
+| `input` and `output` | Name the pins. An omitted width means one bit. |
+| `wire :pending, width: 4` | Declare a named internal signal available to the block or a connection. |
+| `behavior do … end` | Describe combinational expressions. All paths should drive a value. |
+| `kept = …` | Give an expression a Ruby name. It has no clock or storage. |
+| `merged <= …` | Drive an output with the expression on the right. |
+| `set_input`, `propagate`, `get_output` | Drive a specific value, let the circuit settle, read its result. |
 
-### Case Selection
+Use `local(:name, expr, width: n)` when a named intermediate expression needs an explicit width. Use `lit(number, width: n)` to give a constant its hardware width. Parenthesize expressions when Ruby operator precedence could change their meaning.
 
-```ruby
-behavior do
-  result <= case_select(op, {
-    0 => a + b,    # ADD
-    1 => a - b,    # SUB
-    2 => a & b,    # AND
-    3 => a | b,    # OR
-    4 => a ^ b     # XOR
-  }, default: 0)
-end
-```
+## Choosing a conditional
 
-### Literals with Explicit Width
+A Ruby `if` is useful for a fixed option such as building a debug port. A selector pin can change on every cycle. Use `mux(select, when_high, when_low)` or `case_select` for that decision. In Ruby even the integer zero is truthy. A condition like `if enable` can silently wire the same branch forever.
 
-Always use explicit widths for synthesis correctness:
+The mask above uses four bitwise operations. Toggle the inputs below to isolate what each gate contributes, then follow [an adder built from gates](https://circt.io/blog/full-adder/).
 
-```ruby
-behavior do
-  zero   <= lit(0, width: 8)
-  max    <= lit(0xFF, width: 8)
-  masked <= a & lit(0x0F, width: 8)
-end
-```
+<div data-lab="gates"></div>
 
-### Local Variables
-
-```ruby
-behavior do
-  sum_full = local(:sum_full, a + b + cin, width: 9)
-  result <= sum_full[7..0]
-  cout   <= sum_full[8]
-end
-```
-
-## Complete Example: ALU
-
-```ruby
-class ALU < RHDL::Sim::Component
-  parameter :width, default: 8
-
-  input :a, width: :width
-  input :b, width: :width
-  input :op, width: 4
-  input :cin, default: 0
-
-  output :result, width: :width
-  output :cout, :zero, :negative, :overflow
-
-  OP_ADD = 0; OP_SUB = 1; OP_AND = 2; OP_OR = 3
-  OP_XOR = 4; OP_NOT = 5; OP_SHL = 6; OP_SHR = 7
-
-  behavior do
-    add_full = local(:add_full, a + b + cin, width: 9)
-    sub_full = local(:sub_full, a - b, width: 9)
-
-    result <= case_select(op, {
-      OP_ADD => add_full[7..0],
-      OP_SUB => sub_full[7..0],
-      OP_AND => a & b,
-      OP_OR  => a | b,
-      OP_XOR => a ^ b,
-      OP_NOT => ~a,
-      OP_SHL => a << 1,
-      OP_SHR => a >> 1
-    }, default: add_full[7..0])
-
-    cout     <= case_select(op, {
-      OP_ADD => add_full[8],
-      OP_SHL => a[7]
-    }, default: lit(0, width: 1))
-
-    zero     <= mux(result == lit(0, width: 8), lit(1, width: 1), lit(0, width: 1))
-    negative <= result[7]
-    overflow <= mux(op == OP_ADD,
-      (a[7] == b[7]) & (result[7] != a[7]),
-      lit(0, width: 1))
-  end
-end
-```
-
-## Best Practices
-
-- **Use explicit widths** — `lit(0xFF, width: 8)` not bare `0xFF`
-- **Prefer DSL over manual propagate** — behavior blocks are synthesizable, `propagate` overrides are simulation-only
-- **Use local variables for clarity** — named intermediates make complex expressions readable
-- **Test both simulation and synthesis** — verify behavior and check that generated Verilog is correct
-
-## Next Steps
-
-- [Signals and Types](../basics/signals-and-types) — bit slicing, concatenation, reduction operators
-- [Ports and Interfaces](../basics/ports-and-interfaces) — Vec and Bundle for structured interfaces
-- [Testing with RSpec](../basics/testing-with-rspec) — verification patterns
+For state that survives a clock edge, use a [sequential block](../components/sequential-logic). For the exact behavior of slices and compound expressions, see [Signals and types](./signals-and-types).

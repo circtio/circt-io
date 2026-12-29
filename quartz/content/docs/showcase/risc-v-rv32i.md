@@ -1,173 +1,81 @@
 ---
-title: RISC-V RV32 Processor
-date: 2025-04-15
+title: "RISC-V cores and operating systems"
 tags:
   - showcase
   - riscv
-  - cpu
+  - ruby
 ---
 
-> [Change a branch instruction](https://circt.io/blog/risc-v/) in the current simulator. This earlier RHDL guide describes a previous version of the tools.
+A single instruction bit can change whether a program prints Y or N. Begin with a comparator in the RV32 core, then follow its decision through the program counter and a memory-mapped serial port. The same system also exercises virtual memory and guest operating systems.
 
-RHDL includes a RISC-V RV32 implementation featuring two core variants (single-cycle and 5-stage pipeline), a full privilege model, MMIO devices, and the ability to boot both xv6 and Linux.
+## Signed and unsigned branches
 
-## Quick Start
+Two immediate loads put −1 and 1 in registers. The 32-bit pattern `$FFFFFFFF` represents either −1 or 4,294,967,295. Bit 13 changes the branch's function field from BLT to BLTU. The instruction at the skipped address overwrites Y with N.
 
-```bash
-# Build native backends
-bundle exec rake native:build
+<div data-lab="riscv"></div>
 
-# Run a raw RISC-V binary
-rhdl examples riscv path/to/program.bin
+Run the comparator directly with `RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib branch.rb` from the [workspace](../installation/getting-started). Inputs remain unchanged between the two cases except for the function selector.
 
-# Boot xv6
-rhdl examples riscv --xv6
+```ruby
+require 'circt/examples/riscv'
 
-# Boot Linux
-rhdl examples riscv --linux
-
-# Native RTL via Verilator
-rhdl examples riscv --mode verilog --xv6
-
-# Native RTL via CIRCT/MLIR (Arcilator)
-rhdl examples riscv --mode circt --xv6
+rv = CIRCT::Examples::RISCV
+branch = rv::BranchCond.new('compare')
+branch.set_input(:rs1_data, 0xffff_ffff)
+branch.set_input(:rs2_data, 1)
+{ rv::Funct3::BLT => 1, rv::Funct3::BLTU => 0 }.each do |op, expected|
+  branch.set_input(:funct3, op)
+  branch.propagate
+  raise 'wrong branch' unless branch.get_output(:branch_taken) == expected
+end
 ```
 
-## Core Variants
+The [single-cycle core](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb) connects the register file, immediate generator, decoder, ALU and branch condition. The broader design includes compressed instruction decoding, control and status registers, privilege logic, an Sv32 translation cache, atomic reservation and floating-point and vector register hardware. Check the [extension and differential tests](https://github.com/circtio/circt-workspace/blob/main/spec/examples/riscv/differential_spec.rb) for behavior covered by each path.
 
-### Single-Cycle Core
+## A pipeline has different hazards
 
-```
-PC → IFetch → Decode → RegFile → ALU → Mem/MMIO → Writeback
-```
+The [five-stage core](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/pipeline/cpu.rb) separates fetch, decode, execute, memory and writeback. If two older instructions provide the same source register, the nearer result wins. A load can still be too early to forward. The [hazard unit](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/pipeline/hazard_unit.rb) stalls the consumer and inserts a bubble. A taken redirect overrides that stall.
 
-Focused on determinism and debuggability. Default for all modes.
+<div data-lab="pipeline"></div>
 
-### 5-Stage Pipeline
+This lab drives the forwarding and hazard units directly. Try **Load-use**, **Redirect** and **Ignore x0**. Observe which inputs stay constant while `stall` changes. In the following Ruby test, the destination and consumer match throughout.
 
-| Stage | Function |
-|-------|----------|
-| IF | Instruction fetch + next-PC |
-| ID | Decode + register read + immediate generation |
-| EX | ALU / branch target / compare |
-| MEM | Load/store + MMIO access |
-| WB | Register writeback |
+```ruby
+require 'circt/examples/riscv'
 
-Features forwarding for RAW dependencies, stalls for load-use hazards, and flush for taken branches.
-
-```bash
-rhdl examples riscv --core pipeline --xv6
+unit = CIRCT::Examples::RISCV::Pipeline::HazardUnit.new('hazard')
+{ id_rs1_addr: 5, id_rs2_addr: 8, ex_rd_addr: 5, ex_mem_read: 1,
+  mem_rd_addr: 0, mem_mem_read: 0, jump: 0 }.each { |k, v| unit.set_input(k, v) }
+[0, 1].each do |redirect|
+  unit.set_input(:branch_taken, redirect)
+  unit.propagate
+  actual = [:stall, :flush_if_id, :flush_id_ex].map { |pin| unit.get_output(pin) }
+  raise 'redirect priority' unless actual == [1 - redirect, redirect, 1]
+end
 ```
 
-## ISA Support
+## Follow a virtual store to the UART
 
-### Base + Extensions
+The supervisor program sets the machine return address, enters supervisor mode and enables Sv32. Its store uses a virtual address. Inspect the page-table reads, write permission, physical address and any trap before checking the serial byte. The UART is at physical address `$10000000`.
 
-| Extension | Instructions |
-|-----------|-------------|
-| **RV32I** | Full base integer set (add, sub, loads, stores, branches, jumps) |
-| **M** | Multiply/divide (mul, div, rem families) |
-| **A** + Zacas | Atomic operations (lr.w, sc.w, AMO ops, amocas.w) |
-| **C** subset | Compressed instructions |
-| **F** subset | Float load/store, move (flw, fsw, fmv) |
-| **V** subset | Vector (vsetvli, vmv, vadd) |
-| **Zicsr** | CSR read/write operations |
-| **Zifencei** | Instruction fence |
-| **Zba** | Address generation (sh1add, sh2add, sh3add) |
-| **Zbb** | Basic bit manipulation (andn, orn, min, max) |
-| **Zbc** | Carry-less multiply (clmul, clmulh, clmulr) |
+<div data-lab="riscv" data-preset="store"></div>
 
-### Privilege Model
+## Boot a guest
 
-- Machine and supervisor privilege modes
-- Trap delegation via CSR configuration
-- Sv32 virtual memory with `satp` and `sfence.vma`
-- Timer and external interrupts (CLINT + PLIC)
+[Open xv6](https://circt.io/simulator/?runner=riscv) or [open Linux](https://circt.io/simulator/?runner=riscv_linux) for a fresh browser board. Guest assets depend on the selected build. Locally, use the [native development setup](../installation/dev-environment) and an RV32-capable cross toolchain. The default command-line IR runner uses the compiled engine. Prepare the guest you want to test.
 
-## Platform / MMIO
-
-The cores run with a `virt`-style MMIO layout:
-
-| Device | Description |
-|--------|-------------|
-| CLINT | Timer and software interrupt source |
-| PLIC | External interrupt routing |
-| UART | 16550-compatible console I/O |
-| virtio-blk | MMIO disk for filesystem boot |
-
-## Booting xv6
-
-```bash
-# Build xv6 artifacts
+```sh
+git submodule update --init --recursive -- examples/riscv/software/xv6
 ./examples/riscv/software/build_xv6.sh
-
-# Boot
-rhdl examples riscv --xv6
+bundle exec circt examples riscv --xv6
 ```
 
-Milestones: `init: starting sh` ~19.3M cycles, shell prompt ~22.5M cycles.
+The Linux build additionally stages a kernel, device tree and root filesystem. Check the [Linux build script](https://github.com/circtio/circt-workspace/blob/main/examples/riscv/software/build_linux.sh) for host and container requirements before starting the larger build.
 
-## Booting Linux
-
-```bash
-# Build Linux kernel + BusyBox rootfs
+```sh
+git submodule update --init --recursive -- examples/riscv/software/linux
 ./examples/riscv/software/build_linux.sh
-
-# Boot
-rhdl examples riscv --linux
+bundle exec circt examples riscv --linux
 ```
 
-The Linux build produces kernel, DTB, and initramfs artifacts. The runner loads them into memory, patches the DTB initrd bounds, and hands off to the kernel entry point.
-
-## Simulation Modes
-
-| Mode | Backend | Description |
-|------|---------|-------------|
-| `ruby` | Ruby HDL | Full signal visibility |
-| `ir` | Interpreter/JIT/Compiler | Default, best balance |
-| `verilog` | Verilator | Native RTL, fastest |
-| `circt` | Arcilator | CIRCT/MLIR native RTL |
-
-```bash
-rhdl examples riscv --mode ir --sim compile --xv6
-rhdl examples riscv --mode verilog --linux
-```
-
-## HDL Structure
-
-| Block | Description |
-|-------|-------------|
-| `cpu.rb` | Single-cycle CPU top |
-| `pipeline/cpu.rb` | 5-stage pipeline top |
-| `decoder.rb` | Instruction decode + control |
-| `alu.rb` | Integer ALU (+ extension ops) |
-| `imm_gen.rb` | Immediate generation (I/S/B/U/J) |
-| `register_file.rb` | x0–x31 registers |
-| `csr_file.rb` | CSR / privilege state |
-| `memory.rb` | Instruction/data memory |
-| `clint.rb`, `plic.rb` | Interrupt controllers |
-| `uart.rb` | Console I/O |
-| `virtio_blk.rb` | Block device |
-
-## Testing
-
-```bash
-# All RISC-V tests
-bundle exec rake spec[riscv]
-
-# Extension-specific
-bundle exec rspec spec/examples/riscv/rv32c_extension_spec.rb
-bundle exec rspec spec/examples/riscv/rv32f_extension_spec.rb
-
-# Linux boot milestones
-bundle exec rspec spec/examples/riscv/linux_boot_milestones_spec.rb
-
-# xv6 boot
-bundle exec rspec spec/examples/riscv/xv6_readiness_spec.rb
-```
-
-## Next Steps
-
-- [8-bit CPU Tutorial](../showcase/8bit-cpu) — start with something simpler
-- [Building a 6502](../showcase/building-a-6502) — classic 8-bit CPU
-- [Performance Tuning](../simulation/performance-tuning) — optimizing long simulations
+The platform includes a UART, timer and interrupt controllers, and a VirtIO block device. If boot stalls, compare the first divergent PC, trap cause, UART bytes and disk transactions with the [boot milestone tests](https://github.com/circtio/circt-workspace/blob/main/spec/examples/riscv/linux_boot_milestones_spec.rb). Continue through the [RISC-V implementation series](https://circt.io/blog/series/risc-v/).

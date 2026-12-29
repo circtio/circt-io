@@ -4,7 +4,7 @@ import { serve } from './serve.mjs';
 
 // Render link previews from the same typography and artwork as the site.
 // Chromium and the fonts are already installed for the browser checks.
-export async function renderCards(web, out, articles) {
+export async function renderCards(web, out, articles, series) {
   const { chromium } = createRequire(join(web, 'package.json'))('playwright');
   const browser = await chromium.launch();
   const { app, base } = await serve();
@@ -12,9 +12,10 @@ export async function renderCards(web, out, articles) {
     const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, reducedMotion: 'reduce' });
     await page.goto(base + '/blog/');
     const covers = [
-      { slug: 'site', topic: 'circt.io', title: 'Build hardware. See it run.', demo: 'cpu' },
-      { slug: 'blog', topic: 'Interactive articles', title: 'Inside the hardware', demo: 'riscv' },
-      ...articles
+      { slug: 'site', topic: 'circt.io', title: 'Build hardware with code.', demo: 'gates' },
+      { slug: 'blog', topic: 'Engineering journal', title: 'Inside the hardware', demo: 'gameboy' },
+      ...series.map(({ id, demo, name }) => ({ slug: 'series-' + id, demo, title: name, topic: 'Engineering journal' })),
+      ...articles.map(a => ({...a, demo: a.art}))
     ];
     await page.addStyleTag({ content: `
       body { display: grid; grid-template-columns: 53% 47%; height: 630px }
@@ -22,9 +23,9 @@ export async function renderCards(web, out, articles) {
       .brand { font-size: 40px; gap: 14px }
       .brand img { width: 54px; height: 54px }
       .topic { margin-block: auto 16px; font-size: 23px }
-      h1 { font-size: 68px; text-wrap: balance; letter-spacing: -.05em }
-      .art { display: flex; align-items: center; aspect-ratio: auto; margin: 0; border-radius: 0 }
-      .art svg { min-width: 140%; margin-left: -20% }
+      h1 { font-size: 61px; text-wrap: balance; letter-spacing: -.05em }
+      .art { display:flex; align-items:center; aspect-ratio:auto; margin:0; border-radius:0; background-size:20px 20px }
+      .art svg { min-width:116%; margin-left:-8% }
     ` });
     // Hold on to the original illustration nodes to preserve all SVG geometry.
     await page.evaluate(() => {

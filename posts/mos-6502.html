@@ -3,7 +3,7 @@
 <p>Now try <code>JMP ($12FF)</code>. The parentheses tell the CPU to look up the destination in memory. We’ve paused just before that lookup. Press <button type="button" data-target="jump" data-action="step">Step</button> once to read the low byte. Press it again and watch the <strong>address</strong> on the bus. Where did the CPU go for the high byte?</p>
 
 <figure>
-  <circt-widget id="jump" demo="mos6502"></circt-widget>
+  <circt-widget id="jump" demo="mos6502" view="inspect"></circt-widget>
   <figcaption>This WebAssembly simulation runs the standalone <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/cpu.rb#L17-L22">MOS6502::CPU</a> written in Ruby. The <a href="/blog/apple-ii/">Apple II experiment</a> runs a separate implementation, <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/cpu6502.rb#L12-L18">Apple2::CPU6502</a>.</figcaption>
 </figure>
 
@@ -20,6 +20,7 @@
 <p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/address_gen/indirect_address_calc.rb#L34-L51">indirect address calculator</a> forms two possible addresses for the high byte. One adds 1 to the full pointer. The other keeps the page number and sets all eight bits of the offset to zero. A switch called a <strong>multiplexer</strong> selects the second address only when the original offset is <code>$FF</code>.</p>
 
 <figure class="mos-page" data-wrap="true">
+  <p data-mos-bypass hidden>An absolute jump bypasses the pointer lookup. <button type="button" data-target="jump" data-control="program" data-value="0">Switch back to indirect</button> to trace the two pointer reads.</p>
   <div class="mos-circuit">
     <div class="mos-choice" role="group" aria-label="Pointer for the indirect jump">
       <button type="button" data-target="jump" data-control="pointer" data-value="254" aria-pressed="false">$12FE</button>
@@ -63,22 +64,33 @@
 
 <p>The instruction at <code>$8000</code> occupies three bytes. Adding parentheses changes just one bit of the opcode, which tells the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/instruction_decoder.rb#L280-L281">decoder</a> to request the two extra reads.</p>
 
-<pre><code>4C FF 12   JMP $12FF     Jump to $12FF
-6C FF 12   JMP ($12FF)   Look up the target at $12FF</code></pre>
+<pre><code>absolute = [0x4c, 0xff, 0x12]  # Use $12FF directly
+indirect = [0x6c, 0xff, 0x12]  # Look up the target at $12FF</code></pre>
 
 <p>For the second instruction the CPU needs five bytes in all. Why does the simulator show seven reads? This <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/control_unit.rb#L241-L247">controller</a> spends a step decoding the opcode and another executing the jump. The bus stays active during both.</p>
 
 <p><button type="button" data-target="jump" data-control="example" data-value="255">Restore the original bytes</button> to follow the seven reads below.</p>
 
-<pre><code>Step   State        Address   Data
-  1    FETCH         $8000     6C
-  2    DECODE        $8001     FF
-  3    FETCH_OP1     $8001     FF
-  4    FETCH_OP2     $8002     12
-  5    ADDR_LO       $12FF     56
-  6    ADDR_HI       $1200     78
-  7    EXECUTE       $8003     00</code></pre>
+<pre><code>expected_reads = [
+  [0x8000, 0x6c],  # FETCH
+  [0x8001, 0xff],  # DECODE
+  [0x8001, 0xff],  # FETCH_OP1
+  [0x8002, 0x12],  # FETCH_OP2
+  [0x12ff, 0x56],  # ADDR_LO
+  [0x1200, 0x78],  # ADDR_HI
+  [0x8003, 0x00]   # EXECUTE
+]</code></pre>
 
 <p>These seven steps trace the states of the handwritten controller. For cycle timing on a physical MOS 6502, use the chip’s data sheet.</p>
 
 <p>At step 7 the bus still shows <code>$8003</code> as the CPU loads <code>$7856</code> into the PC. The next opcode fetch would use that new address. We stop just before it.</p>
+
+<h2>Test the boundary on every page</h2>
+
+<p>There’s a shorter way to express the expected second address in Ruby. Keep the original page, add one to the offset, then mask the result to eight bits. This gives us an independent check on the hardware’s two possible paths. The first loop checks both offsets on all 256 pages. The second test wires the real <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/harness.rb#L72-L112">CPU and memory harness</a> together.</p>
+
+{{lab}}
+
+<p>Change the byte at <code>$1300</code> to match <code>$1200</code>. The bus assertion still insists on <code>$1200</code> at read six. To see why that distinction matters outside RAM, follow the <a href="/blog/apple-ii-bus/">Apple II’s memory bus</a>. On that board a read can change the state of an attached device.</p>
+
+<p>To inspect more than one jump, open the <a href="/simulator/?runner=mos6502">standalone 6502 in the simulator</a>. It starts a fresh session with its own memory. The <a href="/docs/showcase/building-a-6502">implementation guide</a> covers the other blocks connected to the bus.</p>

@@ -22,12 +22,12 @@ const config: QuartzConfig = {
       },
       colors: {
         lightMode: {
-          light: "#fcfcfa",
+          light: "#faf9f5",
           lightgray: "#dbe0e8",
           gray: "#505a70",
           darkgray: "#262f45",
-          dark: "#101728",
-          secondary: "#164be0",
+          dark: "#111624",
+          secondary: "#1748d9",
           tertiary: "#103bb8",
           highlight: "#edf2ff",
           textHighlight: "#d3e2ff",

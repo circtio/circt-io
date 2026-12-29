@@ -1,7 +1,7 @@
 <p>The yellow square in the top right marks the last star the 6502 wrote. It’s at the very end of the first line. Put a finger where you think the next star will appear, then <button type="button" data-target="screen" data-action="step">take one step</button>.</p>
 
 <figure>
-  <circt-widget id="screen" demo="apple2"></circt-widget>
+  <circt-widget id="screen" demo="apple2" view="inspect"></circt-widget>
   <figcaption>The handwritten Apple II and its 6502, <a href="https://github.com/circtio/circt-workspace/blob/main/lib/rhdl/cli/tasks/utilities/web_apple2_verilator_build.rb#L664-L669">exported through CIRCT</a> and compiled with Verilator to WebAssembly. Step stops at the next write to text memory. The monitor draws the 40 × 24 characters it reads back from RAM and highlights the destination.</figcaption>
 </figure>
 
@@ -11,26 +11,28 @@
 
 <p>To catch that moment, <button type="button" data-target="screen" data-control="address" data-value="1143">go to $0477</button> and <button type="button" data-target="screen" data-action="step">step once</button>. The CPU wrote to <code>$0478</code>. Where did the character go?</p>
 
-<p>There’s a clue in the two blue numbers. The byte on the left is the character. The address on the right is where the processor put it. Each step advances that address by one.</p>
+<p>Check RAM at the current destination. It holds <output data-target="screen" data-pin="ram" data-format="hex">$AA</output>. The store succeeded even though the monitor has no square to highlight.</p>
 
 <h2>What the processor did</h2>
 
-<p><button type="button" data-target="screen" data-action="reset">Reset the scene</button> and look at the program in RAM. A dollar sign means hexadecimal. The left column is the address of each instruction. The middle column is what the chip actually reads.</p>
+<p><button type="button" data-target="screen" data-action="reset">Reset the scene</button> and look at the program in RAM. We’ve extended the <a href="/blog/apple-ii-bus/">first ten bytes</a> with a loop. A dollar sign means hexadecimal.</p>
 
-<pre><code>$0200   2C 51 C0   BIT $C051
-$0203   A2 27      LDX #$27
-$0205   A9 AA      LDA #$AA
-$0207   9D 00 04   STA $0400,X
-$020A   E8         INX
-$020B   D0 F8      BNE $0205</code></pre>
+<pre><code>program = [
+  0x2c, 0x51, 0xc0,  # $0200  Select text mode
+  0xa2, 0x27,        # $0203  Load X with 39
+  0xa9, 0xaa,        # $0205  Load the star
+  0x9d, 0x00, 0x04,  # $0207  Store it at $0400 + X
+  0xe8,              # $020A  Increment X
+  0xd0, 0xf8         # $020B  Branch to $0205 if nonzero
+]</code></pre>
 
 <p>The first instruction reads <code>$C051</code>. On this board, touching that address selects text mode. Then <code>LDX</code> puts 39 in the index register X. <code>LDA</code> puts <code>$AA</code> in the accumulator A. That’s the character code for an asterisk with the high bit set for normal text.</p>
 
 <p>The interesting three bytes are <code>9D 00 04</code>. The 6502 reads the address low byte first, so <code>00 04</code> means <code>$0400</code>. Opcode <code>$9D</code> tells it to add X to that base and store A at the result. By the time the write signal rises, the processor has read all three bytes. Keep these three addresses separate.</p>
 
-<pre><code>$0207   where the store instruction began
-$020A   where the program counter now points
-$0427   where the byte goes  ($0400 + $27)</code></pre>
+<pre><code>instruction = 0x0207
+next_pc = instruction + 3    # $020A
+destination = 0x0400 + 0x27  # $0427</code></pre>
 
 <p>Only the last number goes to RAM for the write. <code>INX</code> then increments X. As long as the result is nonzero, <code>BNE</code> branches back to the load at <code>$0205</code>. The next destination is <code>$0428</code>. There’s no instruction here for moving down a line.</p>
 
@@ -102,19 +104,25 @@ ram_we   &lt;= cpu_we &amp; ~ras_n &amp; phi0</code></pre>
 
 <p>When X becomes zero the branch falls through. These are the remaining instructions in our little program.</p>
 
-<pre><code>$020D   INC $0209
-$0210   LDA $0209
-$0213   AND #$07
-$0215   ORA #$04
-$0217   STA $0209
-$021A   JMP $0205</code></pre>
+<pre><code>program.concat([
+  0xee, 0x09, 0x02,  # $020D  Increment the byte at $0209
+  0xad, 0x09, 0x02,  # $0210  Read it back
+  0x29, 0x07,        # $0213  Keep only the low three bits
+  0x09, 0x04,        # $0215  Set bit 2
+  0x8d, 0x09, 0x02,  # $0217  Write the patched byte
+  0x4c, 0x05, 0x02   # $021A  Resume at $0205
+])</code></pre>
 
 <p>Count two bytes forward from <code>$0207</code>. At <code>$0209</code> sits the <code>04</code> in the store instruction itself. The processor increments it, then masks it into the range <code>$04</code> through <code>$07</code>. It has just edited its own program. Try the same experiment at <button type="button" data-a2-jump="2047">$07FF</button> and <button type="button" data-target="screen" data-action="step">watch it wrap</button> back to the upper left corner.</p>
 
-<h2>Which 6502 is running?</h2>
+<h2>Build the inverse mapping</h2>
 
-<p>There are two useful places to look up <code>$9D</code> in this project. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/cpu.rb#L195-L207">standalone MOS6502</a> wires a register bank, decoder, address generator, control unit and ALU together. Its <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/instruction_decoder.rb#L201-L206">decoder entry</a> spells out an absolute indexed store from register A.</p>
+<p>We’ve walked from a memory address to a visible position. Now build hardware to go the other way. The input coordinates are zero-based. The row’s bottom three bits select a strip. Appending seven zeroes multiplies that number by 128. The remaining row bits select an offset of 0, 40 or 80. Adding the column finishes the address.</p>
 
-<p>For this experiment the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/apple2.rb#L109-L117">Apple II board</a> instantiates its own <code>CPU6502</code>. It’s a handwritten Ruby port of a table-driven VHDL core. Find the same operation in <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/cpu6502.rb#L428-L431">its opcode table</a> under <code>ADDR_WRITE_ABSX</code> and <code>ALU_IN_A</code>.</p>
+<p>We only need visible cells, so this smaller circuit leaves out blanking intervals and graphics modes. The Ruby test walks RAM in address order, skips the holes and checks the hardware against every remaining byte. If two coordinates accidentally alias the same byte, at least one vector fails.</p>
 
-<p>The <a href="https://github.com/circtio/circt-web/blob/main/widgets/apple2/machine.ts">widget</a> seeds the landscape in RAM and sets the reset vector to <code>$0200</code>. Choosing a cell or character changes the operands and restarts the CPU with the drawing intact. Each step clocks the hardware until the next write to the text page, skipping writes to the program itself. The lettering comes from the browser’s font. You can reproduce the entire experiment without an Apple ROM.</p>
+{{lab}}
+
+<p>Change the offset for group 1 from 40 to 39 and rerun the test. The first failure should point at row 8, column 0. That’s the first cell the processor reached when it crossed the end of line one.</p>
+
+<p>The <a href="https://github.com/circtio/circt-web/blob/main/widgets/apple2/machine.ts">widget</a> seeds the landscape in RAM and sets the reset vector to <code>$0200</code>. Choosing a cell or character changes the operands and restarts the CPU with the drawing intact. Each step clocks the hardware until the next write to the text page, skipping writes to the program itself. The lettering comes from the browser’s font. In the <a href="/blog/apple-ii-keyboard/">keyboard experiment</a>, we’ll send a character through the board’s input pins and let the CPU move it to the screen.</p>

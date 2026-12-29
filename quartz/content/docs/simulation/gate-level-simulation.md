@@ -1,172 +1,90 @@
 ---
-title: Gate-Level Simulation
-date: 2025-03-12
+title: "Gate-level simulation"
 tags:
   - simulation
-  - gate-level
-  - verification
+  - gates
+  - ruby
 ---
 
-RHDL can simulate designs at the gate level — evaluating AND, OR, NOT, MUX, and DFF primitives directly. This enables structural verification against behavioral models and provides hardware-accurate simulation.
+Gate simulation runs a [lowered network](../synthesis/gate-synthesis). Its simulator can pack independent test cases into lanes. A one-bit port with eight lanes can represent all eight combinations of a full adder's inputs in one evaluation.
 
-## Gate-Level Backends
+## Put one truth table into three integers
 
-| Backend | Description | Speed |
-|---------|-------------|-------|
-| CPU Interpreter | Evaluates gates in topological order | ~2x behavioral |
-| SIMD (64-lane) | Evaluates 64 test vectors in parallel | ~5–10x behavioral |
-| Rust Native | Compiled native code | ~50–100x behavioral |
+Label a lane with the binary number `abc`, where `c` is carry-in. Lane 0 holds `000` and lane 7 holds `111`. Read each column from the bottom of the table to the top to obtain a bit mask.
 
-## CPU Interpreter
+| Lane | a | b | cin | sum | cout |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0 | 0 | 0 | 0 | 0 |
+| 1 | 0 | 0 | 1 | 1 | 0 |
+| 2 | 0 | 1 | 0 | 1 | 0 |
+| 3 | 0 | 1 | 1 | 0 | 1 |
+| 4 | 1 | 0 | 0 | 1 | 0 |
+| 5 | 1 | 0 | 1 | 0 | 1 |
+| 6 | 1 | 1 | 0 | 0 | 1 |
+| 7 | 1 | 1 | 1 | 1 | 1 |
 
-The interpreter evaluates each gate in topologically sorted order:
+Build the native gate interpreter with `bundle exec circt-native build gates interpreter` after [compiler setup](../installation/dev-environment). Save this as `lanes.rb` and run `bundle exec ruby lanes.rb`.
 
+<!-- test:native -->
 ```ruby
-# Lower component to gate-level IR
-component = RHDL::HDL::ALU.new('alu', width: 8)
-sim = RHDL::Codegen.gate_level([component], backend: :interpreter)
+require 'circt/components'
+require 'circt/sim/gates'
 
-# Set inputs
-sim.poke('a', 0x42)
-sim.poke('b', 0x13)
-sim.poke('op', 0)  # ADD
-
-# Evaluate
-sim.evaluate
-
-# Read outputs
-result = sim.peek('result')
-```
-
-### Evaluation Algorithm
-
-1. Topologically sort gates by dependencies
-2. For each gate in sorted order:
-   - Read input net values
-   - Compute gate output
-   - Write to output net
-3. For DFFs on clock edge:
-   - Sample D inputs
-   - Update Q outputs
-
-## SIMD Gate-Level Simulator
-
-The SIMD simulator evaluates 64 test vectors simultaneously using bit-parallel operations:
-
-```ruby
-sim = RHDL::Codegen.gate_level([component], backend: :gpu, lanes: 64)
-
-# Set inputs — each bit position represents one test vector
-sim.poke('a', 0xFFFFFFFFFFFFFFFF)  # All 1s in all 64 lanes
-sim.poke('b', 0x0000000000000001)  # Only lane 0 has b=1
-
-# Evaluate all 64 lanes in one pass
-sim.evaluate
-
-# Read results (bitmask across all lanes)
-result = sim.peek('result')
-```
-
-### How SIMD Works
-
-Each net is represented as a 64-bit integer where bit `i` = the value of that net in lane `i`:
-
-- **AND**: `output = input_a & input_b` (single CPU instruction)
-- **OR**: `output = input_a | input_b`
-- **XOR**: `output = input_a ^ input_b`
-- **NOT**: `output = ~input_a`
-- **MUX**: `output = (~sel & false_val) | (sel & true_val)`
-
-This means 64 independent simulations run in the time of one, making it ideal for exhaustive testing of small components.
-
-## Rust Native Backend
-
-For maximum performance, compile to native code:
-
-```ruby
-# Native interpreter (Rust implementation of the gate evaluator)
-sim = RHDL::Codegen.gate_level([component], backend: :native_interpreter)
-
-# JIT-compiled simulation
-sim = RHDL::Codegen.gate_level([component], backend: :jit)
-```
-
-Build the native extensions:
-
-```bash
-rake native:build
-```
-
-## Verification Flow
-
-Use gate-level simulation to verify behavioral models:
-
-```ruby
-# Behavioral simulation
-component = RHDL::HDL::ALU.new('alu', width: 8)
-component.set_input(:a, 10)
-component.set_input(:b, 5)
-component.set_input(:op, 0)
-component.propagate
-expected = component.get_output(:result)
-
-# Gate-level simulation
-sim = RHDL::Codegen.gate_level([component], backend: :interpreter)
-sim.poke('a', 10)
-sim.poke('b', 5)
-sim.poke('op', 0)
-sim.evaluate
-actual = sim.peek('result')
-
-# Verify
-raise "Mismatch!" unless expected == actual
-```
-
-### Exhaustive Verification with SIMD
-
-Test all 256 input combinations of an 8-bit operation in just 4 evaluations:
-
-```ruby
-sim = RHDL::Codegen.gate_level([component], backend: :gpu, lanes: 64)
-
-# Pack 64 test vectors per evaluation
-(0..255).each_slice(64) do |batch|
-  packed_a = batch.each_with_index.sum { |v, i| v << i }
-  sim.poke('a', packed_a)
-  sim.evaluate
-  # Unpack and verify each lane...
+design = CIRCT.compile(CIRCT::HDL::FullAdder, frontend: :ruby, top: 'Add')
+netlist = CIRCT::Synth::Lower.from_components(design)
+gates = CIRCT::Sim::Native::Netlist::Simulator.new(
+  netlist, lanes: 8, backend: :interpreter
+)
+begin
+  gates.poke('Add.a',   0b11110000)
+  gates.poke('Add.b',   0b11001100)
+  gates.poke('Add.cin', 0b10101010)
+  gates.evaluate
+  raise 'sum mismatch' unless gates.peek('Add.sum') == 0b10010110
+  raise 'carry mismatch' unless gates.peek('Add.cout') == 0b11101000
+  p gates.stats
+ensure
+  gates.close
 end
 ```
 
-## Icarus Verilog Integration
+`Add.a` names a top-level pin. The eight packed bits are different tests of the same one-bit wire. A wider **bus** has several wires in each lane. Start with `lanes: 1` to compare a byte-wide circuit with a single RTL session.
 
-When Icarus Verilog is installed, gate-level equivalence tests can run generated Verilog:
+## Check clocked state against RTL
 
+A gate simulator's `tick` advances the lowered state. An RTL session's `step(:clk)` drives the corresponding low and high clock levels. This example uses a register with no reset and checks only after the first write. Build both native interpreters for this test.
+
+<!-- test:native -->
 ```ruby
-if HdlToolchain.iverilog_available?
-  it "matches behavioral simulation" do
-    # Generate Verilog, create testbench
-    # Compile with iverilog, run and compare
+require 'circt/dsl'
+require 'circt/sim/gates'
+require 'circt/sim/rust'
+
+class BitCell < CIRCT::SequentialComponent
+  include CIRCT::DSL::Sequential
+  input :d
+  input :clk
+  output :q
+  sequential(clock: :clk) { q <= d }
+end
+
+design = CIRCT.compile(BitCell, frontend: :ruby, top: 'Cell')
+netlist = CIRCT::Synth::Lower.from_components(design)
+gates = CIRCT::Sim::Native::Netlist::Simulator.new(
+  netlist, lanes: 1, backend: :interpreter
+)
+begin
+  CIRCT::Session.open(design, backend: :interpreter) do |rtl|
+    [1, 0, 1].each do |value|
+      rtl.poke(:d, value).step(:clk).expect(:q, value)
+      gates.poke('Cell.d', value)
+      gates.tick
+      raise 'gate mismatch' unless gates.peek('Cell.q') == rtl.peek(:q)
+    end
   end
+ensure
+  gates.close
 end
 ```
 
-Install Icarus Verilog:
-
-```bash
-apt-get install iverilog    # Ubuntu/Debian
-brew install icarus-verilog  # macOS
-```
-
-## Limitations
-
-- **Memories**: RAM/ROM not yet supported at gate level (use behavioral)
-- **Clock domains**: Only single clock domain
-- **Tristate**: Tristate buffers lower to simple gates (not true high-Z)
-- **Timing**: No propagation delay modeling (functional only)
-
-## Next Steps
-
-- [RTL Simulation](../simulation/rtl-simulation) — behavioral simulation and debugging
-- [Browser Simulation](../simulation/browser-simulation) — WASM-based web simulator
-- [Performance Tuning](../simulation/performance-tuning) — backend benchmarks
+`input_names` and `output_names` expose available ports. `stats` reports nets, gates, flip-flops and lanes. Use `run_ticks(n)` when stimulus stays constant. The native gate family offers `:interpreter`, `:jit`, `:compiler` and `:auto` selection. Record the backend used for [performance comparisons](./performance-tuning). This simulator evaluates logic and state transitions. Physical routing delay needs a target-specific timing analysis.

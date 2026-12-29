@@ -9,6 +9,11 @@ const label = (name, value) => {
 };
 
 jump.addEventListener('sample', ({ detail: { pins, ticks } }) => {
+  const direct = pins.program === 1;
+  diagram.querySelector('[data-mos-bypass]').hidden = !direct;
+  diagram.querySelector('.mos-circuit').hidden = direct;
+  diagram.querySelector('figcaption').hidden = direct;
+  if (direct) return;
   const pointer = 0x1200 + pins.pointer;
   const wrap = pins.pointer === 0xff;
   const second = wrap ? 0x1200 : pointer + 1;

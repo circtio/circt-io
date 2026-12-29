@@ -1,165 +1,66 @@
 ---
-title: FPGA Workflows
-date: 2025-03-24
+title: "FPGA workflow"
 tags:
   - synthesis
   - fpga
-  - verification
+  - ruby
 ---
 
-RHDL generates synthesizable Verilog that can be fed into FPGA and ASIC toolchains. This page covers verification with Icarus Verilog, integration with FPGA vendor tools, and the CIRCT/MLIR export path.
+An FPGA toolchain consumes an HDL top, a target device and board constraints. The Ruby project can supply the tested top and its pin contract. The device tools map, place and route the logic, check timing and produce a bitstream.
 
-## Verification with Icarus Verilog
+## Build an observable counter
 
-Icarus Verilog (`iverilog`) is a free Verilog simulator that can verify RHDL's generated output.
+A board's clock advances too quickly to watch an eight-bit counter by eye. Pick a high bit from a wider counter as the LED output. Keep the clock on its normal routing network. The small simulation below uses four bits so you can check a complete period in 16 edges. The build uses 24 bits.
 
-### Installation
-
-```bash
-# Ubuntu/Debian
-apt-get install iverilog
-
-# macOS
-brew install icarus-verilog
-```
-
-### Manual Verification
-
-```bash
-# 1. Export component to Verilog
-rhdl export --lang verilog --out ./output RHDL::HDL::ALU
-
-# 2. Write a testbench
-cat > testbench.v << 'EOF'
-module tb;
-  reg [7:0] a, b;
-  reg [3:0] op;
-  reg cin;
-  wire [7:0] result;
-  wire cout, zero, negative, overflow;
-
-  alu uut(.a(a), .b(b), .op(op), .cin(cin),
-          .result(result), .cout(cout),
-          .zero(zero), .negative(negative),
-          .overflow(overflow));
-
-  initial begin
-    a = 8'd10; b = 8'd5; op = 4'd0; cin = 0; #10;
-    $display("ADD: %d + %d = %d", a, b, result);
-
-    op = 4'd1; #10;
-    $display("SUB: %d - %d = %d", a, b, result);
-
-    $finish;
-  end
-endmodule
-EOF
-
-# 3. Compile and run
-iverilog -o sim output/alu.v testbench.v
-vvp sim
-```
-
-### Automated Equivalence Testing
-
-RHDL's test suite includes gate-level equivalence tests when `iverilog` is available:
-
+<!-- test:compiled -->
 ```ruby
-if HdlToolchain.iverilog_available?
-  it "generated Verilog matches behavioral simulation" do
-    # Generate Verilog and testbench
-    # Compile with iverilog
-    # Run and compare outputs against Ruby simulation
+require 'circt/dsl'
+require 'circt/core'
+
+def blinker(bits)
+  Class.new(CIRCT::SequentialComponent) do
+    include CIRCT::DSL::Behavior
+    include CIRCT::DSL::Sequential
+    input :clk
+    input :rst
+    wire :count, width: bits
+    output :led
+
+    sequential clock: :clk, reset: :rst, reset_kind: :sync,
+               reset_values: { count: 0 } do
+      count <= count + lit(1, width: bits)
+    end
+    behavior { led <= count[bits - 1] }
   end
 end
+
+dut = blinker(4).new('test')
+17.times do |n|
+  dut.set_input(:rst, n.zero? ? 1 : 0)
+  [0, 1].each do |level|
+    dut.set_input(:clk, level)
+    dut.propagate
+  end
+  raise "cycle #{n}" unless dut.get_output(:led) == ((n >> 3) & 1)
+end
+
+design = CIRCT.compile(blinker(24), frontend: :ruby, top: 'Blink')
+File.write('Blink.v', CIRCT::Codegen.verilog(design))
+p design.interface.map(&:to_h)
 ```
 
-## FPGA Vendor Tool Integration
+Save this as `blink.rb` and run `bundle exec ruby blink.rb` after [compiler setup](../installation/dev-environment). The exported module has one input clock, one active-high synchronous reset and one LED output. For a 12 MHz input, bit 23 completes a period every 16,777,216 edges, about 1.40 seconds.
 
-### Xilinx Vivado
+## Hand the design to the board tools
 
-```bash
-# Export all components
-rhdl export --all
+1. Select the exact device, package and speed grade. Add `Blink.v` and choose `Blink` as the synthesis top.
+2. Constrain `clk` to the oscillator pin and actual clock period. A 12 MHz clock has an 83.33 ns period. Use the board's schematic to choose pins, bank voltages and I/O standards for reset and LED.
+3. Supply a reset already synchronous to this clock domain. A physical pushbutton may need synchronization and debouncing in a board wrapper. Check the LED polarity.
+4. Synthesize. Look for a 24-bit state path, an incrementer and the output connection. Review clock, unconstrained path, inferred memory and undriven pin warnings.
+5. Place and route. Check timing slack and the pin report before generating a bitstream for the selected board. Program the device with its vendor or open-source tools.
 
-# Create Vivado project and add generated Verilog
-vivado -mode batch -source create_project.tcl
+## Debug a dark LED
 
-# In your TCL script:
-# add_files export/verilog/
-# set_property top my_design [current_fileset]
-# launch_runs synth_1
-```
+A probe on a lower bit distinguishes a held reset from a slow counter. Verify that the oscillator reaches the expected input and that reset is released on an active edge. Compare the period against the actual board frequency. Running the Ruby test verifies the design logic only. Board constraints and timing still require the target toolchain.
 
-### Intel Quartus
-
-```bash
-# Export to Verilog
-rhdl export --lang verilog --out ./rtl RHDL::HDL::MyDesign
-
-# Add to Quartus project
-quartus_sh --flow compile my_project
-```
-
-### Open-Source FPGA Tools (Yosys + nextpnr)
-
-```bash
-# Synthesize with Yosys
-yosys -p "read_verilog output/my_design.v; synth_ice40 -top my_design -json output.json"
-
-# Place and route with nextpnr
-nextpnr-ice40 --hx8k --json output.json --asc output.asc
-
-# Generate bitstream
-icepack output.asc output.bin
-```
-
-## CIRCT/MLIR Path
-
-RHDL can export to FIRRTL for processing by the CIRCT toolchain:
-
-```ruby
-# Export to FIRRTL
-firrtl = MyComponent.to_firrtl_hierarchy
-File.write('my_design.fir', firrtl)
-```
-
-```bash
-# Process with firtool
-firtool my_design.fir -o my_design.v
-
-# Or use arcilator for simulation
-firtool my_design.fir --lowering-options=emitVerilog
-arcilator my_design.mlir -o sim
-```
-
-## Gate Count Estimation
-
-Use gate-level synthesis statistics to estimate FPGA resource usage:
-
-```bash
-rhdl gates --stats
-```
-
-While FPGA LUTs don't map 1:1 to gate counts, the relative numbers provide a useful complexity metric. A 4-input LUT can implement any single gate, so rough LUT estimates ≈ gate count / 2–3.
-
-## Diagram Generation for Documentation
-
-Generate circuit diagrams alongside your Verilog:
-
-```bash
-# Component-level block diagrams
-rhdl diagram --all --mode component --format svg
-
-# Gate-level schematics
-rhdl diagram --all --mode gate --format svg
-
-# Hierarchical view
-rhdl diagram RHDL::HDL::CPU --level hierarchy --depth all --format svg
-```
-
-## Next Steps
-
-- [Legacy IP Integration](../synthesis/legacy-ip-integration) — working with external Verilog
-- [Verilog Export](../synthesis/verilog-export) — detailed export reference
-- [Gate Synthesis](../synthesis/gate-synthesis) — gate-level netlist generation
+Return to [Verilog export](./verilog-export) to inspect reset polarity or [gate synthesis](./gate-synthesis) for the state and logic breakdown.

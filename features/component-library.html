@@ -1,83 +1,80 @@
 <header class="essay-head">
   <div class="crumb"><a href="/docs/">Docs</a> <span>/</span> Features</div>
-  <h1>Component Library</h1>
-  <p>Gates, flip-flops, registers, ALU, memory modules, and more. Build complex designs from proven, tested primitives.</p>
-  <div class="showcase-tags"><span>Gates</span><span>Flip-Flops</span><span>Registers</span><span>ALU</span><span>Memory</span></div>
-  <a class="text-link" href="/docs/components/">Browse component guides <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
+  <h1>Component library</h1>
+  <p>Wire prebuilt gates, arithmetic units, counters and memories into a design. Start by choosing a pin contract and a small test that distinguishes the operations you need.</p>
+  <div class="showcase-tags"><span>57 components</span><span>Ruby</span><span>Pin contracts</span></div>
+  <a class="text-link" href="/docs/components/">Browse all components <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
 </header>
 
-  <section class="arch-section">
-    <div class="container">
-      <h2 class="arch-section-title">Primitive Catalog</h2>
-      <p class="code-excerpt-desc">Ready-to-use building blocks organized by category. Each component is fully tested and synthesizable.</p>
-
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Primitive Catalog">
-      <table class="spec-table">
-        <tr><th scope="col">Category</th><th scope="col">Components</th><th scope="col">Description</th></tr>
-        <tr><td>Logic Gates</td><td>AND, OR, XOR, NOT, NAND, NOR, XNOR</td><td>Basic combinational logic, parameterized width</td></tr>
-        <tr><td>Multiplexers</td><td>Mux2, Mux4, MuxN</td><td>2-input, 4-input, and N-input select</td></tr>
-        <tr><td>Arithmetic</td><td>Adder, Subtractor, Comparator, Shifter</td><td>Parameterized width arithmetic units</td></tr>
-        <tr><td>Flip-Flops</td><td>DFF, DFFE, DFFR, DFFER</td><td>D flip-flop with enable and reset variants</td></tr>
-        <tr><td>Registers</td><td>Register, ShiftRegister, LFSR</td><td>Multi-bit storage with load, shift, feedback</td></tr>
-        <tr><td>Counters</td><td>Counter, UpDownCounter, RingCounter</td><td>Configurable width, wrap, and direction</td></tr>
-        <tr><td>Memory</td><td>RAM, ROM, RegisterFile</td><td>Configurable depth and width storage</td></tr>
-        <tr><td>ALU</td><td>SimpleALU, ALU</td><td>Arithmetic logic units with selectable ops</td></tr>
-      </table>
-      </div>
-
-      <h2 class="arch-section-title">Usage Patterns</h2>
-
-      <div class="arch-columns">
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc">Instantiate and wire library components directly into your design. All components support parameterized widths.</p>
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">using_primitives.rb</span>
-            </div>
-            <pre tabindex="0"><code><span class="kw">class</span> <span class="type">Datapath</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::Component</span>
-  <span class="fn">input</span>  <span class="sym">:clk</span>, <span class="sym">:rst</span>
-  <span class="fn">input</span>  <span class="sym">:a</span>, <span class="sym">:b</span>, <span class="key">width:</span> <span class="num">8</span>
-  <span class="fn">input</span>  <span class="sym">:op</span>, <span class="key">width:</span> <span class="num">2</span>
-  <span class="fn">output</span> <span class="sym">:result</span>, <span class="key">width:</span> <span class="num">8</span>
-
-  <span class="fn">component</span> <span class="sym">:alu</span>,
-    <span class="type">SimpleALU</span>, <span class="key">width:</span> <span class="num">8</span>
-
-  <span class="fn">component</span> <span class="sym">:out_reg</span>,
-    <span class="type">Register</span>, <span class="key">width:</span> <span class="num">8</span>
-
-  <span class="fn">wire</span> <span class="sym">:alu</span>, <span class="sym">:a</span> <span class="op">=&gt;</span> <span class="sym">:a</span>
-  <span class="fn">wire</span> <span class="sym">:alu</span>, <span class="sym">:b</span> <span class="op">=&gt;</span> <span class="sym">:b</span>
-  <span class="fn">wire</span> <span class="sym">:alu</span>, <span class="sym">:op</span> <span class="op">=&gt;</span> <span class="sym">:op</span>
-  <span class="fn">wire</span> <span class="sym">:out_reg</span>, <span class="sym">:d</span> <span class="op">=&gt;</span> <span class="sym">:alu</span>.<span class="fn">result</span>
-  <span class="fn">wire</span> <span class="sym">:result</span> <span class="op">=&gt;</span> <span class="sym">:out_reg</span>.<span class="fn">q</span>
-<span class="kw">end</span></code></pre>
-          </div>
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Count bits or detect a zero?</h2>
+    <p>A population count gives the number of asserted bits. A zero detector answers whether any bit is high. Both operate on the same byte, but the count needs four output bits to represent eight.</p>
+    <div class="arch-diagram">
+      <div class="arch-diagram-row">
+        <div class="arch-block">
+          <h3>Input</h3>
+          <p>One unsigned byte</p>
         </div>
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc">Compose primitives into larger building blocks. A register file uses individual registers and a decoder.</p>
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">register_file.rb</span>
-            </div>
-            <pre tabindex="0"><code><span class="kw">class</span> <span class="type">RegFile8x8</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::Component</span>
-  <span class="fn">input</span>  <span class="sym">:clk</span>, <span class="sym">:we</span>
-  <span class="fn">input</span>  <span class="sym">:rd_addr</span>, <span class="key">width:</span> <span class="num">3</span>
-  <span class="fn">input</span>  <span class="sym">:wr_addr</span>, <span class="key">width:</span> <span class="num">3</span>
-  <span class="fn">input</span>  <span class="sym">:wr_data</span>, <span class="key">width:</span> <span class="num">8</span>
-  <span class="fn">output</span> <span class="sym">:rd_data</span>, <span class="key">width:</span> <span class="num">8</span>
-
-  <span class="num">8</span>.<span class="fn">times</span> <span class="kw">do</span> |<span class="var">i</span>|
-    <span class="fn">component</span> <span class="str">"r#{i}"</span>,
-      <span class="type">Register</span>, <span class="key">width:</span> <span class="num">8</span>
-  <span class="kw">end</span>
-
-  <span class="fn">component</span> <span class="sym">:rd_mux</span>,
-    <span class="type">MuxN</span>,
-    <span class="key">inputs:</span> <span class="num">8</span>, <span class="key">width:</span> <span class="num">8</span>
-<span class="kw">end</span></code></pre>
-          </div>
+        <div class="arch-connector" aria-hidden="true">→</div>
+        <div class="arch-block accent">
+          <h3>Parallel logic</h3>
+          <p>PopCount and ZeroDetect</p>
+        </div>
+        <div class="arch-connector" aria-hidden="true">→</div>
+        <div class="arch-block">
+          <h3>Outputs</h3>
+          <p>Four-bit count and one-bit flag</p>
         </div>
       </div>
     </div>
-  </section>
+  </div>
+</section>
+
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Cross-check two components</h2>
+    <p>A useful invariant connects these parts. The zero flag should be one exactly when the count is zero. Check every possible byte, including the all-ones case.</p>
+    <p>Set up the <a href="/docs/installation/getting-started">workspace</a>. Save <code>library.rb</code> at the workspace root and run <code>RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib library.rb</code>.</p>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-filename">library.rb</span>
+        <button type="button" data-copy-text>
+          <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg>
+          <span aria-live="polite">Copy Ruby</span>
+        </button>
+      </div>
+      <pre tabindex="0" role="region" aria-label="library.rb"><code data-ruby="minimal">require 'circt/components'
+
+count = CIRCT::HDL::PopCount.new('count')
+empty = CIRCT::HDL::ZeroDetect.new('empty')
+256.times do |byte|
+  [count, empty].each do |part|
+    part.set_input(:a, byte)
+    part.propagate
+  end
+  n = count.get_output(:count)
+  raise 'wrong count' unless n == byte.digits(2).sum
+  raise 'wrong flag' unless empty.get_output(:zero) == (n.zero? ? 1 : 0)
+end</code></pre>
+    </div>
+    <p>The testbench supplies the same value to two components. In a larger design a single parent port can fan out to both instances through explicit <code>port</code> connections.</p>
+  </div>
+</section>
+
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Choose another part</h2>
+    <div class="table-scroll" role="region" tabindex="0" aria-label="Choose another part">
+      <table class="spec-table">
+        <tr><th scope="col">Task</th><th scope="col">Start with</th><th scope="col">Check</th></tr>
+        <tr><td>Select one of four inputs</td><td><code>Mux4</code></td><td>Selector order</td></tr>
+        <tr><td>Count leading zeros</td><td><code>LZCount</code></td><td>All-zero input and count width</td></tr>
+        <tr><td>Add two bytes</td><td><code>RippleCarryAdder</code></td><td>Carry and signed overflow</td></tr>
+        <tr><td>Store a partial result</td><td><code>Register</code></td><td>Enable and reset priority</td></tr>
+        <tr><td>Queue requests</td><td><code>FIFO</code></td><td>Empty, full and pointer wrap</td></tr>
+      </table>
+    </div>
+    <p>The <a href="/docs/components/">component index</a> includes a pin discovery program. Use <a href="/docs/tools/diagrams">hierarchy diagrams</a> to check how the reusable parts connect.</p>
+  </div>
+</section>

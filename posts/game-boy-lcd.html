@@ -1,0 +1,77 @@
+<p>There’s a bug that passes a screenshot test surprisingly often. Count each dot that the display controller spends drawing, save one pixel per dot, then crop the result to 160 columns. Most of the row looks plausible. The last two pixels tell a different story.</p>
+
+<p>We’ll make the error easy to see by filling a Game Boy screen with alternating shades. All 23,040 pixels come from the same 16 bytes of video RAM. The <a href="/blog/game-boy-cpu/">SM83</a> writes those bytes and enables the display. A separate picture processing unit, or PPU, fetches and draws them while the CPU loops.</p>
+
+<figure>
+  <circt-widget id="machine" demo="gameboy" view="inspect" preset="stripes"></circt-widget>
+  <figcaption>The board has run for 70,224 dots since reset. The top row of the framebuffer is enlarged beside the live LCD. Each tile or palette edit changes a byte in the boot program and reruns the board. Reset restores the original firmware.</figcaption>
+</figure>
+
+<h2>Turn a byte into eight pixels</h2>
+
+<p>An 8 × 8 tile uses two bits per pixel. The two bytes for a row store separate bitplanes. Take the most significant bit of each byte, combine them into a two-bit index, then move on to the next pair. The <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/gameboy/hdl/lcd_fixture.rb#L6-L25">test firmware</a> writes <code>$55</code> into every byte of tile zero. That’s <code>01010101</code> in both planes, so the indices alternate between binary <code>00</code> and <code>11</code>.</p>
+
+<p>The palette register BGP at <code>$FF47</code> holds four two-bit shades, with index zero in the least significant pair. The boot program writes <code>$E6</code>, or <code>11 10 01 10</code>. Index zero selects 2. Index three selects 3. See what happens when you <button type="button" data-target="machine" data-control="tile" data-value="170">invert the pattern to $AA</button> or <button type="button" data-target="machine" data-control="palette" data-value="228">switch to the identity palette</button>.</p>
+
+<figure class="gb-planes">
+  <div class="sys-panel">
+    <div class="sys-row">
+      <span>Both planes <strong data-target="machine" data-pin="tileByte" data-format="hex">$55</strong></span>
+      <span>BGP <strong data-target="machine" data-pin="bgpByte" data-format="hex">$E6</strong></span>
+    </div>
+    <div class="gb-byte" role="group" aria-label="Change one bit in both planes">
+      <span>Tile bit</span><div data-planes="bits"></div>
+      <span>Index</span><div data-planes="index"></div>
+      <span>Shade</span><div data-planes="shade"></div>
+    </div>
+    <div class="sys-buttons">
+      <button type="button" data-target="machine" data-control="tile" data-value="85">Tile $55</button>
+      <button type="button" data-target="machine" data-control="palette" data-value="230">BGP $E6</button>
+      <button type="button" data-target="machine" data-control="palette" data-value="27">BGP $1B</button>
+    </div>
+  </div>
+  <figcaption>Toggle a bit to edit the fill byte in the simulated boot ROM. This diagram predicts the first eight shades from the two firmware operands. Check the prediction against the framebuffer above. A large image can blur narrow stripes when the browser scales it.</figcaption>
+</figure>
+
+<h2>Overlap the next fetch with the current row</h2>
+
+<p>The background map stores tile numbers. The map starts at <code>$9800</code> here and its cleared entries all select tile zero. Video RAM is synchronous. The controller presents an address on one edge and uses the returned byte on a later edge. Waiting for all three reads after exhausting a row would leave a gap between tiles.</p>
+
+<p>Instead, the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/ppu/video.rb#L316-L335">fetch circuit</a> looks up the next tile as the previous row drains. <code>cat</code> places the tile page, tile number, row and plane next to each other on the address wires. The last bit picks one of the two bytes in a row.</p>
+
+<pre><code>tile_addr = cat(tile_page, tile_num, row, fetch_phase[2])
+tile_read = (fetch_phase[2..1] == lit(1, width: 2)) |
+            (fetch_phase[2..1] == lit(2, width: 2))
+bg_addr = mux(tile_read &amp; ~window_start, tile_addr, map_addr)</code></pre>
+
+<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/ppu/video.rb#L550-L570">sequential block</a> reads the ID at fetch phase 1, captures the low plane at phase 3 and pushes the row at phase 5. Two eight-bit shift registers supply the head pixel, <code>cat(fifo_hi[7], fifo_lo[7])</code>. This leaves enough time to start the next lookup before the eighth bit shifts out.</p>
+
+<h2>Choose a source before choosing a shade</h2>
+
+<p>With sprites enabled, the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/ppu/sprites.rb#L101-L137">sprite engine</a> searches up to 40 entries in object attribute memory and keeps at most ten candidates for a line. A sprite fetch can interrupt the background fetch. The pixel mixer then decides which source wins at the current column.</p>
+
+<pre><code>bg_color = cat(fifo_hi[7], fifo_lo[7])
+bg_opaque = lcdc_bg_ena &amp; (bg_color != lit(0, width: 2))
+obj_visible &lt;= lcdc_spr_ena &amp; (fifo_obj_0[1..0] != lit(0, width: 2)) &amp;
+               ~(bg_opaque &amp; behind)
+pixel_color &lt;= mux(obj_visible, fifo_obj_0[1..0], bg_color)</code></pre>
+
+<p>A sprite with index zero is transparent. A background with index zero can still be dark, as we saw with <code>$E6</code>. Applying the palette first would lose that distinction. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/ppu/video.rb#L342-L355">mixer and palette lookup</a> preserve it by testing the indices first.</p>
+
+<h2>Catch the last pixel in horizontal blank</h2>
+
+<p><button type="button" data-target="machine" data-action="reset">Restore the firmware</button>. Go to <button type="button" data-target="machine" data-control="seek" data-value="537">dot 537</button> and <button type="button" data-target="machine" data-control="dots" data-value="1">advance one dot</button>. The first shade arrives at 538. Where should the 160th land?</p>
+
+<p><button type="button" data-target="machine" data-control="seek" data-value="697">Read dot 697</button>. The mode pin reads <strong data-target="machine" data-pin="lcd_mode">1</strong>, the clock enable <code>lcd_ce</code> is <output data-target="machine" data-pin="lcd_ce">1</output> and the pixel enable <code>lcd_clkena</code> is <output data-target="machine" data-pin="lcd_clkena">0</output>. The last two outputs are still valid in mode 0, horizontal blank. Mode 3 includes setup time and ends before the pixel pipeline has drained. Store a shade whenever both enables are high, even if the shade itself is zero.</p>
+
+<p>Each steady frame has 144 visible lines and ten lines of vertical blank. That gives <strong>456 × 154 = 70,224 dots</strong>. The first line after enabling the LCD skips sprite search and lasts 453 dots. To check two complete pictures from reset, <button type="button" data-target="machine" data-control="seek" data-value="70224">run the first 70,224 dots</button> and <button type="button" data-target="machine" data-control="dots" data-value="70224">add another 70,224</button>. Frame advances to the next vertical blank, so it can take fewer dots from an arbitrary starting point.</p>
+
+<h2>Test the memory latency</h2>
+
+<p>The local lab isolates the video component. It supplies the byte requested on the previous clock and records only enabled outputs. Its dot numbers start at LCD enable. Expect 160 samples at offsets 92 through 251, including the last two. Replace the high plane at <code>ram[1]</code> with <code>0xFF</code> and predict which columns will change.</p>
+
+{{lab}}
+
+<p>With <code>$E6</code>, indices zero and two both map to shade 2. The altered high plane can therefore pass this test. Restore the original planes. Set the palette to <code>0xE4</code> and the expected row to <code>[0, 3] * 80</code>. Run once to confirm the new baseline. Now set <code>ram[1] = 0xFF</code> again. The test should fail. The identity palette exposes the change from index zero to index two in every even column.</p>
+
+<p>The <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/gameboy/hdl/ppu/scanout_spec.rb#L9-L24">full-board regression</a> checks every pixel in two frames. The <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/gameboy/hdl/ppu/video_pipeline_spec.rb#L88-L126">pipeline tests</a> also change the palette mid-line. In the final experiment we’ll <a href="/blog/game-boy/">compare two runs of a game</a> where the screen changes even if nobody touches a button.</p>

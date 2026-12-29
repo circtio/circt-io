@@ -1,0 +1,60 @@
+<p>A key press arrives as a stream of bits on two wires. The processor sees an ordinary memory read. Between them sits a keyboard controller that has to remember a key until the CPU gets around to reading it.</p>
+
+<p>Let’s send A through the Apple II board and save what the CPU reads into the first two bytes of <a href="/blog/apple-ii/">text memory</a>. The only difference between the reads is an access to <code>$C010</code>. Predict which bit will change, then <button type="button" data-target="machine" data-control="seek" data-value="2">run to the second store</button>.</p>
+
+<figure>
+  <circt-widget id="machine" demo="apple2" view="inspect" preset="keyboard"></circt-widget>
+  <figcaption>Choose a key to send an eleven-bit frame on the simulated PS/2 pins. The top row shows the stimulus in transmission order. The two snapshots come from text RAM after real 6502 stores. Select either snapshot to replay up to that store.</figcaption>
+</figure>
+
+<p>For A, the first byte should be <code>$C1</code> and the second <code>$41</code>. Their exclusive OR is <code>$80</code>. Bit 7 means a new key is waiting. We’ll call this flag the <strong>strobe</strong>. The lower seven bits still spell A after the strobe clears.</p>
+
+<h2>Send the key, one falling edge at a time</h2>
+
+<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/apple2.rb#L261-L267">board connections</a> take <code>ps2_clk</code> and <code>ps2_data</code> into a keyboard component. A PS/2 make code identifies a physical key press. A uses scan code <code>$1C</code>. Send a zero start bit, eight data bits least significant first, one odd-parity bit and a one stop bit.</p>
+
+<pre><code>scan = 0x1c
+bits = 8.times.map { |i| scan[i] }
+parity = bits.sum.even? ? 1 : 0
+frame = [0, *bits, parity, 1]</code></pre>
+
+<p>The scan code has three ones, so parity is zero. <button type="button" data-target="machine" data-control="key" data-value="30">Send the 2 key</button>. Its scan code is <code>$1E</code>. Four ones require a parity bit of one. Compare the column marked P in the frame.</p>
+
+<p>The PS/2 clock and the board’s master clock are independent. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/keyboard.rb#L46-L58">receiver</a> keeps two samples of the incoming clock and detects a one followed by a zero. Each such edge shifts a data bit into an eleven-bit register.</p>
+
+<pre><code>complete = falling_edge &amp; (bit_count == lit(10, width: 4))
+scan_code_reg &lt;= mux(complete, shift_reg_next[8..1], scan_code_reg)</code></pre>
+
+<p>Why take bits from <code>shift_reg_next</code>? On the final edge the stop bit is arriving. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/keyboard.rb#L70-L77">receiver</a> needs the word including that new bit to line up the eight data bits. Reading the old register here would shift the payload by one position. This receiver counts eleven edges and extracts the data. It doesn’t reject a frame with bad parity.</p>
+
+<h2>Keep the byte and clear the flag</h2>
+
+<p>A state machine recognizes a normal key, <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/keyboard.rb#L279-L288">latches the scan code and sets the flag</a>. Two <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/keyboard.rb#L291-L316">lookup memories</a> translate the code into shifted and unshifted characters. For an ordinary key the output is <code>cat(key_pressed, ascii_value[6..0])</code>.</p>
+
+<p>Our test drives the keyboard directly. Like the <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/apple2/hdl/keyboard_spec.rb#L49-L82">project’s keyboard spec</a>, it holds each clock level for several master ticks. This compresses the timing for simulation. The order of bits and edges is the part under test.</p>
+
+{{lab}}
+
+<p>Try skipping the pulse while <code>read</code> is high. The assertion on the second byte should fail. The strobe is stored state, so a change on the input needs a clock edge to take effect.</p>
+
+<h2>Let the CPU acknowledge the event</h2>
+
+<p>In the board, <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/apple2.rb#L338-L346">address decoding</a> maps <code>$C000</code> through <code>$C00F</code> to the keyboard byte. An access from <code>$C010</code> through <code>$C01F</code> asserts the read signal. We can drive the whole transaction from a short program at <code>$0200</code>.</p>
+
+<pre><code>program = [
+  0xad, 0x00, 0xc0,  # Load A from $C000
+  0x10, 0xfb,        # Loop while bit 7 is clear
+  0x8d, 0x00, 0x04,  # Store A at $0400
+  0x2c, 0x10, 0xc0,  # Read $C010 with BIT
+  0xad, 0x00, 0xc0,  # Load A from $C000 again
+  0x8d, 0x01, 0x04,  # Store A at $0401
+  0x4c, 0x11, 0x02   # Park the CPU at $0211
+]</code></pre>
+
+<p>The first load copies bit 7 into the processor’s negative flag. Branch-if-plus takes the loop while the flag is clear. Its signed displacement <code>$FB</code> means −5 bytes, measured from the next PC at <code>$0205</code>. When the flag finally goes high, execution falls through to the first store.</p>
+
+<p><button type="button" data-target="machine" data-control="key" data-value="50">Send B</button>. The first text byte is now <output data-target="machine" data-pin="first" data-format="hex">$C1</output>. <button type="button" data-target="machine" data-control="seek" data-value="2">Cross the acknowledgement</button>. The second byte reads <output data-target="machine" data-pin="second" data-format="hex">$00</output>. Expect <code>$C2</code> followed by <code>$42</code>. The first location keeps its copy of the strobe, even though the device has cleared it.</p>
+
+<p>For an event loop, there’s one more design decision. The controller has one latched scan code. A second key can replace the first before software consumes it. A small <a href="/docs/components/memory-components">FIFO queue</a> could preserve the order. Its first test would send two distinct keys without acknowledging either, then check that the CPU can read both in sequence.</p>
+
+<p>Open a <a href="/simulator/?runner=apple2">fresh Apple II in the simulator</a> to explore the rest of the board. The simulator boots its own image. The short keyboard program and the two text bytes belong to the experiment on this page.</p>

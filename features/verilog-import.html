@@ -1,237 +1,82 @@
 <header class="essay-head">
   <div class="crumb"><a href="/docs/">Docs</a> <span>/</span> Features</div>
-  <h1>Verilog/VHDL Import</h1>
-  <p>Import existing Verilog and VHDL designs into RHDL. Integrate legacy IP, vendor cores, and third-party modules into your Ruby hardware workflow.</p>
-  <div class="showcase-tags"><span>Verilog</span><span>VHDL</span><span>IP Integration</span><span>Legacy Support</span></div>
-  <a class="text-link" href="/docs/synthesis/legacy-ip-integration.html">Explore HDL integration <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
+  <h1>Import existing hardware</h1>
+  <p>Read a Verilog module into a verified design, inspect its operations and generate a Ruby component that can be tested independently.</p>
+  <div class="showcase-tags"><span>HDL import</span><span>Regeneration</span><span>Ruby</span></div>
+  <a class="text-link" href="/docs/synthesis/legacy-ip-integration">Read the import guide <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
 </header>
 
-  <section class="arch-section">
-    <div class="container">
-      <h2 class="arch-section-title">Import Pipeline</h2>
-
-      <p class="code-excerpt-desc">RHDL parses Verilog and VHDL source files into an intermediate representation, then wraps them as native Ruby components. Imported modules expose their ports as typed Ruby interfaces, enabling seamless composition with DSL-defined components.</p>
-
-      <div class="arch-diagram">
-        <div class="arch-diagram-row">
-          <div class="arch-block accent">
-            <h3>Verilog / VHDL</h3>
-            <p>Source files (.v, .sv, .vhd)</p>
-          </div>
-          <div class="arch-connector">&rarr;</div>
-          <div class="arch-block">
-            <h3>Parser</h3>
-            <p>Extract modules, ports, parameters</p>
-          </div>
-          <div class="arch-connector">&rarr;</div>
-          <div class="arch-block">
-            <h3>IR Mapping</h3>
-            <p>Map to RHDL internal graph</p>
-          </div>
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Keep the original design available</h2>
+    <p>A compiler can verify hardware that the Ruby generator cannot express directly. Keep the imported design as an independent input to simulation. Treat regeneration as a second translation with its own diagnostics and tests.</p>
+    <div class="arch-diagram">
+      <div class="arch-diagram-row">
+        <div class="arch-block">
+          <h3>HDL source</h3>
+          <p>Top, includes and options</p>
         </div>
-        <div class="arch-connector-v">&darr;</div>
-        <div class="arch-diagram-row">
-          <div class="arch-block accent">
-            <h3>Ruby Component</h3>
-            <p>Native RHDL interface</p>
-          </div>
-          <div class="arch-connector">&larr;</div>
-          <div class="arch-block">
-            <h3>Port Binding</h3>
-            <p>Typed ports, width inference</p>
-          </div>
-          <div class="arch-connector">&larr;</div>
-          <div class="arch-block">
-            <h3>Elaboration</h3>
-            <p>Resolve params, validate hierarchy</p>
-          </div>
+        <div class="arch-connector" aria-hidden="true">→</div>
+        <div class="arch-block accent">
+          <h3>Typed design</h3>
+          <p>Verified module hierarchy</p>
         </div>
-      </div>
-
-      <div class="code-excerpt">
-        <p class="code-excerpt-desc">Importing a Verilog or VHDL file is a single method call. The imported module becomes a first-class Ruby component.</p>
-        <div class="code-block">
-          <div class="code-header">
-            <span class="code-filename">import.rb</span>
-          </div>
-          <pre tabindex="0"><code><span class="kw">require</span> <span class="str">'rhdl'</span>
-
-<span class="cmt"># Import a single Verilog module</span>
-<span class="type">UartRx</span> <span class="op">=</span> <span class="type">RHDL</span>.<span class="fn">import</span>(<span class="str">"vendor/uart_rx.v"</span>)
-
-<span class="cmt"># Import a VHDL entity</span>
-<span class="type">FifoCtrl</span> <span class="op">=</span> <span class="type">RHDL</span>.<span class="fn">import</span>(<span class="str">"ip/fifo_ctrl.vhd"</span>)
-
-<span class="cmt"># Import with parameter overrides</span>
-<span class="type">SpiMaster</span> <span class="op">=</span> <span class="type">RHDL</span>.<span class="fn">import</span>(<span class="str">"vendor/spi_master.v"</span>,
-  <span class="key">params:</span> { <span class="sym">CLK_DIV</span> <span class="op">=&gt;</span> <span class="num">4</span>, <span class="sym">DATA_WIDTH</span> <span class="op">=&gt;</span> <span class="num">16</span> }
-)
-
-<span class="cmt"># Import all modules from a directory</span>
-<span class="type">RHDL</span>.<span class="fn">import_all</span>(<span class="str">"vendor/xilinx_ip/"</span>,
-  <span class="key">pattern:</span> <span class="str">"**/*.v"</span>
-)</code></pre>
+        <div class="arch-connector" aria-hidden="true">→</div>
+        <div class="arch-block">
+          <h3>Raised class</h3>
+          <p>Editable Ruby and test vectors</p>
         </div>
       </div>
     </div>
-  </section>
+  </div>
+</section>
 
-  <!-- Supported Formats -->
-  <section class="arch-section">
-    <div class="container">
-      <h2 class="arch-section-title">Supported Formats</h2>
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Round-trip an XOR gate</h2>
+    <p>This program creates a local source file from the library, imports it and checks the resulting Ruby class on all four inputs. Use a fresh path if <code>exclusive.v</code> already exists.</p>
+    <p>Set up the <a href="/docs/installation/dev-environment">compiler environment</a>. Save <code>round_trip.rb</code> at the workspace root and run <code>bundle exec ruby round_trip.rb</code>.</p>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-filename">round_trip.rb</span>
+        <button type="button" data-copy-text>
+          <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg>
+          <span aria-live="polite">Copy Ruby</span>
+        </button>
+      </div>
+      <pre tabindex="0" role="region" aria-label="round_trip.rb"><code data-ruby="compiled">require 'circt/components'
+require 'circt/import'
+require 'circt/raise'
 
-      <p class="code-excerpt-desc">RHDL supports importing from all major HDL formats and common IP packaging standards. The parser handles the synthesizable subset of each language, covering the constructs used in real-world IP cores and vendor libraries.</p>
+File.write('exclusive.v', CIRCT::HDL::XorGate.to_verilog(top_name: 'Exclusive'))
+design = CIRCT.compile('exclusive.v', frontend: :verilog, top: 'Exclusive')
+result = CIRCT::Raise.to_components(design.mlir, top: 'Exclusive', strict: true)
+raise result.diagnostics.inspect unless result.success?
 
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Supported Formats">
+dut = result.components.fetch('Exclusive').new('xor')
+[0, 1].product([0, 1]).each do |a, b|
+  dut.set_input(:a0, a)
+  dut.set_input(:a1, b)
+  dut.propagate
+  raise 'wrong XOR' unless dut.get_output(:y) == (a ^ b)
+end</code></pre>
+    </div>
+    <p>The original input reaches the generated class through the exported module. To test a further round trip, compile that class with <code>fresh: true</code> and reuse the same input pairs.</p>
+  </div>
+</section>
+
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Locate translation failures</h2>
+    <div class="table-scroll" role="region" tabindex="0" aria-label="Locate translation failures">
       <table class="spec-table">
-        <tr><th scope="col">Format</th><th scope="col">Extensions</th><th scope="col">Standard</th><th scope="col">Coverage</th></tr>
-        <tr><td>Verilog</td><td>.v</td><td>IEEE 1364-2005</td><td>Full synthesizable subset</td></tr>
-        <tr><td>SystemVerilog</td><td>.sv</td><td>IEEE 1800-2017</td><td>Synthesizable subset (interfaces, packages, structs)</td></tr>
-        <tr><td>VHDL</td><td>.vhd, .vhdl</td><td>IEEE 1076-2008</td><td>Full synthesizable subset</td></tr>
-        <tr><td>EDIF Netlist</td><td>.edf</td><td>EDIF 2.0.0</td><td>Gate-level netlist import</td></tr>
-        <tr><td>Liberty</td><td>.lib</td><td>Synopsys Liberty</td><td>Timing/area annotations</td></tr>
+        <tr><th scope="col">Failure</th><th scope="col">Next check</th></tr>
+        <tr><td>Unresolved symbols</td><td>Choose a top, include dependencies and inspect external declarations.</td></tr>
+        <tr><td>Invalid hardware</td><td>Find the offending operation in the verifier diagnostics.</td></tr>
+        <tr><td>Name collision in Ruby</td><td>Check identifiers that normalize to the same class or pin name.</td></tr>
+        <tr><td>Changed behavior</td><td>Compare reset and initialization, then replay both clock phases.</td></tr>
       </table>
-      </div>
-
-      <div class="arch-columns">
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc">Verilog module with parameters and multi-bit ports is imported and used directly in Ruby.</p>
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">spi_master.v (original)</span>
-            </div>
-            <pre tabindex="0"><code><span class="kw">module</span> <span class="type">spi_master</span> #(
-  <span class="kw">parameter</span> CLK_DIV  <span class="op">=</span> <span class="num">8</span>,
-  <span class="kw">parameter</span> DATA_W   <span class="op">=</span> <span class="num">8</span>
-)(
-  <span class="kw">input</span>  <span class="kw">wire</span>              clk,
-  <span class="kw">input</span>  <span class="kw">wire</span>              rst_n,
-  <span class="kw">input</span>  <span class="kw">wire</span>              start,
-  <span class="kw">input</span>  <span class="kw">wire</span> [DATA_W-<span class="num">1</span>:<span class="num">0</span>] tx_data,
-  <span class="kw">output</span> <span class="kw">reg</span>  [DATA_W-<span class="num">1</span>:<span class="num">0</span>] rx_data,
-  <span class="kw">output</span> <span class="kw">reg</span>              busy,
-  <span class="kw">output</span> <span class="kw">wire</span>             sclk,
-  <span class="kw">output</span> <span class="kw">wire</span>             mosi,
-  <span class="kw">input</span>  <span class="kw">wire</span>             miso
-);
-  <span class="cmt">// ... implementation ...</span>
-<span class="kw">endmodule</span></code></pre>
-          </div>
-        </div>
-
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc">The imported module is used in Ruby just like a native RHDL component with full port access.</p>
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">system.rb</span>
-            </div>
-            <pre tabindex="0"><code><span class="type">SpiMaster</span> <span class="op">=</span> <span class="type">RHDL</span>.<span class="fn">import</span>(
-  <span class="str">"vendor/spi_master.v"</span>,
-  <span class="key">params:</span> { <span class="sym">DATA_W</span> <span class="op">=&gt;</span> <span class="num">16</span> }
-)
-
-<span class="kw">class</span> <span class="type">SensorHub</span> <span class="op">&lt;</span> <span class="type">RHDL::Component</span>
-  <span class="kw">def</span> <span class="fn">initialize</span>
-    <span class="fn">input</span>  <span class="sym">:clk</span>, <span class="sym">:rst_n</span>
-    <span class="fn">output</span> <span class="sym">:sensor_data</span>, <span class="key">width:</span> <span class="num">16</span>
-
-    <span class="cmt"># Instantiate imported module</span>
-    <span class="var">@spi</span> <span class="op">=</span> <span class="fn">add</span> <span class="type">SpiMaster</span>.<span class="fn">new</span>
-
-    <span class="cmt"># Connect ports naturally</span>
-    <span class="var">@spi</span>.clk   <span class="op">&lt;=</span> clk
-    <span class="var">@spi</span>.rst_n <span class="op">&lt;=</span> rst_n
-    sensor_data <span class="op">&lt;=</span> <span class="var">@spi</span>.rx_data
-  <span class="kw">end</span>
-<span class="kw">end</span></code></pre>
-          </div>
-        </div>
-      </div>
     </div>
-  </section>
-
-  <!-- Integration Patterns -->
-  <section class="arch-section">
-    <div class="container">
-      <h2 class="arch-section-title">Integration Patterns</h2>
-
-      <p class="code-excerpt-desc">RHDL supports common integration workflows for bringing external IP into your designs. Whether wrapping vendor primitives, reusing legacy blocks, or pulling in open-source cores, the import system handles hierarchy, port mapping, and clock domain crossings.</p>
-
-      <div class="code-excerpt">
-        <p class="code-excerpt-desc">Wrap a vendor memory IP with a Ruby interface, adding address decoding and error handling in the DSL while preserving the original HDL implementation.</p>
-        <div class="code-block">
-          <div class="code-header">
-            <span class="code-filename">memory_wrapper.rb</span>
-          </div>
-          <pre tabindex="0"><code><span class="cmt"># Import vendor BRAM primitive</span>
-<span class="type">BramTDP</span> <span class="op">=</span> <span class="type">RHDL</span>.<span class="fn">import</span>(<span class="str">"xilinx/BRAM_TDP_MACRO.v"</span>,
-  <span class="key">params:</span> {
-    <span class="sym">BRAM_SIZE</span>  <span class="op">=&gt;</span> <span class="str">"36Kb"</span>,
-    <span class="sym">DATA_WIDTH</span> <span class="op">=&gt;</span> <span class="num">32</span>,
-    <span class="sym">ADDR_WIDTH</span> <span class="op">=&gt;</span> <span class="num">10</span>
-  }
-)
-
-<span class="kw">class</span> <span class="type">MemoryController</span> <span class="op">&lt;</span> <span class="type">RHDL::Component</span>
-  <span class="kw">def</span> <span class="fn">initialize</span>(<span class="key">banks:</span> <span class="num">4</span>)
-    <span class="fn">input</span>  <span class="sym">:clk</span>, <span class="sym">:rst</span>
-    <span class="fn">input</span>  <span class="sym">:addr</span>, <span class="key">width:</span> <span class="num">12</span>
-    <span class="fn">input</span>  <span class="sym">:wdata</span>, <span class="key">width:</span> <span class="num">32</span>
-    <span class="fn">input</span>  <span class="sym">:we</span>
-    <span class="fn">output</span> <span class="sym">:rdata</span>, <span class="key">width:</span> <span class="num">32</span>
-
-    <span class="cmt"># Instantiate multiple BRAM banks</span>
-    <span class="var">@banks</span> <span class="op">=</span> banks.<span class="fn">times</span>.<span class="fn">map</span> <span class="kw">do</span>
-      <span class="fn">add</span> <span class="type">BramTDP</span>.<span class="fn">new</span>
-    <span class="kw">end</span>
-
-    <span class="cmt"># Address decoding in Ruby DSL</span>
-    <span class="var">bank_sel</span> <span class="op">=</span> addr[<span class="num">11</span>..<span class="num">10</span>]
-    <span class="var">@banks</span>.<span class="fn">each_with_index</span> <span class="kw">do</span> |<span class="var">bank</span>, <span class="var">i</span>|
-      bank.clk  <span class="op">&lt;=</span> clk
-      bank.addr <span class="op">&lt;=</span> addr[<span class="num">9</span>..<span class="num">0</span>]
-      bank.din  <span class="op">&lt;=</span> wdata
-      bank.we   <span class="op">&lt;=</span> we <span class="op">&amp;</span> (bank_sel <span class="op">==</span> i)
-    <span class="kw">end</span>
-
-    rdata <span class="op">&lt;=</span> <span class="fn">mux</span>(bank_sel, <span class="var">@banks</span>.<span class="fn">map</span>(<span class="op">&amp;</span><span class="sym">:dout</span>))
-  <span class="kw">end</span>
-<span class="kw">end</span></code></pre>
-        </div>
-      </div>
-
-      <div class="code-excerpt">
-        <p class="code-excerpt-desc">Import a VHDL entity and use it alongside Ruby components. RHDL handles the cross-language port type mapping automatically.</p>
-        <div class="code-block">
-          <div class="code-header">
-            <span class="code-filename">mixed_design.rb</span>
-          </div>
-          <pre tabindex="0"><code><span class="cmt"># Import VHDL FIR filter IP</span>
-<span class="type">FirFilter</span> <span class="op">=</span> <span class="type">RHDL</span>.<span class="fn">import</span>(<span class="str">"ip/fir_filter.vhd"</span>)
-
-<span class="cmt"># Import Verilog ADC interface</span>
-<span class="type">AdcInterface</span> <span class="op">=</span> <span class="type">RHDL</span>.<span class="fn">import</span>(<span class="str">"vendor/adc_spi.v"</span>)
-
-<span class="cmt"># Compose in Ruby</span>
-<span class="kw">class</span> <span class="type">SignalChain</span> <span class="op">&lt;</span> <span class="type">RHDL::Component</span>
-  <span class="kw">def</span> <span class="fn">initialize</span>
-    <span class="fn">input</span>  <span class="sym">:clk</span>, <span class="sym">:rst</span>
-    <span class="fn">input</span>  <span class="sym">:adc_miso</span>
-    <span class="fn">output</span> <span class="sym">:filtered</span>, <span class="key">width:</span> <span class="num">16</span>
-
-    <span class="var">@adc</span> <span class="op">=</span> <span class="fn">add</span> <span class="type">AdcInterface</span>.<span class="fn">new</span>
-    <span class="var">@fir</span> <span class="op">=</span> <span class="fn">add</span> <span class="type">FirFilter</span>.<span class="fn">new</span>
-
-    <span class="cmt"># Wire: ADC -> FIR -> output</span>
-    <span class="var">@adc</span>.clk  <span class="op">&lt;=</span> clk
-    <span class="var">@adc</span>.miso <span class="op">&lt;=</span> adc_miso
-    <span class="var">@fir</span>.clk  <span class="op">&lt;=</span> clk
-    <span class="var">@fir</span>.din  <span class="op">&lt;=</span> <span class="var">@adc</span>.data_out
-    filtered  <span class="op">&lt;=</span> <span class="var">@fir</span>.dout
-  <span class="kw">end</span>
-<span class="kw">end</span></code></pre>
-        </div>
-      </div>
-    </div>
-  </section>
+    <p>For mixed projects the <a href="/docs/synthesis/legacy-ip-integration#stage-vhdl-and-mixed-sources">staging guide</a> covers GHDL and manifests. The <a href="/docs/showcase/ao486">AO486 example</a> applies the same process to a CPU hierarchy.</p>
+  </div>
+</section>

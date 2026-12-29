@@ -1,112 +1,71 @@
 <header class="essay-head">
   <div class="crumb"><a href="/docs/">Docs</a> <span>/</span> Examples</div>
-  <h1>Memory Deep Dive</h1>
-  <p>Implementing a 256x8 RAM module with synchronous write and asynchronous read. Understanding memory design patterns in hardware.</p>
-  <div class="showcase-tags"><span>Memory</span><span>RAM</span><span>Sync Write</span><span>Async Read</span></div>
-  <a class="text-link" href="/blog/apple-ii/">Write to Apple II screen memory <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
+  <h1>A byte-wide RAM</h1>
+  <p>Write distinct values at opposite ends of memory. Reading them back after a disabled write checks both address decoding and the write-enable signal.</p>
+  <div class="showcase-tags"><span>256 bytes</span><span>Single port</span><span>Readback</span></div>
+  <a class="text-link" href="/docs/components/memory-components">See the memory DSL <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
 </header>
 
-  <section class="arch-section">
-    <div class="container">
-      <h2 class="arch-section-title">Ruby Implementation</h2>
-      <p class="code-excerpt-desc">The Memory DSL provides a declarative way to define RAM modules. Include <code>RHDL::DSL::Memory</code> to access <code>memory</code>, <code>sync_write</code>, and <code>async_read</code>.</p>
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Does changing the input overwrite memory?</h2>
+    <p>Set an address and a nonzero input byte. Enable writes and step once. Now disable writes, change the data and step again. The output should still contain the first byte. Select a different address to see a different storage cell.</p>
+    <p>A rising edge performs a write. Reading uses the address currently on the bus.</p>
+    <div data-lab="ram"></div>
+  </div>
+</section>
 
-      <div class="code-excerpt">
-        <div class="code-block">
-          <div class="code-header">
-            <span class="code-filename">ram.rb</span>
-          </div>
-          <pre tabindex="0"><code><span class="kw">class</span> <span class="type">RAM256x8</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::Component</span>
-  <span class="kw">include</span> <span class="type">RHDL::DSL::Memory</span>
-
-  <span class="fn">input</span>  <span class="sym">:clk</span>, <span class="sym">:we</span>        <span class="cmt"># clock and write enable</span>
-  <span class="fn">input</span>  <span class="sym">:addr</span>, <span class="key">width:</span> <span class="num">8</span>  <span class="cmt"># 8-bit address = 256 locations</span>
-  <span class="fn">input</span>  <span class="sym">:din</span>,  <span class="key">width:</span> <span class="num">8</span>  <span class="cmt"># 8-bit data input</span>
-  <span class="fn">output</span> <span class="sym">:dout</span>, <span class="key">width:</span> <span class="num">8</span>  <span class="cmt"># 8-bit data output</span>
-
-  <span class="cmt"># Declare memory array: 256 entries x 8 bits</span>
-  <span class="fn">memory</span> <span class="sym">:mem</span>, <span class="key">depth:</span> <span class="num">256</span>, <span class="key">width:</span> <span class="num">8</span>
-
-  <span class="cmt"># Write on rising clock edge when we=1</span>
-  <span class="fn">sync_write</span>  <span class="sym">:mem</span>,
-    <span class="key">clock:</span> <span class="sym">:clk</span>, <span class="key">enable:</span> <span class="sym">:we</span>,
-    <span class="key">addr:</span>  <span class="sym">:addr</span>, <span class="key">data:</span> <span class="sym">:din</span>
-
-  <span class="cmt"># Read is combinational (no clock needed)</span>
-  <span class="fn">async_read</span>  <span class="sym">:dout</span>,
-    <span class="key">from:</span> <span class="sym">:mem</span>, <span class="key">addr:</span> <span class="sym">:addr</span>
-<span class="kw">end</span></code></pre>
-        </div>
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Check the two boundary addresses</h2>
+    <p>The output check deliberately happens after a disabled write. Reading the input data directly would fail because the data pin now holds a different value.</p>
+    <p>Set up the <a href="/docs/installation/getting-started">workspace</a>. Save <code>readback.rb</code> at the workspace root and run <code>RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib readback.rb</code>.</p>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-filename">readback.rb</span>
+        <button type="button" data-copy-text>
+          <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg>
+          <span aria-live="polite">Copy Ruby</span>
+        </button>
       </div>
+      <pre tabindex="0" role="region" aria-label="readback.rb"><code data-ruby="minimal">require 'circt/components'
 
-      <h2 class="arch-section-title">Generated Verilog</h2>
+ram = CIRCT::HDL::RAM.new('scratch')
+def write(ram, address, byte, enabled)
+  ram.set_input(:addr, address)
+  ram.set_input(:din, byte)
+  ram.set_input(:we, enabled)
+  [0, 1].each do |level|
+    ram.set_input(:clk, level)
+    ram.propagate
+  end
+end
 
-      <div class="code-excerpt">
-        <div class="code-block">
-          <div class="code-header">
-            <span class="code-filename">ram.v</span>
-            <span class="code-badge">Generated Verilog</span>
-          </div>
-          <pre tabindex="0"><code><span class="kw">module</span> <span class="type">RAM256x8</span> (
-  <span class="kw">input</span>        <span class="var">clk</span>,
-  <span class="kw">input</span>        <span class="var">we</span>,
-  <span class="kw">input</span>  [<span class="num">7</span>:<span class="num">0</span>] <span class="var">addr</span>,
-  <span class="kw">input</span>  [<span class="num">7</span>:<span class="num">0</span>] <span class="var">din</span>,
-  <span class="kw">output</span> [<span class="num">7</span>:<span class="num">0</span>] <span class="var">dout</span>
-);
-
-<span class="kw">reg</span> [<span class="num">7</span>:<span class="num">0</span>] <span class="var">mem</span> [<span class="num">0</span>:<span class="num">255</span>];
-
-<span class="kw">assign</span> <span class="var">dout</span> = <span class="var">mem</span>[<span class="var">addr</span>];
-
-<span class="kw">always</span> @(<span class="kw">posedge</span> <span class="var">clk</span>) <span class="kw">begin</span>
-  <span class="kw">if</span> (<span class="var">we</span>)
-    <span class="var">mem</span>[<span class="var">addr</span>] &lt;= <span class="var">din</span>;
-<span class="kw">end</span>
-
-<span class="kw">endmodule</span></code></pre>
-        </div>
-      </div>
-
-      <h2 class="arch-section-title">Read/Write Timing</h2>
-
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Read/Write Timing">
-      <table class="spec-table">
-        <tr><th scope="col">Operation</th><th scope="col">Timing</th><th scope="col">Behavior</th></tr>
-        <tr><td>Async Read</td><td>Combinational</td><td>Output reflects mem[addr] immediately when addr changes</td></tr>
-        <tr><td>Sync Write</td><td>Posedge clk</td><td>When we=1, din is written to mem[addr] on rising edge</td></tr>
-        <tr><td>Read-During-Write</td><td>Same cycle</td><td>Read returns the old value (write-after-read semantics)</td></tr>
-      </table>
-      </div>
-
-      <h2 class="arch-section-title">Integration Patterns</h2>
-      <p class="code-excerpt-desc">Connect memory to a CPU by wiring address, data, and control signals with address decoding.</p>
-
-      <div class="code-excerpt">
-        <div class="code-block">
-          <div class="code-header">
-            <span class="code-filename">memory_system.rb</span>
-          </div>
-          <pre tabindex="0"><code><span class="kw">class</span> <span class="type">MemorySystem</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::Component</span>
-  <span class="kw">include</span> <span class="type">RHDL::DSL::Memory</span>
-
-  <span class="fn">input</span>  <span class="sym">:clk</span>, <span class="sym">:rst</span>
-  <span class="fn">input</span>  <span class="sym">:cpu_addr</span>, <span class="key">width:</span> <span class="num">16</span>
-  <span class="fn">input</span>  <span class="sym">:cpu_data</span>, <span class="key">width:</span> <span class="num">8</span>
-  <span class="fn">input</span>  <span class="sym">:cpu_rw</span>
-  <span class="fn">output</span> <span class="sym">:data_out</span>, <span class="key">width:</span> <span class="num">8</span>
-
-  <span class="fn">component</span> <span class="sym">:main_ram</span>, <span class="type">RAM256x8</span>
-  <span class="fn">component</span> <span class="sym">:rom</span>, <span class="type">ROM</span>,
-    <span class="key">depth:</span> <span class="num">16384</span>, <span class="key">width:</span> <span class="num">8</span>
-
-  <span class="fn">behavior</span> <span class="kw">do</span>
-    <span class="var">is_rom</span> <span class="op">=</span> cpu_addr[<span class="num">15</span>] <span class="op">&amp;</span> cpu_addr[<span class="num">14</span>]
-    data_out <span class="op">&lt;=</span> <span class="fn">mux</span>(is_rom,
-      rom.dout, main_ram.dout)
-  <span class="kw">end</span>
-<span class="kw">end</span></code></pre>
-        </div>
-      </div>
+write(ram, 0, 0x55, 1)
+write(ram, 255, 0xaa, 1)
+write(ram, 0, 0xff, 0)
+{ 0 =&gt; 0x55, 255 =&gt; 0xaa }.each do |address, expected|
+  ram.set_input(:addr, address)
+  ram.propagate
+  raise "address #{address}" unless ram.get_output(:dout) == expected
+end</code></pre>
     </div>
-  </section>
+    <p>The final two reads need no new clock edge. To catch an address line stuck high or low, extend the test to pairs of addresses differing in exactly one bit.</p>
+  </div>
+</section>
+
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">What a failure suggests</h2>
+    <div class="table-scroll" role="region" tabindex="0" aria-label="What a failure suggests">
+      <table class="spec-table">
+        <tr><th scope="col">Observation</th><th scope="col">Investigate</th></tr>
+        <tr><td>Both reads show 0xAA</td><td>Address decoding or aliasing</td></tr>
+        <tr><td>Address zero shows 0xFF</td><td>Write-enable handling</td></tr>
+        <tr><td>Output follows the previous address</td><td>Read latency or a missing settle step</td></tr>
+        <tr><td>A write never appears</td><td>Clock transition and pin order</td></tr>
+      </table>
+    </div>
+    <p>Try <a href="/components/memory.html">two independent read ports</a> or trace an <a href="/blog/series/apple-ii/">Apple II text store</a> into the display.</p>
+  </div>
+</section>

@@ -5,7 +5,7 @@ const blocks = document.querySelectorAll(
 );
 if (blocks.length) {
   const update = block => {
-    if (block.scrollWidth > block.clientWidth) block.setAttribute('tabindex', '0');
+    if (block.scrollWidth > block.clientWidth || block.scrollHeight > block.clientHeight) block.setAttribute('tabindex', '0');
     else block.removeAttribute('tabindex');
   };
   const observer = new ResizeObserver(entries => {

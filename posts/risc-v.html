@@ -2,10 +2,10 @@
 
 <p>There’s one chance to lose the Y. See the line at <code>+10</code>? These offsets are hexadecimal, so that’s 16 bytes from the start of the program at <code>0x80000000</code>. It writes 78, the code for N, into the very same register. The processor is about to decide whether to skip that line.</p>
 
-<p>Press <strong>Step</strong> once. Where does the blue highlight land?</p>
+<p>Press <strong>Step</strong> once. Where does the instruction highlight land?</p>
 
 <figure>
-  <circt-widget id="core" demo="riscv"></circt-widget>
+  <circt-widget id="machine" demo="riscv" view="inspect"></circt-widget>
   <figcaption>The handwritten RISC-V core, paused after three rising clock edges. The highlighted instruction is next to execute. Drag the clock slider to replay any edge, or edit the two numbers to change the program.</figcaption>
 </figure>
 
@@ -15,7 +15,7 @@
 
 <h2>Find the one bit</h2>
 
-<p>Here’s the instruction the processor fetched at address <code>0x8000000c</code>, split into the fields its decoder sees. Press the blue bit. Watch the instruction word and the address selected for the next clock.</p>
+<p>Here’s the instruction the processor fetched at address <code>0x8000000c</code>, split into the fields its decoder sees. Press the highlighted bit. Watch the instruction word and the address selected for the next clock.</p>
 
 <figure class="rv-word">
   <div class="rv-panel">
@@ -51,7 +51,7 @@
   <div class="rv-panel">
     <div class="rv-row">
       <label for="rv-left">Load x10</label>
-      <input id="rv-left" type="range" min="-8" max="8" value="-1" step="1" data-target="core" data-control="lhs">
+      <input id="rv-left" type="range" min="-8" max="8" value="-1" step="1" data-target="machine" data-control="lhs">
       <output for="rv-left" data-rv="lhs">−1</output>
     </div>
     <div class="rv-bits" aria-hidden="true"></div>
@@ -64,15 +64,15 @@
   <figcaption>The same 32 wires out of the register file, read two ways. The first term in each sum is the contribution of bit 31. Dragging edits the first instruction and clocks the core again.</figcaption>
 </figure>
 
-<p>The first instruction, <code>addi x10, x0, -1</code>, adds a constant to <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/register_file.rb#L49-L74">the register that always reads zero</a>. There’s room for only 12 bits of constant in this instruction. For −1 those are 12 ones. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/imm_gen.rb#L22-L28">immediate generator</a> copies the top bit another 20 times, filling the whole register with ones.</p>
+<p>The <a href="/blog/risc-v-registers/">first instruction</a>, <code>addi x10, x0, -1</code>, adds a constant to <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/register_file.rb#L49-L74">the register that always reads zero</a>. There’s room for only 12 bits of constant in this instruction. For −1 those are 12 ones. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/imm_gen.rb#L22-L28">immediate generator</a> copies the top bit another 20 times, filling the whole register with ones.</p>
 
 <p>The lower 31 bits contribute 2,147,483,647 either way. The top bit is worth <em>minus</em> 2,147,483,648 in two’s complement and <em>plus</em> 2,147,483,648 in an unsigned number. Suddenly, asking whether that word is less than one has two perfectly good answers.</p>
 
 <h2>When can the bit make a difference?</h2>
 
-<p>Try a prediction. Put <button type="button" data-target="core" data-control="lhs" data-value="-2">−2 in x10</button> and <button type="button" data-target="core" data-control="rhs" data-value="-1">−1 in x11</button>. Will flipping bit 13 still change the destination?</p>
+<p>Try a prediction. Put <button type="button" data-target="machine" data-control="lhs" data-value="-2">−2 in x10</button> and <button type="button" data-target="machine" data-control="rhs" data-value="-1">−1 in x11</button>. Will flipping bit 13 still change the destination?</p>
 
-<p>Compare <button type="button" data-target="core" data-control="bit13" data-value="0">BLT</button> with <button type="button" data-target="core" data-control="bit13" data-value="1">BLTU</button>. The selected comparison is <strong data-rv="comparison">−1 &lt; 1</strong>. The next address at the branch is <code data-rv="next">0x80000014</code>.</p>
+<p>Compare <button type="button" data-target="machine" data-control="bit13" data-value="0">BLT</button> with <button type="button" data-target="machine" data-control="bit13" data-value="1">BLTU</button>. The selected comparison is <strong data-rv="comparison">−1 &lt; 1</strong>. The next address at the branch is <code data-rv="next">0x80000014</code>.</p>
 
 <p>Both negative numbers move up by exactly 4,294,967,296 when you read them as unsigned. Their order stays the same. The hardware designer can exploit that. Here’s the selector inside the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/branch_cond.rb#L25-L48">handwritten branch comparator</a>.</p>
 
@@ -80,15 +80,15 @@
     rs1_sign,
     rs1_data &lt; rs2_data)</code></pre>
 
-<p>If the signs match, the ordinary unsigned comparison works for both instructions. If they differ, the signed answer is just the first number’s sign bit. Try changing <button type="button" data-target="core" data-control="lhs" data-value="0">x10 to zero</button> while x11 stays at −1, then switch the comparison again. Now it’s the <em>unsigned</em> branch that skips the N.</p>
+<p>If the signs match, the ordinary unsigned comparison works for both instructions. If they differ, the signed answer is just the first number’s sign bit. Try changing <button type="button" data-target="machine" data-control="lhs" data-value="0">x10 to zero</button> while x11 stays at −1, then switch the comparison again. Now it’s the <em>unsigned</em> branch that skips the N.</p>
 
 <h2>Catch the store before it happens</h2>
 
-<p>Return to the original operands. Stop at the store on the <button type="button" data-target="core" data-control="store" data-value="0">signed path</button> or the <button type="button" data-target="core" data-control="store" data-value="1">unsigned path</button>. The write-enable wire goes high. The byte is on the bus. The serial port is still empty.</p>
+<p>Return to the original operands. Stop at the store on the <button type="button" data-target="machine" data-control="store" data-value="0">signed path</button> or the <button type="button" data-target="machine" data-control="store" data-value="1">unsigned path</button>. The write-enable wire goes high. The byte is on the bus. The serial port is still empty.</p>
 
 <figure class="rv-bus">
   <div class="rv-panel">
-    <div class="rv-row"><strong>Edge <span data-rv="edge">3</span></strong><button type="button" data-target="core" data-action="step">Advance one edge</button></div>
+    <div class="rv-row"><strong>Edge <span data-rv="edge">3</span></strong><button type="button" data-target="machine" data-action="step">Advance one edge</button></div>
     <dl class="rv-signals">
       <div><dt>data_we</dt><dd data-rv="we">0</dd></div>
       <div><dt>Address</dt><dd data-rv="address">—</dd></div>
@@ -101,10 +101,30 @@
 
 <p>The two paths rejoin at <code>+14</code>. The instruction there, <code>lui x2, 0x10000</code>, shifts that constant left by 12 places to put <code>0x10000000</code> in x2. That’s the serial port’s address on <a href="https://github.com/circtio/circt-runtime/blob/main/ir/common/riscv.rs#L38-L45">this board</a>. The following <code>sb x1, 0(x2)</code> writes the low byte of x1. The <a href="https://github.com/circtio/circt-runtime/blob/main/ir/common/riscv.rs#L626-L645">board model</a> collects it immediately. No operating system or terminal software runs in the core.</p>
 
-<p>Compare the full runs one last time. <button type="button" data-target="core" data-control="example" data-value="0">Run signed</button> or <button type="button" data-target="core" data-control="example" data-value="1">run unsigned</button>. The serial port reads <strong data-rv="serial">—</strong> at edge <strong data-rv="edge">3</strong>.</p>
+<p>Compare the full runs one last time. <button type="button" data-target="machine" data-control="example" data-value="0">Run signed</button> or <button type="button" data-target="machine" data-control="example" data-value="1">run unsigned</button>. The serial port reads <strong data-rv="serial">—</strong> at edge <strong data-rv="edge">3</strong>.</p>
 
 <p>Six edges for Y, seven for N. Both comparisons cost one edge on this single-cycle core. The difference is the instruction that never ran. At <code>+0c</code>, the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb#L1758-L1762">next-address selector</a> sent the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/program_counter.rb#L27-L29">program counter</a> straight past the only instruction that could erase the Y.</p>
 
 <h2>Inside the experiment</h2>
 
-<p>The <a href="https://github.com/circtio/circt-workspace/blob/main/examples/riscv/config.json">workspace runner</a> chooses the handwritten Ruby <code>RISCV::CPU</code>. The <a href="https://github.com/circtio/circt-workspace/blob/main/lib/rhdl/cli/tasks/web_generate_task.rb#L664-L671">web build</a> elaborates it into a CIRCT design and <a href="https://github.com/circtio/circt-workspace/blob/main/lib/rhdl/cli/tasks/web_generate_task.rb#L742-L751">saves its execution plan</a>. This page runs that plan in the Rust interpreter compiled to WebAssembly. The <a href="https://github.com/circtio/circt-web/blob/main/widgets/riscv/machine.ts">widget</a> supplies the 32-byte program and reads the simulated wires. It pauses when the first byte arrives. The processor’s final instruction, <code>jal x0, 0</code>, would happily jump to itself forever.</p>
+<p>The <a href="https://github.com/circtio/circt-workspace/blob/main/examples/riscv/config.json">workspace runner</a> chooses the handwritten Ruby <code>RISCV::CPU</code>. The <a href="https://github.com/circtio/circt-workspace/blob/main/lib/rhdl/cli/tasks/web_generate_task.rb#L664-L671">web build</a> elaborates it into a CIRCT design and <a href="https://github.com/circtio/circt-workspace/blob/main/lib/rhdl/cli/tasks/web_generate_task.rb#L742-L751">saves its execution plan</a>. This page runs that plan in the WebAssembly interpreter. The <a href="https://github.com/circtio/circt-web/blob/main/widgets/riscv/machine.ts">widget</a> supplies the 32-byte program and reads the simulated wires. It pauses when the first byte arrives. The processor’s final instruction, <code>jal x0, 0</code>, would happily jump to itself forever.</p>
+
+<h2>Wire the comparator into the PC</h2>
+
+<p>There’s an important difference between the comparator’s output and permission to take a branch. <button type="button" data-target="machine" data-control="seek" data-value="0">Rewind to the first ADDI</button>. On the default inputs the comparator sees equal operands and its <code>branch_taken</code> output is high. The instruction decoder’s <code>branch</code> output is low. Without that second signal the processor could jump during an addition.</p>
+
+<p>The live decoder says <code>branch = <span data-target="machine" data-pin="branch">1</span></code> and the comparator says <code>branch_taken = <span data-target="machine" data-pin="branch_taken">1</span></code>. <button type="button" data-target="machine" data-control="seek" data-value="3">Return to edge three</button> and compare those wires with the branch decision captured above.</p>
+
+<pre><code>pc_next &lt;= mux(trap_taken, trap_target,
+               mux(is_mret | is_sret, ret_vector,
+                   mux(jump,
+                       mux(jalr, jalr_target, jal_target),
+                       mux(branch &amp; branch_taken, branch_target, pc_plus4))))</code></pre>
+
+<p>Read the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb#L1742-L1762">selector</a> from the outside in. Traps take priority, then returns from traps, then jumps. Only the last selector handles a conditional branch. In this program all instructions are four bytes wide, so the sequential choice is PC plus four. The actual core also accepts compressed instructions and obtains a step size from its decoder.</p>
+
+<p>To test that final selector independently, build a Ruby component that accepts only 32-bit branch words. Reuse the real immediate generator and comparator. The assembler makes two instructions. The assertion on their XOR tells us we changed exactly the bit we intended to change.</p>
+
+{{lab}}
+
+<p>Try changing both displacements to −8. The taken branch should now select <code>0x80000004</code>. Update the first expected PC and check that the other one stays the same. In a <a href="/blog/risc-v-pipeline/">five-stage implementation</a>, the core may have already fetched two more instructions by the time it discovers that new address. What keeps either of them from committing a write?</p>

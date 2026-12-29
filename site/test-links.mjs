@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { articles } from './articles.mjs';
+import { articles, series } from './articles.mjs';
 
 // Inspect the Pages artifact. The simulator and the widgets have separate
 // asset checks in the workspace. No external network calls are needed.
@@ -21,7 +21,9 @@ export async function checkLinks(browser, web) {
     assert.deepEqual(await parse('blog/feed.xml', 'item > link'), published);
     const locations = await parse('sitemap.xml', 'url > loc');
     assert.equal(new Set(locations).size, locations.length, 'Duplicate sitemap entry');
-    for (const url of published) assert.ok(locations.includes(url), 'Missing from sitemap: ' + url);
+    for (const url of [...published, ...series.map(group => origin + '/blog/series/' + group.id + '/')]) {
+      assert.ok(locations.includes(url), 'Missing from sitemap: ' + url);
+    }
     docs.set('sitemap.xml', { links: locations });
 
     for (const file of files) {

@@ -1,217 +1,80 @@
 ---
-title: Memory Components
-date: 2025-02-24
+title: "RAM, ROM and queues"
 tags:
   - components
   - memory
-  - ram
-  - rom
+  - ruby
 ---
 
-RHDL provides synthesizable memory components — RAM, ROM, dual-port RAM, register files, stacks, and FIFOs — along with a Memory DSL for declaring custom memories.
+A RAM has separate contracts for reading and writing. A synchronous write changes storage on an edge. An asynchronous read follows the current address as the inputs settle. A synchronous read adds a clock boundary to the response. Your processor must know which contract it is using.
 
-## Memory DSL
+## Store a byte and revisit its address
 
-### Declaring Memory
+The library RAM stores 256 bytes. In this test, address 7 starts at `0x12` and address 8 at `0x34`. The write takes effect at the rising edge. Changing the read address afterwards needs no new edge.
 
 ```ruby
-memory :name, depth: 256, width: 8
-memory :rom, depth: 512, width: 8, initial: DATA_ARRAY
-memory :readonly_mem, depth: 1024, width: 8, readonly: true
+require 'circt/components'
+require 'circt/test'
+
+ram = CIRCT::HDL::RAM.new('scratch')
+ram.load_program([0x12, 0x34], 7)
+CIRCT::Test.check(ram, [
+  { inputs: { clk: 0, addr: 7, din: 0xa5, we: 1 }, outputs: { dout: 0x12 } },
+  { inputs: { clk: 1 }, commit: true, outputs: {} },
+  { inputs: { clk: 0, addr: 8, we: 0 }, outputs: { dout: 0x34 } },
+  { inputs: { addr: 7 }, outputs: { dout: 0xa5 } }
+])
+raise 'overwrote neighbor' unless ram.read_mem(8) == 0x34
 ```
 
-### Synchronous Write
+Write a nonzero value in the lab, disable writes and visit a different address. Return to the first address. The byte belongs to the storage cell even if the data input has changed.
+
+<div data-lab="ram"></div>
+
+## Define a smaller memory
+
+A depth of 16 needs four address bits. This component exposes a synchronous write and a combinational read. It gives the write and read independent addresses.
 
 ```ruby
-sync_write :memory, clock: :clk, enable: :we, addr: :addr, data: :din
+require 'circt/dsl'
 
-# With compound enable expression
-sync_write :mem, clock: :clk, enable: [:cs, :&, :we], addr: :addr, data: :din
-```
-
-### Read Operations
-
-```ruby
-# Asynchronous read (combinational)
-async_read :output, from: :memory, addr: :addr
-
-# Synchronous read (registered)
-sync_read :output, from: :memory, clock: :clk, addr: :addr
-```
-
-## RAM
-
-Single-port RAM with synchronous write and asynchronous read:
-
-```ruby
-ram = RHDL::HDL::RAM.new(nil, data_width: 8, addr_width: 8)
-
-# Write
-ram.set_input(:addr, 0x42)
-ram.set_input(:din, 0xAB)
-ram.set_input(:we, 1)
-ram.set_input(:clk, 0); ram.propagate
-ram.set_input(:clk, 1); ram.propagate
-
-# Read
-ram.set_input(:we, 0)
-ram.propagate
-ram.get_output(:dout)  # => 0xAB
-```
-
-| Port | Direction | Width | Description |
-|------|-----------|-------|-------------|
-| `clk` | Input | 1 | Clock |
-| `we` | Input | 1 | Write enable |
-| `addr` | Input | addr_width | Address |
-| `din` | Input | data_width | Data in |
-| `dout` | Output | data_width | Data out (async read) |
-
-Direct access methods for simulation:
-- `read_mem(addr)` — read memory directly
-- `write_mem(addr, data)` — write memory directly
-- `load_program(program, start_addr)` — load a byte array
-
-### Custom RAM with Memory DSL
-
-```ruby
-class RAM256x8 < RHDL::Sim::Component
-  include RHDL::DSL::Memory
-
-  input :clk, :we
-  input :addr, width: 8
-  input :din, width: 8
-  output :dout, width: 8
-
-  memory :mem, depth: 256, width: 8
-
-  sync_write :mem, clock: :clk, enable: :we, addr: :addr, data: :din
-  async_read :dout, from: :mem, addr: :addr
-end
-```
-
-## Dual-Port RAM
-
-Separate read and write ports (or two read/write ports):
-
-```ruby
-class DualPortRAM < RHDL::Sim::Component
-  include RHDL::DSL::Memory
-
+class Scratchpad < CIRCT::Component
+  include CIRCT::DSL::Memory
   input :clk
-  input :we_a, :we_b
-  input :addr_a, :addr_b, width: 8
-  input :din_a, :din_b, width: 8
-  output :dout_a, :dout_b, width: 8
+  input :we
+  input :dst, width: 4
+  input :src, width: 4
+  input :data, width: 8
+  output :value, width: 8
 
-  memory :mem, depth: 256, width: 8
-
-  sync_write :mem, clock: :clk, enable: :we_a, addr: :addr_a, data: :din_a
-  sync_write :mem, clock: :clk, enable: :we_b, addr: :addr_b, data: :din_b
-  async_read :dout_a, from: :mem, addr: :addr_a
-  async_read :dout_b, from: :mem, addr: :addr_b
+  memory :cells, depth: 16, width: 8
+  sync_write :cells, clock: :clk, enable: :we, addr: :dst, data: :data
+  async_read :value, from: :cells, addr: :src
 end
-```
 
-## ROM
-
-Read-only memory initialized with constant data:
-
-```ruby
-contents = [0x00, 0x11, 0x22, 0x33]
-rom = RHDL::HDL::ROM.new(nil, data_width: 8, addr_width: 8, contents: contents)
-rom.set_input(:addr, 2)
-rom.set_input(:en, 1)
-rom.propagate
-rom.get_output(:dout)  # => 0x22
-```
-
-### Custom ROM with Initial Data
-
-```ruby
-class CharacterROM < RHDL::Sim::Component
-  include RHDL::DSL::Memory
-
-  CHARACTER_DATA = [
-    0b01110, 0b10001, 0b10001, 0b11111,  # 'A' pattern
-    # ... more data
-  ].freeze
-
-  input :addr, width: 9
-  output :dout, width: 5
-
-  memory :rom, depth: 512, width: 5, initial: CHARACTER_DATA
-  async_read :dout, from: :rom, addr: :addr
+dut = Scratchpad.new('local')
+{ we: 1, dst: 9, src: 0, data: 42 }.each { |pin, v| dut.set_input(pin, v) }
+[0, 1].each do |level|
+  dut.set_input(:clk, level)
+  dut.propagate
 end
+dut.set_input(:we, 0)
+dut.set_input(:src, 9)
+dut.propagate
+raise 'wrong byte' unless dut.get_output(:value) == 42
 ```
 
-## Register File
+To request a registered read, replace the read declaration with `sync_read :value, from: :cells, clock: :clk, addr: :src` and drive the next edge before checking it. For a ROM, omit writes and use `initial:` on the memory declaration to supply initial words. The library `ROM` also exposes `load_contents` for a Ruby testbench.
 
-Multi-register file with 2 read ports and 1 write port — the standard building block for CPU register banks:
+For a small fixed decoder, use [`case_select`](./combinational-logic#select-an-operation) with a default, or drive an address into a ROM. The memory DSL's `lookup_table` helper can evaluate entries in a direct Ruby test, but the pinned compiler can emit constant outputs for that table. Verify at least two distinct entries after compilation before relying on a decoder in a larger circuit.
 
-| Port | Direction | Width | Description |
-|------|-----------|-------|-------------|
-| `clk` | Input | 1 | Clock |
-| `we` | Input | 1 | Write enable |
-| `waddr` | Input | log2(N) | Write address |
-| `raddr1` | Input | log2(N) | Read address 1 |
-| `raddr2` | Input | log2(N) | Read address 2 |
-| `wdata` | Input | data_width | Write data |
-| `rdata1` | Output | data_width | Read data 1 |
-| `rdata2` | Output | data_width | Read data 2 |
+## Choose a storage layout
 
-## Stack
+| Component | Default interface | Boundary worth testing |
+| --- | --- | --- |
+| `DualPortRAM` | Two address, data and write-enable groups, one clock | Simultaneous writes. Avoid writing the same location until the target's policy is defined. |
+| `RegisterFile` | Eight bytes, two read addresses, one write address | Read after a write to the same register |
+| `FIFO` | 16 bytes, read and write enables, empty, full, count and pointers | Last free slot, pointer wrap and an empty read |
+| `Stack` | Push, pop, empty, full and stack pointer | Pop order and stack limits |
 
-LIFO (last-in, first-out) stack with push and pop operations.
-
-## FIFO
-
-First-in, first-out queue with flow control signals:
-
-| Port | Direction | Width | Description |
-|------|-----------|-------|-------------|
-| `clk` | Input | 1 | Clock |
-| `rst` | Input | 1 | Reset |
-| `wr_en` | Input | 1 | Write enable |
-| `rd_en` | Input | 1 | Read enable |
-| `din` | Input | data_width | Data in |
-| `dout` | Output | data_width | Data out |
-| `empty` | Output | 1 | FIFO empty |
-| `full` | Output | 1 | FIFO full |
-| `count` | Output | addr_width+1 | Element count |
-
-## Lookup Tables
-
-The Memory DSL also supports lookup tables for instruction decoding:
-
-```ruby
-lookup_table :decode do |t|
-  t.input :opcode, width: 8
-  t.output :addr_mode, width: 4
-  t.output :alu_op, width: 4
-  t.output :cycles, width: 3
-
-  t.entry 0x00, addr_mode: 0, alu_op: 0, cycles: 7    # BRK
-  t.entry 0x69, addr_mode: 1, alu_op: 0, cycles: 2    # ADC imm
-  t.entry 0xA9, addr_mode: 1, alu_op: 13, cycles: 2   # LDA imm
-  t.entry 0xA5, addr_mode: 2, alu_op: 13, cycles: 3   # LDA zp
-
-  t.default addr_mode: 0xF, alu_op: 0xF, cycles: 0
-end
-```
-
-## Memory in Behavior Blocks
-
-Use `mem_read_expr` for computed memory addresses inside behavior blocks:
-
-```ruby
-behavior do
-  dout <= mem_read_expr(:data, sp - lit(1, width: 5), width: 8)
-end
-```
-
-## Next Steps
-
-- [State Machines](../components/state-machines) — finite state machine DSL
-- [Sequential Logic](../components/sequential-logic) — flip-flops, registers, counters
-- [RTL Simulation](../simulation/rtl-simulation) — simulating memory-based designs
+`load_program`, `read_mem` and `write_mem` are testbench conveniences on the Ruby RAM. A compiled design exposes the pins you declared. Use the same pin transitions in [cross-engine tests](../tools/verification) and inspect the target's memory inference report during [FPGA synthesis](../synthesis/fpga-workflows).

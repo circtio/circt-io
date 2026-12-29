@@ -1,0 +1,30 @@
+@import url('./systems.css');
+.essay .rv-immediate-inputs {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 5px;
+  margin: 18px 0;
+}
+.essay .rv-immediate-inputs button { padding-inline: 0; }
+.essay .rv-immediate-inputs button:first-child {
+  color: #99410c;
+  background: #fff1db;
+  border-color: #ba581c;
+}
+.essay .rv-immediate-inputs button:first-child[aria-pressed=true] { background: #99410c; color: white; }
+.essay .rv-sign-grid {
+  display: grid;
+  grid-template-columns: repeat(32, minmax(0, 1fr));
+  gap: clamp(1px, .45cqi, 4px);
+  margin-bottom: 7px;
+}
+.essay .rv-sign-grid span { height: 27px; border-radius: 3px; background: var(--line); }
+.essay .rv-sign-grid span[data-high] { background: var(--blue); }
+.essay .rv-sign-grid span:nth-child(-n+20)[data-high] { background: #99410c; }
+.essay .rv-immediate dl { margin-top: 20px; }
+.essay .rv-immediate .sys-panel dt { font-size: 12px; }
+.essay .rv-immediate .sys-panel dd { font-size: clamp(12px, 2.7cqi, 15px); }
+@container (max-width: 480px) {
+  .essay .rv-immediate-inputs { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .essay .rv-immediate .sys-panel dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

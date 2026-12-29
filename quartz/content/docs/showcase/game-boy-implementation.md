@@ -1,149 +1,63 @@
 ---
-title: Game Boy Implementation
-date: 2025-04-10
+title: "Game Boy system"
 tags:
   - showcase
   - gameboy
-  - emulation
+  - ruby
 ---
 
-> [Trace a button press](https://circt.io/blog/game-boy/) in the current simulator. This earlier RHDL guide describes a previous version of the tools.
+The handwritten Game Boy brings together an SM83 processor, memory mapping, timers, DMA, display hardware, audio, serial link and joypad. A tiny boot program makes it possible to isolate what each subsystem contributes. These three experiments use synthetic boot and cartridge bytes.
 
-RHDL includes a cycle-accurate Game Boy emulation system — a complete implementation of the original DMG hardware with Game Boy Color support, featuring the SM83 CPU, pixel processing unit (PPU), audio processing unit (APU), and multiple memory bank controllers.
+## Follow instruction fetch
 
-## Running the Emulator
+The first instructions load `HL` with `$8000`, `B` with 16 and `A` with `$55`. Step until you can connect an opcode read to the register that changes. Here a sampled LCD clock position and a retired CPU instruction are different units.
 
-```bash
-# Load a ROM
-rhdl examples gameboy --rom game.gb
+<div data-lab="gameboy" data-preset="fetch"></div>
 
-# Demo mode
-rhdl examples gameboy --demo
+The [SM83 implementation](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/cpu/sm83.rb) connects the register file, ALU and instruction sequencing. The [system wrapper](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gameboy.rb) exposes the surrounding machine to the runner.
 
-# Force Game Boy Color mode
-rhdl examples gameboy --rom game.gbc --gbc
+## Change a tile
 
-# Enable audio
-rhdl examples gameboy --rom game.gb --audio
+The program writes sixteen copies of `$55` into tile zero. Each row has two bytes, one per bitplane. Identical alternating bits in both planes produce alternating color indices 0 and 3. The program writes `$E6` to the background palette and `$91` to LCD control. Change the tile byte first, then the palette. Which change moves the stripes?
+
+<div data-lab="gameboy" data-preset="stripes"></div>
+
+The [LCD fixture](https://github.com/circtio/circt-workspace/blob/main/spec/examples/gameboy/hdl/lcd_fixture.rb) makes the display test repeatable across engines. Capture a frame at the same boundary before comparing pixels.
+
+## Wake a stopped core
+
+The STOP program writes and reads the speed-control register on a monochrome machine, stops, then loads `$5A` into `A` and halts after wake-up. Compare the CPU clock enable and program counter before and after a joypad input. The LCD stays disabled in this fixture. A frame-based step would hide the event.
+
+<div data-lab="gameboy" data-preset="stop"></div>
+
+## Exercise a peripheral in Ruby
+
+Save this as `timer.rb` and run `RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib timer.rb` from the [workspace](../installation/getting-started). The timer register selector maps 0–3 to DIV, TIMA, TMA and TAC. Only TAC's low three bits store configuration. Its upper five bits read high.
+
+```ruby
+require 'circt/examples/gameboy'
+
+timer = CIRCT::Examples::GameBoy::Timer.new('timer')
+timer.set_input(:cpu_addr, 3)
+timer.propagate
+raise 'TAC reset' unless timer.get_output(:cpu_do) == 0xf8
+
+{ cpu_sel: 1, cpu_wr: 1, cpu_di: 5, reset: 0, ce: 1 }.each do |pin, value|
+  timer.set_input(pin, value)
+end
+[0, 1].each do |clk|
+  timer.set_input(:clk_sys, clk)
+  timer.propagate
+end
+timer.set_input(:cpu_wr, 0)
+timer.propagate
+raise 'TAC write' unless timer.get_output(:cpu_do) == 0xfd
 ```
 
-## System Architecture
+The [timer](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/timer.rb) selects a divider bit and detects a falling edge. Overflow and interrupt timing require several enabled clocks. The [timer tests](https://github.com/circtio/circt-workspace/blob/main/spec/examples/gameboy/hdl/timer_spec.rb) cover those transitions.
 
-| Component | Description |
-|-----------|-------------|
-| **SM83 CPU** | Z80-variant processor at 4.194 MHz |
-| **PPU** | Pixel Processing Unit, 160x144 display |
-| **APU** | Audio Processing Unit, 4 sound channels |
-| **Memory** | 64KB address space with bank switching |
-| **Cartridge** | MBC1–MBC5 mapper support |
-| **Timer** | Configurable timer with interrupt |
-| **Serial** | Serial link interface |
-| **Joypad** | Button input interface |
+## Run the system
 
-## Display
+`bundle exec circt examples gameboy --demo` runs a built-in demo. A local cartridge goes in the positional slot, as in `bundle exec circt examples gameboy path/to/local.gb`. The default IR path needs a compiled engine. `--mode ruby` selects the reference model. The separate `import` command uses `examples/gameboy/reference` and `circt/examples/gameboy/import` to stage external HDL.
 
-### DMG Mode
-- 160x144 pixels
-- 4 shades of gray
-- 8x8 pixel tiles
-- Background, window, and sprite layers
-- 40 sprites total, 10 per scanline
-
-### GBC Mode
-- 160x144 pixels
-- 32,768 colors (15-bit RGB)
-- Separate palettes for BG and sprites
-- Double-speed CPU mode (8.388 MHz)
-
-## Audio System
-
-The APU produces sound through 4 channels:
-
-| Channel | Type | Features |
-|---------|------|----------|
-| CH1 | Square wave | Frequency sweep, envelope |
-| CH2 | Square wave | Envelope (no sweep) |
-| CH3 | Programmable wave | 32 samples, 4-bit |
-| CH4 | Noise | LFSR-based, envelope |
-
-All channels are configurable through memory-mapped registers.
-
-## Memory Map
-
-| Address | Description |
-|---------|-------------|
-| `$0000–$3FFF` | ROM Bank 0 (16KB) |
-| `$4000–$7FFF` | ROM Bank N (switchable) |
-| `$8000–$9FFF` | Video RAM (8KB) |
-| `$A000–$BFFF` | External RAM (cartridge) |
-| `$C000–$DFFF` | Work RAM (8KB) |
-| `$FE00–$FE9F` | Sprite Attribute Table (OAM) |
-| `$FF00–$FF7F` | I/O Registers |
-| `$FF80–$FFFE` | High RAM (127B) |
-| `$FFFF` | Interrupt Enable Register |
-
-## Cartridge Mappers
-
-| Mapper | Features |
-|--------|----------|
-| No MBC | 32KB ROM only |
-| MBC1 | Up to 2MB ROM, 32KB RAM |
-| MBC2 | Up to 256KB ROM, built-in RAM |
-| MBC3 | RTC, up to 2MB ROM, 32KB RAM |
-| MBC5 | Up to 8MB ROM, 128KB RAM |
-
-## Simulation Backends
-
-Multiple backends available for different performance needs:
-
-```bash
-# HDL simulation (most accurate)
-rhdl examples gameboy --mode ruby --rom game.gb
-
-# IR-level (faster)
-rhdl examples gameboy --mode ir --sim compile --rom game.gb
-
-# Verilator (fastest)
-rhdl examples gameboy --mode verilog --rom game.gb
-```
-
-### Performance
-
-| Backend | Speed | Notes |
-|---------|-------|-------|
-| IR Compiler | ~1.27 MHz | ~30% of real-time |
-| Verilator | >4.19 MHz | Exceeds real hardware speed |
-
-## HDL Components
-
-```
-examples/gameboy/hdl/
-├── gameboy.rb           # Top-level system
-├── cpu/                 # SM83 CPU
-│   ├── cpu.rb           # CPU core
-│   ├── decoder.rb       # Instruction decode
-│   ├── alu.rb           # ALU
-│   └── registers.rb     # Register file
-├── ppu/                 # Pixel Processing Unit
-│   ├── ppu.rb           # PPU core
-│   ├── fetcher.rb       # Tile/sprite fetcher
-│   └── fifo.rb          # Pixel FIFO
-├── apu/                 # Audio Processing Unit
-│   ├── apu.rb           # APU core
-│   ├── square.rb        # Square wave channels
-│   ├── wave.rb          # Programmable wave
-│   └── noise.rb         # Noise generator
-├── memory/              # Memory subsystem
-│   ├── mmu.rb           # Memory management
-│   └── dma.rb           # DMA controller
-└── cartridge/           # Cartridge mappers
-    ├── mbc1.rb
-    ├── mbc3.rb
-    └── mbc5.rb
-```
-
-## Next Steps
-
-- [RISC-V RV32](../showcase/risc-v-rv32i) — a modern ISA implementation
-- [Building a 6502](../showcase/building-a-6502) — another classic CPU
-- [Performance Tuning](../simulation/performance-tuning) — optimizing simulation speed
+Follow the [Game Boy implementation series](https://circt.io/blog/series/game-boy/) or [open the full board](https://circt.io/simulator/?runner=gameboy) to use LCD controls, local media and compatible checkpoints.

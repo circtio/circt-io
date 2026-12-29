@@ -7,7 +7,7 @@ tags:
   - tutorial
 ---
 
-Run six instructions on the handwritten CPU8 and watch it add two bytes. You can [step through the program in your browser](https://circt.io/blog/cpu8/) or run the same program with the Ruby interpreter below.
+Run six instructions on the handwritten CPU8 and watch it add two bytes. You can [step through the program in your browser](https://circt.io/blog/series/cpu8/) or run the same program with the Ruby interpreter below.
 
 ## Read the program
 
@@ -24,12 +24,17 @@ CPU8 has an 8-bit accumulator (ACC) and a 16-bit program counter (PC). Its 16-bi
 
 Why does the first instruction need two bytes while the second fits in one? The [instruction decoder](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/instruction_decoder.rb#L38-L61) uses the upper four bits to identify the operation. For `$A0`, the next byte supplies a value to load. In `$2E`, the lower four bits already give the store address, `$0E`.
 
+Select the addition program and advance one instruction at a time. On which instruction does the accumulator first match the final result?
+
+<div data-lab="cpu"></div>
+
 ## Run it from the checkout
 
-Follow [Getting started](../installation/getting-started) to initialize the workspace packages. Paste this block into a shell at the workspace root. It uses the local Ruby implementation with gems disabled. You can run it without installing the CIRCT tools.
+Follow [Getting started](../installation/getting-started) to initialize the workspace packages. Save the following program as `sum.rb` in the workspace root. Run it with `RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib sum.rb`. You can run it without installing the CIRCT tools.
 
-```sh
-RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib -rcirct/examples/cpu8 <<'RUBY'
+```ruby
+require 'circt/examples/cpu8'
+
 cpu = CIRCT::Examples::CPU8::Harness.new
 a, b = 5, 3
 program = [0xA0, a, 0x2E, 0xA0, b, 0x3E, 0x2F, 0xF0]
@@ -45,7 +50,6 @@ end
 
 raise 'CPU did not halt' unless cpu.halted
 raise 'Wrong sum' unless cpu.read_memory(0x0F) == ((a + b) & 0xFF)
-RUBY
 ```
 
 The [harness](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/harness.rb#L322-L350) connects the CPU to memory and drives the clock. Loading a program copies bytes into memory. Setting `cpu.pc` tells the processor where to start fetching them.
@@ -66,4 +70,12 @@ Each row follows one instruction. The clock count is cumulative. The [control un
 
 Change `a, b = 5, 3` to `a, b = 253, 3` and run the block again. The sum is 256, or `$0100`. The 8-bit accumulator keeps the low byte, so both ACC and the result in memory end at zero. The check in the last line applies the same eight-bit mask to the Ruby sum.
 
-In the [interactive trace](https://circt.io/blog/cpu8/), look for the write to `$0F` even when the stored value stays zero. For another view of how a processor reads memory, try [an indirect jump on the MOS 6502](https://circt.io/blog/mos-6502/).
+In the [interactive trace](https://circt.io/blog/series/cpu8/), look for the write to `$0F` even when the stored value stays zero. For another view of how a processor reads memory, try [an indirect jump on the MOS 6502](https://circt.io/blog/series/mos-6502/).
+
+## Write through a pointer
+
+In the drawing programs, `$0E` and `$0F` hold the high and low bytes of a display address. The **hash** preset stores `$23` at `$0800` and the **X** preset stores `$58` at `$0B2A`. Inspect the accumulator and the write address when the processor executes its indirect store.
+
+<div data-lab="cpu" data-preset="x"></div>
+
+The [processor series](https://circt.io/blog/series/cpu8/) follows the instruction decoder, ALU and display write. [Open a fresh CPU8 board](https://circt.io/simulator/?runner=cpu) to use the full signal, memory and schematic views.

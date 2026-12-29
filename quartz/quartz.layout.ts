@@ -8,12 +8,15 @@ const explorerSortFn = (a: FileTrieNode, b: FileTrieNode) => {
     blog: 1,
     introduction: 0,
     installation: 1,
+    "getting-started": 0,
+    "first-circuit": 1,
     basics: 2,
     components: 3,
     architecture: 4,
     simulation: 5,
     synthesis: 6,
-    showcase: 7,
+    tools: 7,
+    showcase: 8,
   }
   const orderA = order[a.slugSegment]
   const orderB = order[b.slugSegment]
@@ -38,9 +41,10 @@ export const sharedPageComponents: SharedLayout = {
     links: {
       Home: "/",
       Docs: "/docs/",
-      Blog: "/blog/",
+      Journal: "/blog/",
       Simulator: "/simulator/",
       GitHub: "https://github.com/circtio",
+      "X @circtai": "https://x.com/circtai",
     },
   }),
 }
@@ -49,7 +53,12 @@ const navigation = [
   Component.PageTitle(),
   Component.Darkmode(),
   Component.Search(),
-  Component.Explorer({ sortFn: explorerSortFn }),
+  Component.Explorer({
+    sortFn: explorerSortFn,
+    // The explorer is the documentation tree. Journal chapters and standalone
+    // references remain available from the shared search index.
+    filterFn: (node) => node.slugSegment === "docs" || node.slug?.startsWith("docs/") === true,
+  }),
 ]
 
 const articleHeader = [
@@ -67,7 +76,7 @@ const articleHeader = [
 export const defaultContentPageLayout: PageLayout = {
   beforeBody: [...articleHeader, Component.TagList()],
   left: navigation,
-  right: [Component.DesktopOnly(Component.TableOfContents()), Component.Backlinks()],
+  right: [Component.DesktopOnly(Component.TableOfContents())],
 }
 
 export const defaultListPageLayout: PageLayout = {

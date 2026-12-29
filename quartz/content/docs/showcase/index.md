@@ -1,15 +1,24 @@
 ---
-title: Showcase
+title: "Systems and processors"
+tags:
+  - showcase
+  - examples
 ---
 
-Each walkthrough runs a handwritten Ruby design in your browser. You can change the inputs from the text, pause the machine, and inspect the signal or memory access that explains the result.
+Start with a byte in an accumulator. Follow it through a memory write, a video controller or a serial port. These guides identify the Ruby entry points, the signals that explain a result and the smallest experiment you can run locally. The linked series walk through the implementations in detail.
 
-| Start with | Experiment |
-| --- | --- |
-| [8-bit CPU](https://circt.io/blog/cpu8/) | Watch six instructions move the result of 5 + 3 from a register to memory. |
-| [MOS 6502](https://circt.io/blog/mos-6502/) | Change an indirect pointer and trace which address supplies the high byte. |
-| [Apple II](https://circt.io/blog/apple-ii/) | Move one byte in screen memory and see why the cursor skips seven rows. |
-| [RISC-V](https://circt.io/blog/risc-v/) | Change one instruction bit and follow the branch to the serial port. |
-| [Game Boy](https://circt.io/blog/game-boy/) | Press Right and compare two runs to find the first pixel that responds. |
+## Handwritten hardware
 
-[Open the full simulator](https://circt.io/simulator/) for the board presets, waveforms and component explorer. The [Ruby examples](https://github.com/circtio/circt-rb-examples) contain the hardware designs.
+| System | What to inspect | Walkthrough |
+| --- | --- | --- |
+| [CPU8](./8bit-cpu) | Instruction decoder, accumulator and memory writeback | [Build the processor](https://circt.io/blog/series/cpu8/) |
+| [MOS 6502](./building-a-6502) | Bus reads, addressing modes and the indirect jump at a page boundary | [Trace the core](https://circt.io/blog/series/mos-6502/) |
+| [Apple II](./apple-ii-system) | Keyboard, CPU, interleaved text memory and character ROM | [Connect the machine](https://circt.io/blog/series/apple-ii/) |
+| [Game Boy](./game-boy-implementation) | Clock enables, SM83, tile data, LCD and joypad wake-up | [Explore the handheld](https://circt.io/blog/series/game-boy/) |
+| [RISC-V](./risc-v-rv32i) | Branches, pipeline hazards, address translation, UART and guest operating systems | [Boot a system](https://circt.io/blog/series/risc-v/) |
+
+New to hardware? Begin with [gates, adders and state](https://circt.io/blog/series/foundations/) and work up to the first processor. The [Ruby SDK](../installation/ruby-sdk) loads one board at a time. The [simulator](../simulation/browser-simulation) opens prepared models for these five systems.
+
+## Imported reference designs
+
+[AO486](./ao486) exercises x86 CPU import and bounded comparison against reference RTL. [SPARC64](./sparc64) stages a W1 system and runs two physical cores against shared RAM. Both paths start with third-party source trees. Use [Import and regeneration](../synthesis/legacy-ip-integration) to understand the distinction between verifying a module, generating Ruby and proving behavior for a workload.

@@ -1,151 +1,69 @@
 ---
-title: Legacy IP Integration
-date: 2025-03-26
+title: "Import HDL and regenerate Ruby"
 tags:
   - synthesis
-  - verilog
-  - interop
+  - import
+  - ruby
 ---
 
-RHDL designs can interoperate with existing Verilog IP through its Verilog export capabilities. This page covers strategies for mixing RHDL-generated and hand-written Verilog in the same project.
+Use an existing hardware block by importing its translation unit. A successful import gives you a verified design for simulation or export. **Raising** adds editable Ruby classes when the operations and names can be represented by the DSL. It is a separate step with separate diagnostics.
 
-## Verilog Export for Integration
+## Exercise the entire path on a small module
 
-RHDL generates clean, standard Verilog that integrates with any Verilog-based toolchain:
+Save this as `import_half.rb`. After [compiler setup](../installation/dev-environment) run `bundle exec ruby import_half.rb` in a fresh working directory with the workspace bundle. This creates its own input file so you can exercise the flow without a third-party checkout.
 
-```bash
-# Export your RHDL design
-rhdl export --lang verilog --out ./rtl RHDL::HDL::MyDesign
-
-# Export complete hierarchy
-rhdl export --all --scope lib --out ./rtl
-```
-
-The generated Verilog uses:
-- Standard `module` / `endmodule` syntax
-- Parameterized modules with `#(parameter ...)`
-- Explicit port widths and directions
-- `assign` for combinational logic
-- `always @(posedge clk)` for sequential logic
-- Module instantiation for hierarchies
-
-## Wrapping External Verilog
-
-To use existing Verilog IP within an RHDL design, create a wrapper component that matches the external module's interface:
-
+<!-- test:compiled -->
 ```ruby
-class ExternalPLL < RHDL::Sim::Component
-  # Match the external Verilog module's port interface
-  input :clk_in
-  input :rst
-  output :clk_out
-  output :locked
+require 'circt/components'
+require 'circt/import'
+require 'circt/raise'
+require 'circt/test'
 
-  # Behavioral model for simulation
-  behavior do
-    clk_out <= clk_in
-    locked <= ~rst
-  end
+original = CIRCT.compile(CIRCT::HDL::HalfAdder, frontend: :ruby, top: 'Half')
+File.write('half.v', CIRCT::Codegen.verilog(original))
+design = CIRCT.compile('half.v', frontend: :systemverilog, top: 'Half')
+report = CIRCT::Import.from_mlir(design.bytecode, top: 'Half', strict: true)
+raise report.diagnostics.inspect unless report.success?
+
+raised = CIRCT::Raise.to_components(design.mlir, top: 'Half', strict: true)
+raise raised.diagnostics.inspect unless raised.success?
+part = raised.components.fetch('Half')
+vectors = [0, 1].product([0, 1]).map do |a, b|
+  { inputs: { a: a, b: b }, outputs: { sum: a ^ b, cout: a & b } }
 end
+CIRCT::Test.check(part.new('generated'), vectors)
+fresh = CIRCT.compile(part, frontend: :ruby, top: 'Generated', fresh: true)
+raise 'wrong top' unless fresh.top_name == 'Generated'
+p report.modules.map(&:name)
 ```
 
-When you export to Verilog, replace the generated behavioral module with the real Verilog IP in your build system:
+The final `fresh: true` asks for new elaboration from the generated Ruby. Reusing the imported bytes could conceal a problem in regeneration. Keep the same vectors for the original and regenerated [native sessions](../simulation/rtl-simulation).
 
-```tcl
-# In your synthesis script
-add_files rtl/external_pll.v     ;# Real vendor PLL
-add_files rtl/my_design.v        ;# RHDL-generated
+## Import from the command line
+
+Start with `--no-raise` to isolate translation and verification. The second command enables generation and formatting. Use separate directories to compare reports.
+
+```sh
+bundle exec circt import --mode verilog --input half.v --top Half --out build/check --no-raise
+bundle exec circt import --mode verilog --input half.v --top Half --out build/ruby --format
 ```
 
-## Top-Level Integration
+`--mode verilog` accepts Verilog and SystemVerilog. `--mode circt` takes an existing MLIR file. `--mlir-out` retains the Verilog translation. Repeated `--tool-arg` options pass settings to the translator. Strict mode is on by default. Inspect `import_report.json` or supply `--report`. A declared `--extern` can help diagnose an incomplete library. Bind every dependency before execution.
 
-A common pattern is to write the top-level integration in Verilog while using RHDL for the design logic:
+## Stage VHDL and mixed sources
 
-```verilog
-// top.v — hand-written top-level
-module top(
-  input        sys_clk,
-  input        sys_rst,
-  input  [7:0] gpio_in,
-  output [7:0] gpio_out,
-  output [3:0] led
-);
+Install GHDL with synthesis support in addition to `circt-verilog`. For a simple project `--mode mixed --input path/to/top.sv --top Top` scans alongside the top source. For a larger project supply `--mode mixed --manifest path/to/import.yml`. The Ruby frontends `:mixed` and `:vhdl` use the same staged path through `require 'circt/import'`.
 
-  // Vendor PLL
-  wire clk_100mhz, pll_locked;
-  pll_inst pll(
-    .clk_in(sys_clk),
-    .clk_out(clk_100mhz),
-    .locked(pll_locked)
-  );
+A version 1 YAML or JSON manifest records `top.name`, `top.file` and a nonempty `files` list. File entries can include `path`, `language` and `library`. Paths resolve relative to the manifest. Specify `include_dirs`, `defines` and the `vhdl` settings for the standard, work directory, analysis arguments, synthesis arguments and synthesis targets where needed. The default VHDL standard is `08`. The [staging implementation](https://github.com/circtio/circt-rb/blob/main/gems/circt-import/lib/rhdl/codegen/circt/mixed_sources.rb) records inputs and generated Verilog under the output directory.
 
-  // RHDL-generated design
-  wire rst = sys_rst | ~pll_locked;
-  my_design core(
-    .clk(clk_100mhz),
-    .rst(rst),
-    .data_in(gpio_in),
-    .data_out(gpio_out),
-    .status(led)
-  );
+## Diagnose a failed import
 
-endmodule
-```
+| Symptom | What to inspect |
+| --- | --- |
+| No unique root | List `report.modules`, check diagnostics and select an exact top symbol. |
+| Unsupported operation | Inspect `report.op_census` and `module_diagnostics`. Check whether the backend supports that operation. |
+| Driver or process error | The execution profile uses settled two-state logic. Real delays, unresolved drivers and unmatched event controls need a source-level decision. Use `wired_or:` only for buses with proven wired-OR semantics. |
+| `raise.name` | Two identifiers collapse to the same Ruby name. Rename the conflicting source identifiers or keep the verified design. |
+| Changed startup behavior | Compare declaration values, clocked reset and memory contents separately. Exercise a reset between edges as well as at the edge. |
 
-## FIRRTL Interop
-
-For projects using the CIRCT ecosystem, RHDL can export to FIRRTL:
-
-```ruby
-firrtl = MyDesign.to_firrtl_hierarchy
-File.write('my_design.fir', firrtl)
-```
-
-This enables integration with FIRRTL-based tools and transformations.
-
-## BlackBox Support (Planned)
-
-A future RHDL release will add first-class BlackBox support for external modules:
-
-```ruby
-# Planned API
-class MyBlackBox < RHDL::BlackBox
-  verilog_resource "vsrc/mymodule.v"
-
-  input :in, width: 8
-  output :out, width: 8
-
-  # Optional: parameters passed to Verilog module
-  verilog_parameter "DEPTH", 256
-end
-```
-
-Until then, use the wrapper pattern described above.
-
-## Integration Checklist
-
-1. **Export RHDL design** to Verilog with `rhdl export`
-2. **Verify standalone** with Icarus Verilog (`iverilog`)
-3. **Create wrappers** for vendor-specific IP (PLLs, BRAMs, I/O buffers)
-4. **Write top-level** in Verilog connecting RHDL modules to vendor IP
-5. **Add constraints** (timing, pin assignments) for your target FPGA
-6. **Synthesize** with vendor tools (Vivado, Quartus, Yosys)
-
-## Naming Conventions
-
-RHDL generates predictable module names from Ruby class names:
-
-| Ruby Class | Verilog Module |
-|-----------|---------------|
-| `RHDL::HDL::ALU` | `alu` |
-| `RHDL::HDL::DualPortRAM` | `dual_port_ram` |
-| `MOS6502::InstructionDecoder` | `mos6502_instruction_decoder` |
-| `MyDesign::TopLevel` | `my_design_top_level` |
-
-Plan your naming to avoid conflicts with vendor IP module names.
-
-## Next Steps
-
-- [Verilog Export](../synthesis/verilog-export) — detailed export reference
-- [FPGA Workflows](../synthesis/fpga-workflows) — FPGA toolchain integration
-- [RHDL vs Traditional HDLs](../introduction/circt-vs-traditional-hdl) — feature comparison
+For editable files, `CIRCT::Raise.to_sources` returns generated source and `to_dsl` writes to an `out_dir:`. Check success and diagnostics before using either result. [AO486](../showcase/ao486) and [SPARC64](../showcase/sparc64) show how source preparation changes with a complete imported system.

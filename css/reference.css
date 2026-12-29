@@ -91,19 +91,27 @@
   border-radius: 12px;
   background: white;
 }
-.code-header {
+.reference-body .code-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 5px;
-  padding: 11px 18px;
+  padding: 5px 18px;
   border-radius: 12px 12px 0 0;
   border-bottom: 1px solid var(--line);
   background: var(--tint);
+  color: var(--ink);
   font: 550 13px/1.45 var(--mono);
 }
-.code-badge { color: var(--muted) }
+.reference-body .code-header button {
+  color: var(--blue);
+  min-height: 36px;
+  font-weight: 570;
+}
+.reference-body .code-header button:hover { text-decoration: underline; text-underline-offset: .18em }
+.reference-body .code-header button:focus-visible { outline-offset: 1px }
+.reference-body .code-block pre:focus-visible, .reference-body .table-scroll:focus-visible { outline-offset: -3px }
 .code-block pre { overflow: auto; padding: 18px; font: 460 14px/1.65 var(--mono) }
 .code-block code { font: inherit }
 .code-block .kw, .code-block .type { color: #1644c1; font-weight: 600 }
@@ -153,6 +161,8 @@
   }
   .arch-section p, .arch-detail-list { font-size: 16px }
   .arch-block p { font-size: 14px }
+  .reference-body .code-header { padding: 2px 14px }
+  .reference-body .code-header button { min-height: 44px }
   .code-block pre { padding: 14px; font-size: 13px }
   .spec-table, .reference-links { font-size: 14px }
   .spec-table th, .spec-table td { padding: 10px }

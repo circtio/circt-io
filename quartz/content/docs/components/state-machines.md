@@ -1,244 +1,91 @@
 ---
-title: State Machines
-date: 2025-02-26
+title: "State machines"
 tags:
   - components
-  - state-machines
-  - fsm
+  - sequential
+  - ruby
 ---
 
-RHDL provides a declarative State Machine DSL for building finite state machines. Define states, outputs, and transitions — RHDL handles the encoding and synthesis.
+A finite state machine turns a protocol into a small set of transitions. Consider a controller with a request and a completion pulse. Once busy, it must ignore later requests until the transaction completes. The initial state is idle.
 
-## Basic Syntax
+| Current state | Inputs at the rising edge | Next state |
+| --- | --- | --- |
+| Idle | `start = 1` | Busy |
+| Idle | `start = 0` | Idle |
+| Busy | `done = 1` | Idle |
+| Busy | `done = 0` | Busy |
 
-```ruby
-state_machine clock: :clk, reset: :rst do
-  state :STATE_NAME, value: 0 do
-    output signal: value
-    transition to: :NEXT_STATE, when_cond: condition
-  end
+## Describe the transition table
 
-  initial_state :START_STATE
-  output_state :state_output
-end
-```
-
-## Transition Types
+The state machine helper connects named states, outputs and transitions. A transition tests its input on the edge. The first satisfied transition wins. Outputs belong to the current state, so every state here sets `busy`.
 
 ```ruby
-# Signal-based — transitions when signal equals 1
-transition to: :NEXT_STATE, when_cond: :input_signal
+# transaction.rb
+require 'circt/dsl'
+require 'circt/test'
 
-# Proc-based — arbitrary condition
-transition to: :NEXT_STATE, when_cond: proc { in_val(:counter) > 5 }
-
-# Delayed — after N clock cycles
-transition to: :NEXT_STATE, after: 3
-
-# Unconditional — always transitions next cycle
-transition to: :NEXT_STATE
-```
-
-## Traffic Light Example
-
-A complete traffic light controller with sensor input and timed transitions:
-
-```ruby
-class TrafficLight < RHDL::Sim::SequentialComponent
-  include RHDL::DSL::StateMachine
-
+class Transaction < CIRCT::SequentialComponent
+  include CIRCT::DSL::StateMachine
   input :clk
   input :rst
-  input :sensor
-  output :red
-  output :yellow
-  output :green
-  output :state, width: 2
+  input :start
+  input :done
+  output :busy
 
   state_machine clock: :clk, reset: :rst do
-    state :RED, value: 0 do
-      output red: 1, yellow: 0, green: 0
-      transition to: :GREEN, when_cond: :sensor
-    end
-
-    state :YELLOW, value: 1 do
-      output red: 0, yellow: 1, green: 0
-      transition to: :RED, after: 3
-    end
-
-    state :GREEN, value: 2 do
-      output red: 0, yellow: 0, green: 1
-      transition to: :YELLOW, when_cond: proc { in_val(:sensor) == 0 }
-    end
-
-    initial_state :RED
-    output_state :state
-  end
-end
-```
-
-### How It Works
-
-1. Starts in `RED` state on reset
-2. Transitions to `GREEN` when the sensor detects a car
-3. Transitions to `YELLOW` when the sensor no longer detects a car
-4. Stays in `YELLOW` for 3 clock cycles, then returns to `RED`
-
-### Testing the Traffic Light
-
-```ruby
-RSpec.describe TrafficLight do
-  let(:tl) { TrafficLight.new('test') }
-
-  def clock!
-    tl.set_input(:clk, 0); tl.propagate
-    tl.set_input(:clk, 1); tl.propagate
-  end
-
-  before do
-    tl.set_input(:rst, 1)
-    tl.set_input(:sensor, 0)
-    clock!
-    tl.set_input(:rst, 0)
-  end
-
-  it "starts in RED" do
-    expect(tl.get_output(:red)).to eq(1)
-    expect(tl.get_output(:green)).to eq(0)
-  end
-
-  it "goes GREEN when sensor activates" do
-    tl.set_input(:sensor, 1)
-    clock!
-    expect(tl.get_output(:green)).to eq(1)
-  end
-
-  it "goes YELLOW then RED when sensor deactivates" do
-    tl.set_input(:sensor, 1)
-    clock!  # Now GREEN
-
-    tl.set_input(:sensor, 0)
-    clock!  # Now YELLOW
-
-    3.times { clock! }  # Wait 3 cycles
-    expect(tl.get_output(:red)).to eq(1)
-  end
-end
-```
-
-## State Machine Patterns
-
-### Moore Machine
-
-Outputs depend only on current state (as in the traffic light above). All output values are specified in the `state` block.
-
-### Mealy-Style Outputs
-
-For outputs that depend on both state and inputs, combine the state machine DSL with behavior blocks:
-
-```ruby
-class Protocol < RHDL::Sim::SequentialComponent
-  include RHDL::DSL::StateMachine
-
-  input :clk, :rst, :request, :data_valid
-  output :ack, :busy
-  output :state, width: 2
-
-  state_machine clock: :clk, reset: :rst do
-    state :IDLE, value: 0 do
+    state :idle, value: 0 do
       output busy: 0
-      transition to: :ACTIVE, when_cond: :request
+      transition to: :active, when_cond: :start
     end
-
-    state :ACTIVE, value: 1 do
+    state :active, value: 1 do
       output busy: 1
-      transition to: :DONE, when_cond: :data_valid
+      transition to: :idle, when_cond: :done
     end
-
-    state :DONE, value: 2 do
-      output busy: 0
-      transition to: :IDLE
-    end
-
-    initial_state :IDLE
-    output_state :state
-  end
-
-  # Mealy output — depends on state AND input
-  behavior do
-    ack <= mux((state == lit(1, width: 2)) & data_valid,
-               lit(1, width: 1),
-               lit(0, width: 1))
+    initial_state :idle
   end
 end
+
+def check_transaction(dut)
+  rows = [[1, 0, 0, 0], [0, 1, 0, 1], [0, 1, 0, 1], [0, 1, 1, 0]]
+  vectors = rows.flat_map do |rst, start, done, busy|
+    pins = { rst: rst, start: start, done: done }
+    [{ inputs: pins.merge(clk: 0), outputs: {} },
+     { inputs: pins.merge(clk: 1), commit: true, outputs: { busy: busy } }]
+  end
+  CIRCT::Test.check(dut, vectors)
+end
+
+check_transaction(Transaction.new('table'))
 ```
 
-### Multi-State Counter
+Save this as `transaction.rb`. Run it with the [Ruby interpreter](../installation/getting-started). The final row asserts both `start` and `done`. Because the controller was already busy, only `done` decides the next state.
 
-Using `after:` for timed sequences:
+`output_state` can expose the encoding on an output. For a simulation model, `after: n` counts rising edges in a state and `when_cond:` also accepts a Ruby predicate. Model delays explicitly as counters when you intend to export. Arbitrary Ruby predicates cannot travel through the compiler.
+
+## Make the state register explicit
+
+For a compiled controller, express the table as a register and next-state logic. Save this second file beside the first. Both implementations use an active-high asynchronous reset and the same tests.
 
 ```ruby
-state_machine clock: :clk, reset: :rst do
-  state :INIT, value: 0 do
-    output led: 0
-    transition to: :BLINK_ON, after: 10
-  end
+require_relative 'transaction'
 
-  state :BLINK_ON, value: 1 do
-    output led: 1
-    transition to: :BLINK_OFF, after: 5
-  end
+class BusyBit < CIRCT::SequentialComponent
+  include CIRCT::DSL::Sequential
+  input :clk
+  input :rst
+  input :start
+  input :done
+  output :busy
 
-  state :BLINK_OFF, value: 2 do
-    output led: 0
-    transition to: :BLINK_ON, after: 5
+  sequential clock: :clk, reset: :rst, reset_kind: :async,
+             reset_values: { busy: 0 } do
+    busy <= mux(busy, ~done, start)
   end
-
-  initial_state :INIT
-  output_state :fsm_state
 end
+
+check_transaction(BusyBit.new('register'))
 ```
 
-## Generated Verilog
+For a controller with more states, declare a wider state register. Use `case_select` to choose the next value and set a default recovery state. Check reset during a transaction, a completion that arrives early and a request held across the return to idle.
 
-The state machine DSL generates clean Verilog with explicit state encoding:
-
-```verilog
-module traffic_light(
-  input        clk,
-  input        rst,
-  input        sensor,
-  output       red,
-  output       yellow,
-  output       green,
-  output [1:0] state
-);
-  reg [1:0] state_reg;
-  localparam RED    = 2'd0;
-  localparam YELLOW = 2'd1;
-  localparam GREEN  = 2'd2;
-
-  always @(posedge clk) begin
-    if (rst) begin
-      state_reg <= RED;
-    end else begin
-      case (state_reg)
-        RED:    if (sensor) state_reg <= GREEN;
-        YELLOW: /* timed transition logic */
-        GREEN:  if (!sensor) state_reg <= YELLOW;
-      endcase
-    end
-  end
-
-  assign red    = (state_reg == RED);
-  assign yellow = (state_reg == YELLOW);
-  assign green  = (state_reg == GREEN);
-  assign state  = state_reg;
-endmodule
-```
-
-## Next Steps
-
-- [Combinational Logic](../components/combinational-logic) — gates, muxes, arithmetic
-- [RTL Simulation](../simulation/rtl-simulation) — simulating state machines
-- [Gate Synthesis](../synthesis/gate-synthesis) — synthesizing state machines to gates
+The [CPU8 control unit](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/control_unit.rb) makes similar decisions during fetch, decode, execution and memory access. [Step through its first program](../showcase/8bit-cpu) and compare retired instructions with clock cycles.

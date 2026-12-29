@@ -35,7 +35,7 @@ export async function referencePages() {
     });
     return {
       path, title: heading + ' · CIRCT', description,
-      content: '<article class="essay reference-body">' + body + '</article>' +
+      content: '<article class="essay reference-body popover-hint">' + body + '</article>' +
         '<nav class="reference-links" aria-label="Reference guides">' + links.join('') + '</nav>',
       extras: '<link rel="stylesheet" href="/css/reference.css">'
     };

@@ -1,185 +1,54 @@
 ---
-title: Verilog Export
-date: 2025-03-22
+title: "Verilog export"
 tags:
   - synthesis
   - verilog
-  - export
+  - ruby
 ---
 
-RHDL exports synthesizable Verilog from your Ruby hardware descriptions. This page covers the export workflow, supported DSL features, module naming, and generated output.
+A useful export has a stable top symbol, the expected pin widths and a test that runs against both sides of the handoff. The compiler can emit a hierarchy from a Ruby class, a loaded instance or an already verified design.
 
-## Quick Start
+## Export a library part
 
-### CLI
+From the [configured workspace](../installation/dev-environment), choose a fresh output directory and override the top name. The CLI accepts Verilog as the export language.
 
-```bash
-# Export all components
-rhdl export --all
-
-# Export only library components
-rhdl export --all --scope lib
-
-# Export only examples
-rhdl export --all --scope examples
-
-# Export a single component
-rhdl export --lang verilog --out ./output RHDL::HDL::Counter
-
-# Export with custom top module name
-rhdl export --lang verilog --out ./output --top my_counter RHDL::HDL::Counter
-
-# Clean generated files
-rhdl export --clean
+```sh
+bundle exec circt export --lang verilog --top Acc --out build/counter CIRCT::HDL::Counter
 ```
 
-### Programmatic
+Inspect `build/counter/Acc.v`. Look for `module Acc`, the eight-bit `d` and `q` pins, and the sensitivity list containing both `posedge clk` and `posedge rst`. The library counter has an asynchronous reset. The [register tutorial](../installation/first-circuit) requests synchronous reset and should have only the clock edge in its event control.
 
+## Export from Ruby
+
+Run this program with `bundle exec ruby export.rb`. It creates `build/half/Half.v`, then reimports it to check that the pin contract survived. The Verilog importer needs `circt-verilog` on the tool path.
+
+<!-- test:compiled -->
 ```ruby
-# Single module
-verilog = MyComponent.to_verilog
+require 'fileutils'
+require 'circt/components'
+require 'circt/core'
 
-# With custom module name
-verilog = MyComponent.to_verilog(top_name: 'custom_name')
+design = CIRCT.compile(CIRCT::HDL::HalfAdder, frontend: :ruby, top: 'Half')
+FileUtils.mkdir_p('build/half')
+path = 'build/half/Half.v'
+File.write(path, CIRCT::Codegen.verilog(design))
 
-# Complete hierarchy (all sub-modules)
-verilog = MyComponent.to_verilog_hierarchy
+copy = CIRCT.compile(path, frontend: :verilog, top: 'Half')
+interface = ->(d) { d.interface.map { |p| [p.name, p.direction, p.width] }.sort }
+raise 'port mismatch' unless interface.call(copy) == interface.call(design)
+puts File.read(path)
 ```
 
-## Supported DSL Features
+The test checks shape. Use all four pairs of input bits to verify the truth table. The [import guide](./legacy-ip-integration) demonstrates that second check.
 
-| DSL Feature | Verilog Output |
-|-------------|---------------|
-| `input`/`output` with widths | Port declarations |
-| `wire` | Wire declarations |
-| `behavior` block | `assign` statements |
-| `sequential` block | `always @(posedge clk)` |
-| `mux(sel, a, b)` | Ternary `sel ? a : b` |
-| `case_select` | `case` statement |
-| Arithmetic operators | Verilog operators |
-| Bitwise operators | Verilog bitwise ops |
-| Shift operators | Verilog shift ops |
-| Comparison operators | Verilog comparisons |
-| `instance` + `port` | Module instantiation |
-| `memory` + `sync_write` | `reg` arrays with `always` blocks |
-| `async_read` | `assign` from memory |
-| Bit selection `a[7..0]` | Verilog bit select |
-| `concat` | Verilog concatenation `{a, b}` |
+## Choose an API
 
-Anything outside this subset raises an error during lowering.
+| Method | Use |
+| --- | --- |
+| `CIRCT::Codegen.verilog(design)` | Export the exact design already inspected or tested |
+| `ComponentClass.to_verilog(top_name: 'Top')` | Export directly from a component class |
+| `ComponentClass.to_verilog_hierarchy(top_name: 'Top')` | Request the class hierarchy explicitly |
+| `ComponentClass.to_mlir_hierarchy(top_name: 'Top')` | Inspect the intermediate hardware unit |
+| `ComponentClass.to_firrtl_hierarchy(top_name: 'Top')` | Generate FIRRTL through the Ruby projection for a compatible downstream consumer |
 
-## Module Naming
-
-Ruby class names are automatically converted to snake_case Verilog module names:
-
-```ruby
-RHDL::HDL::ALU             # => "alu"
-RHDL::HDL::DualPortRAM     # => "dual_port_ram"
-MOS6502::InstructionDecoder # => "mos6502_instruction_decoder"
-```
-
-### Signal Sanitization
-
-- Invalid characters replaced with `_`
-- Verilog keywords suffixed with `_rhdl`
-
-## Generated Output Example
-
-For this RHDL component:
-
-```ruby
-class Counter < RHDL::Sim::SequentialComponent
-  parameter :width, default: 8
-  input :clk, :rst, :en
-  output :q, width: :width
-
-  sequential clock: :clk, reset: :rst, reset_values: { q: 0 } do
-    q <= mux(en, q + lit(1, width: 8), q)
-  end
-end
-```
-
-RHDL generates:
-
-```verilog
-module counter #(
-  parameter WIDTH = 8
-)(
-  input        clk,
-  input        rst,
-  input        en,
-  output [7:0] q
-);
-  reg [7:0] q_reg;
-
-  always @(posedge clk) begin
-    if (rst)
-      q_reg <= 8'h00;
-    else
-      q_reg <= en ? (q_reg + 8'h01) : q_reg;
-  end
-
-  assign q = q_reg;
-endmodule
-```
-
-## Hierarchical Export
-
-For designs with sub-components, `to_verilog_hierarchy` generates all modules:
-
-```ruby
-verilog = CPU.to_verilog_hierarchy
-```
-
-This produces a single file containing all referenced modules, or individual files per module when using the CLI.
-
-## Output Directory Structure
-
-```
-export/verilog/
-├── gates/
-│   ├── and_gate.v
-│   ├── or_gate.v
-│   └── ...
-├── sequential/
-│   ├── counter.v
-│   ├── register.v
-│   └── ...
-├── arithmetic/
-│   ├── alu.v
-│   └── ...
-└── mos6502/
-    ├── mos6502_alu.v
-    └── ...
-```
-
-## FIRRTL Export
-
-RHDL can also export to FIRRTL format for interoperability with the CIRCT ecosystem:
-
-```ruby
-firrtl = MyComponent.to_firrtl
-firrtl = MyComponent.to_firrtl_hierarchy
-```
-
-## Intermediate Representation
-
-Access the IR directly for custom processing:
-
-```ruby
-ir = MyComponent.to_ir
-
-ir.ports       # Port definitions
-ir.nets        # Wire declarations
-ir.regs        # Register declarations
-ir.assigns     # Continuous assignments
-ir.instances   # Sub-component instances
-ir.processes   # Sequential processes
-ir.memories    # Memory definitions
-```
-
-## Next Steps
-
-- [Gate Synthesis](../synthesis/gate-synthesis) — gate-level netlist generation
-- [FPGA Workflows](../synthesis/fpga-workflows) — verification with external tools
-- [Compilation Pipeline](../architecture/compilation-pipeline) — end-to-end flow
+`circt export --all --scope lib` selects the component library. Other batch scopes are `examples` and `all`. Use `--tool` and repeated `--tool-arg` settings for the external exporter. Record those options beside the top, workspace revision and compiler version. For a physical board continue to [constraints and timing](./fpga-workflows).

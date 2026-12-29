@@ -1,147 +1,53 @@
 ---
-title: Building a 6502 Processor
-date: 2025-04-01
+title: "MOS 6502 core"
 tags:
   - showcase
-  - cpu
-  - 6502
+  - mos6502
+  - ruby
 ---
 
-> [Step through an indirect jump](https://circt.io/blog/mos-6502/) in the current simulator. This earlier RHDL guide describes a previous version of the tools.
+The 6502 can jump to an address stored in memory. When the pointer ends at the last byte of a page, the original processor reads the high byte from the **start of the same page**. That single address distinguishes compatible behavior from a conventional 16-bit increment.
 
-RHDL includes an implementation of the MOS 6502 microprocessor — all 56 official instructions, 13 addressing modes, BCD arithmetic, and multiple simulation backends.
+## Run the indirect jump
 
-## Architecture
+The program begins at `$8000`. Its bytes `6C FF 12` encode an indirect jump through `$12FF`. The target's low byte is `$56`. Which high byte reaches the program counter?
 
-```
-┌─────────────────────────────────────────────────────┐
-│                    MOS6502::CPU                      │
-├─────────────────────────────────────────────────────┤
-│  ┌─────────────────────────────────────────────┐    │
-│  │              Registers                       │    │
-│  │  A (8b)  X (8b)  Y (8b)  PC (16b)  SP (8b) │    │
-│  │  Status: N V - B D I Z C                     │    │
-│  └─────────────────────────────────────────────┘    │
-│  ┌──────────────┐  ┌──────────────────────────┐    │
-│  │   ALU (14    │  │   Control Unit (26-state  │    │
-│  │  operations) │  │   FSM)                    │    │
-│  └──────────────┘  └──────────────────────────┘    │
-│  ┌──────────────┐  ┌──────────────────────────┐    │
-│  │   Address    │  │   Instruction Decoder     │    │
-│  │  Generator   │  │   (151 valid opcodes)     │    │
-│  └──────────────┘  └──────────────────────────┘    │
-└─────────────────────────────────────────────────────┘
-                          │
-                    ┌─────┴─────┐
-                    │  64KB RAM │
-                    └───────────┘
-```
+<div data-lab="mos6502"></div>
 
-## Components
+| Pointer | Low-byte read | High-byte read | Destination |
+| --- | --- | --- | --- |
+| `$12FE` | `$12FE → $34` | `$12FF → $56` | `$5634` |
+| `$12FF` | `$12FF → $56` | `$1200 → $78` | `$7856` |
 
-### ALU — 14 Operations
+If the second read reached `$1300` it would supply `$9A` and produce `$9A56`. Inspect the sampled `addr` alongside `data`. The model presents the address before a rising edge. After the edge, the data input holds the completed read and the address bus may already point to the next access. The widget keeps both observations.
 
-| Code | Operation | Flags |
-|------|-----------|-------|
-| ADC | Add with carry | N, V, Z, C |
-| SBC | Subtract with borrow | N, V, Z, C |
-| AND | Bitwise AND | N, Z |
-| ORA | Bitwise OR | N, Z |
-| EOR | Bitwise XOR | N, Z |
-| ASL | Arithmetic shift left | N, Z, C |
-| LSR | Logical shift right | N, Z, C |
-| ROL | Rotate left | N, Z, C |
-| ROR | Rotate right | N, Z, C |
-| INC | Increment | N, Z |
-| DEC | Decrement | N, Z |
-| CMP | Compare | N, Z, C |
-| BIT | Bit test | N, V, Z |
-| TST | Pass through | N, Z |
+## Reproduce both targets locally
 
-Full BCD (decimal) mode support for ADC and SBC, matching real hardware behavior.
-
-### Control Unit — 26-State FSM
-
-The control unit sequences instruction execution through states including RESET, FETCH, DECODE, EXECUTE, WRITE_MEM, PUSH, PULL, BRANCH, and interrupt handling (JSR/RTS/RTI/BRK).
-
-### 13 Addressing Modes
-
-| Mode | Example | Cycles |
-|------|---------|--------|
-| Implied | `CLC` | 2 |
-| Accumulator | `ASL A` | 2 |
-| Immediate | `LDA #$42` | 2 |
-| Zero Page | `LDA $00` | 3 |
-| Zero Page,X | `LDA $00,X` | 4 |
-| Zero Page,Y | `LDX $00,Y` | 4 |
-| Absolute | `LDA $1234` | 4 |
-| Absolute,X | `LDA $1234,X` | 4+ |
-| Absolute,Y | `LDA $1234,Y` | 4+ |
-| Indirect | `JMP ($1234)` | 5 |
-| Indexed Indirect | `LDA ($00,X)` | 6 |
-| Indirect Indexed | `LDA ($00),Y` | 5+ |
-| Relative | `BNE label` | 2+ |
-
-Modes marked "+" take an extra cycle when crossing page boundaries.
-
-### Memory Map
-
-| Range | Description |
-|-------|-------------|
-| `$0000–$00FF` | Zero Page |
-| `$0100–$01FF` | Stack |
-| `$0200–$7FFF` | RAM |
-| `$8000–$FFFF` | ROM (program space) |
-| `$FFFA–$FFFB` | NMI Vector |
-| `$FFFC–$FFFD` | Reset Vector |
-| `$FFFE–$FFFF` | IRQ/BRK Vector |
-
-## Built-In Assembler
-
-RHDL includes a two-pass 6502 assembler:
-
-```asm
-        *= $8000
-COUNT   = $10
-
-START:  LDA #0
-        STA COUNT
-LOOP:   INC COUNT
-        LDA COUNT
-        CMP #10
-        BNE LOOP
-        BRK
-```
+Save this as `jump.rb` in the [workspace](../installation/getting-started) and run `RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib jump.rb`. The harness drives the handwritten core through its pins and supplies memory. Use a fresh harness per pointer so reset and register state cannot carry over.
 
 ```ruby
-cpu = MOS6502::CPU.new
-cpu.assemble_and_load(source, 0x8000)
-cpu.reset
-cpu.run
-puts cpu.status_string
-# A:0A X:00 Y:00 SP:FD PC:800B P:33 [nv-BdIZC]
+require 'circt/examples/mos6502'
+
+{ 0xfe => 0x5634, 0xff => 0x7856 }.each do |lo, expected|
+  cpu = CIRCT::Examples::MOS6502::Harness.new
+  cpu.load_program([0x6c, lo, 0x12], 0x8000)
+  bytes = { 0x12fe => 0x34, 0x12ff => 0x56, 0x1200 => 0x78, 0x1300 => 0x9a }
+  bytes.each { |address, byte| cpu.write_mem(address, byte) }
+  cpu.pc = 0x8000
+  cpu.step
+  puts format('pointer $12%02X, next PC $%04X', lo, cpu.pc)
+  raise 'jump target mismatch' unless cpu.pc == expected
+end
 ```
 
-## Simulation Backends
+## Find the logic
 
-| Backend | Speed | Use Case |
-|---------|-------|----------|
-| HDL Simulation | ~50K IPS | Development, debugging |
-| Ruby ISA Simulator | ~500K IPS | Test suites |
-| Native Rust ISA | ~3.5M IPS | Performance benchmarks |
-| IR JIT | ~230K cycles/s | Gate-level verification |
-| IR Compiler | ~1.58M cycles/s | Long simulations |
+The [CPU](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/cpu.rb) connects the instruction decoder, address generator, control unit, arithmetic unit and registers. The [harness](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/harness.rb) supplies `step` for an instruction, `clock_cycle` for bus timing, `read_mem` and `write_mem` for setup, and breakpoints for longer programs. Loading `pc` also prepares the opcode fetch. Compare destinations before comparing raw harness clock totals.
 
-## Testing
+The direct jump preset takes its target from the instruction bytes. Count how many memory reads disappear.
 
-189+ tests covering all instructions, addressing modes, BCD arithmetic, and algorithms (bubble sort, Fibonacci, multiplication, division):
+<div data-lab="mos6502" data-preset="absolute"></div>
 
-```bash
-bundle exec rake spec_6502
-```
+`bundle exec circt examples mos6502 --demo` selects the instruction-level emulator by default. Choose `--mode ruby` for the Ruby HDL path. Other runner modes include `ir`, `netlist` and `verilog` with their corresponding dependencies.
 
-## Next Steps
-
-- [Apple II System](../showcase/apple-ii-system) — full Apple II built on this 6502
-- [8-bit CPU Tutorial](../showcase/8bit-cpu) — simpler CPU to start with
-- [RTL Simulation](../simulation/rtl-simulation) — debugging tools
+Continue with the [6502 implementation series](https://circt.io/blog/series/mos-6502/), [open a fresh 6502 board](https://circt.io/simulator/?runner=mos6502) or follow a store into the [Apple II text page](./apple-ii-system).

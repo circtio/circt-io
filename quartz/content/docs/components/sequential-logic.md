@@ -1,257 +1,144 @@
 ---
-title: Sequential Logic
-date: 2025-02-22
+title: "Registers, counters and clock edges"
 tags:
   - components
   - sequential
-  - registers
+  - ruby
 ---
 
-Sequential components store state and update on clock edges. RHDL provides flip-flops, registers, counters, and specialized components for CPU design.
+A register remembers its previous output. Each active clock edge computes its next value from inputs and the **old** state. That distinction is the reason a pair of registers can form a delay line.
 
-## Flip-Flops
+## A byte takes two edges
 
-### D Flip-Flop
-
-The fundamental storage element — captures input on the rising clock edge:
+Save this as `delay.rb` and use the [direct Ruby interpreter](../installation/getting-started). The first register sees the input. The second sees the first register's value from the previous edge.
 
 ```ruby
-dff = RHDL::HDL::DFlipFlop.new
-dff.set_input(:d, 1)
-dff.set_input(:en, 1)
-dff.set_input(:rst, 0)
+require 'circt/dsl'
 
-# Clock cycle
-dff.set_input(:clk, 0); dff.propagate
-dff.set_input(:clk, 1); dff.propagate
-dff.get_output(:q)   # => 1
-dff.get_output(:qn)  # => 0
-```
+class Delay < CIRCT::SequentialComponent
+  include CIRCT::DSL::Sequential
 
-| Port | Direction | Description |
-|------|-----------|-------------|
-| `d` | Input | Data input |
-| `clk` | Input | Clock |
-| `rst` | Input | Synchronous reset |
-| `en` | Input | Enable |
-| `q` | Output | Output |
-| `qn` | Output | Inverted output |
+  input :clk
+  input :rst
+  input :d, width: 8
+  output :first, width: 8
+  output :second, width: 8
 
-### Other Flip-Flops
-
-| Component | Behavior |
-|-----------|----------|
-| `TFlipFlop` | Toggle on T=1 |
-| `JKFlipFlop` | J=K=0: hold, J=0 K=1: reset, J=1 K=0: set, J=K=1: toggle |
-| `SRFlipFlop` | Set-Reset flip-flop |
-| `SRLatch` | Level-sensitive SR latch |
-
-### JK Flip-Flop DSL Implementation
-
-```ruby
-class JKFlipFlop < RHDL::Sim::SequentialComponent
-  input :j, :k, :clk, :rst, :en
-  output :q, :qn
-
-  sequential clock: :clk, reset: :rst, reset_values: { q: 0 } do
-    jk_result = mux(j,
-      mux(k, ~q, lit(1, width: 1)),        # j=1: k ? toggle : set
-      mux(k, lit(0, width: 1), q))         # j=0: k ? reset : hold
-    q <= mux(en, jk_result, q)
+  sequential clock: :clk, reset: :rst, reset_kind: :sync,
+             reset_values: { first: 0, second: 0 } do
+    first <= d
+    second <= first
   end
+end
 
-  behavior do
-    qn <= ~q
+dut = Delay.new('pipe')
+[[1, 0, [0, 0]], [0, 42, [42, 0]], [0, 9, [9, 42]]].each do |rst, d, expected|
+  dut.set_input(:rst, rst)
+  dut.set_input(:d, d)
+  [0, 1].each do |level|
+    dut.set_input(:clk, level)
+    dut.propagate
   end
+  actual = [dut.get_output(:first), dut.get_output(:second)]
+  raise "saw #{actual}" unless actual == expected
 end
 ```
 
-## Registers
+Reversing the two assignments leaves the delay unchanged. In a processor, this rule lets each pipeline stage advance its own instruction while the other stages advance theirs.
 
-### Basic Register
+If a sequential class also needs a combinational `behavior` block, include `CIRCT::DSL::Behavior` alongside `CIRCT::DSL::Sequential`. For example, the [shift register](./#registers-and-counters) stores its parallel output on an edge while a mux continuously selects the serial output.
 
-Multi-bit register with enable and synchronous reset:
+## Reset and initialization
+
+| Keyword to `sequential` | Contract |
+| --- | --- |
+| `clock: :clk` | Sample the rising edge. Drive a low level before each high level in a test. |
+| `reset: :rst` | Identify a reset input. Omit it for a block with no reset pin. |
+| `reset_kind: :sync` | Sample reset on the rising edge. |
+| `reset_kind: :async` | Respond when reset is asserted, even between edges. This is the DSL default. |
+| `reset_active_low: true` | Make zero the asserted value. Specify polarity explicitly when names could be ambiguous. |
+| `reset_values: { q: 0 }` | Set state when reset is asserted. A symbol can name a parameter. |
+| `initial_values: { q: 1 }` | Request a power-on value independent of reset. Check target support when exporting. |
+
+<figure class="circuit-figure">
+  <div class="drawing wave" aria-hidden="true">
+    <div class="wave-labels"><span>clk</span><span>rst</span><span>async q</span><span>sync q</span></div>
+    <div class="wave-plot">
+      <b class="first">A</b><b class="second">B</b>
+      <svg viewBox="0 0 480 160" preserveAspectRatio="none">
+        <rect x="112" y="0" width="32" height="160"/>
+        <rect x="260" y="0" width="48" height="160"/>
+        <path class="marker" d="M112 0V160M288 0V160"/>
+        <path class="stimulus" d="M0 30H32V10H96V30H160V10H224V30H288V10H352V30H416V10H480"/>
+        <path class="stimulus" d="M0 70H112V50H144V70H260V50H308V70H480"/>
+        <path d="M0 90H112V110H480"/>
+        <path d="M0 130H288V150H480"/>
+      </svg>
+    </div>
+  </div>
+  <figcaption>Both registers start at 1 with writes disabled. At <strong>A</strong>, a reset pulse between clock edges clears only the <a href="#gate-an-update">asynchronous register</a>. At <strong>B</strong>, reset is high on a rising edge, so the <a href="../installation/first-circuit">synchronous register</a> clears too.</figcaption>
+</figure>
+
+To test the difference between resets, first store a nonzero byte. Hold the clock low, assert reset and propagate. A synchronous register retains the byte until the next rising edge. The library `Register` uses the default reset kind. The [first circuit](../installation/first-circuit) chooses synchronous reset explicitly.
+
+## Gate an update
+
+A mux on the input implements enable. `q <= mux(en, d, q)` takes new data only when enabled. Holding the previous value avoids modifying the clock. Try disabling the register after a write and presenting another value.
+
+<div data-lab="register"></div>
+
+## Count up, load or hold
+
+The [library counter](https://github.com/circtio/circt-rb/blob/main/gems/circt-components/lib/rhdl/hdl/sequential/counter.rb) has an eight-bit `q`. Reset wins first, then `load` copies `d`, then `en` permits a count in the direction selected by `up`. The `tc` flag indicates 255 while counting up or 0 while counting down. The `zero` flag depends only on `q`.
 
 ```ruby
-reg = RHDL::HDL::Register.new(nil, width: 8)
-reg.set_input(:d, 0x42)
-reg.set_input(:en, 1)
-reg.set_input(:rst, 0)
+require 'circt/components'
+require 'circt/test'
 
-reg.set_input(:clk, 0); reg.propagate
-reg.set_input(:clk, 1); reg.propagate
-reg.get_output(:q)  # => 0x42
+counter = CIRCT::HDL::Counter.new('position')
+steps = [[1, 0, 0, 0, 0], [0, 1, 1, 255, 255],
+         [0, 0, 0, 12, 255], [0, 0, 1, 12, 0]]
+vectors = steps.flat_map do |rst, load, en, d, q|
+  pins = { rst: rst, load: load, en: en, d: d, up: 1 }
+  [{ inputs: pins.merge(clk: 0), outputs: {} },
+   { inputs: pins.merge(clk: 1), commit: true,
+     outputs: { q: q, tc: q == 255 ? 1 : 0, zero: q.zero? ? 1 : 0 } }]
+end
+CIRCT::Test.check(counter, vectors)
 ```
 
-| Port | Width | Description |
-|------|-------|-------------|
-| `d` | N | Data input |
-| `clk` | 1 | Clock |
-| `rst` | 1 | Synchronous reset |
-| `en` | 1 | Enable |
-| `q` | N | Output |
+The [four-bit teaching counter](https://circt.io/blog/counter/) wraps after 15. For a processor address, `ProgramCounter` has a 16-bit load input and a 16-bit increment. When counting depends on multiple named phases, move the control into a [state machine](./state-machines).
 
-DSL implementation:
+## Give a redirect priority over a stall
+
+The fetch unit must pick a new address even if two conditions are true. This controller registers an instruction length and a selector for the next address. The selector values are 0 for advance, 1 for hold and 2 for redirect. A grouped `case_of` matches several opcodes with one entry. An `if_chain` takes the first true condition.
 
 ```ruby
-class Register < RHDL::Sim::SequentialComponent
-  parameter :width, default: 8
+require 'circt/dsl'
+require 'circt/test'
 
-  input :d, width: :width
-  input :clk, :rst, :en
-  output :q, width: :width
+class NextPc < CIRCT::SequentialComponent
+  include CIRCT::DSL::Sequential
+  input :clk
+  input :op, width: 2
+  input :stall
+  input :redirect
+  output :length, width: 2
+  output :source, width: 2
 
-  sequential clock: :clk, reset: :rst, reset_values: { q: 0 } do
-    q <= mux(en, d, q)
+  sequential clock: :clk do
+    length <= case_of(op, { [0, 1] => 1, 2 => 2, default: 3 })
+    source <= if_chain(width: 2).when_cond(redirect, 2)
+                                .when_cond(stall, 1).else_val(0)
   end
 end
-```
 
-### Shift Register
-
-Configurable serial/parallel shift register:
-
-```ruby
-class ShiftRegister < RHDL::Sim::SequentialComponent
-  parameter :width, default: 8
-
-  input :clk, :rst, :en, :load
-  input :dir            # 0 = right, 1 = left
-  input :d_in           # Serial input
-  input :d, width: :width
-  output :q, width: :width
-  output :serial_out
-
-  sequential clock: :clk, reset: :rst, reset_values: { q: 0 } do
-    shift_right = d_in.concat(q[7..1])
-    shift_left  = q[6..0].concat(d_in)
-    shift_result = mux(dir, shift_left, shift_right)
-    q <= mux(load, d, mux(en, shift_result, q))
-  end
-
-  behavior do
-    serial_out <= mux(dir, q[7], q[0])
-  end
+rows = [[0, 0, 0, 1, 0], [1, 1, 0, 1, 1], [2, 1, 1, 2, 2], [3, 0, 1, 3, 2]]
+vectors = rows.flat_map do |op, stall, redirect, length, source|
+  [{ inputs: { clk: 0, op: op, stall: stall, redirect: redirect }, outputs: {} },
+   { inputs: { clk: 1 }, commit: true, outputs: { length: length, source: source } }]
 end
+CIRCT::Test.check(NextPc.new('fetch'), vectors)
 ```
 
-## Counters
-
-### Up/Down Counter
-
-```ruby
-counter = RHDL::HDL::Counter.new(nil, width: 4)
-counter.set_input(:en, 1)
-counter.set_input(:up, 1)
-counter.set_input(:rst, 0)
-counter.set_input(:load, 0)
-
-10.times do
-  counter.set_input(:clk, 0); counter.propagate
-  counter.set_input(:clk, 1); counter.propagate
-end
-counter.get_output(:q)  # => 10
-```
-
-| Port | Width | Description |
-|------|-------|-------------|
-| `clk` | 1 | Clock |
-| `rst` | 1 | Reset |
-| `en` | 1 | Count enable |
-| `up` | 1 | Direction (1=up, 0=down) |
-| `load` | 1 | Load enable |
-| `d` | N | Load value |
-| `q` | N | Count output |
-| `tc` | 1 | Terminal count |
-| `zero` | 1 | Zero flag |
-
-DSL implementation:
-
-```ruby
-class Counter < RHDL::Sim::SequentialComponent
-  parameter :width, default: 8
-
-  input :clk, :rst, :en, :up, :load
-  input :d, width: :width
-  output :q, width: :width
-  output :tc, :zero
-
-  sequential clock: :clk, reset: :rst, reset_values: { q: 0 } do
-    count_up = q + lit(1, width: 8)
-    count_down = q - lit(1, width: 8)
-    count_result = mux(up, count_up, count_down)
-    q <= mux(load, d, mux(en, count_result, q))
-  end
-
-  behavior do
-    is_max  = (q == lit(0xFF, width: 8))
-    is_zero = (q == lit(0, width: 8))
-    tc   <= mux(up, is_max, is_zero)
-    zero <= is_zero
-  end
-end
-```
-
-## CPU Components
-
-### Program Counter
-
-16-bit PC with load and configurable increment:
-
-| Port | Width | Description |
-|------|-------|-------------|
-| `clk` | 1 | Clock |
-| `rst` | 1 | Reset |
-| `en` | 1 | Increment enable |
-| `load` | 1 | Load enable |
-| `d` | 16 | Load value |
-| `inc` | 16 | Increment amount (default: 1) |
-| `q` | 16 | PC value |
-
-```ruby
-class ProgramCounter < RHDL::Sim::SequentialComponent
-  parameter :width, default: 16
-
-  input :clk, :rst
-  input :en, default: 0
-  input :load, default: 0
-  input :d, width: :width
-  input :inc, width: :width, default: 1
-  output :q, width: :width
-
-  sequential clock: :clk, reset: :rst, reset_values: { q: 0 } do
-    inc_val = mux(inc == lit(0, width: 16), lit(1, width: 16), inc)
-    next_pc = (q + inc_val)[15..0]
-    q <= mux(load, d, mux(en, next_pc, q))
-  end
-end
-```
-
-### Stack Pointer
-
-8-bit stack pointer with push/pop and boundary detection:
-
-| Port | Width | Description |
-|------|-------|-------------|
-| `clk` | 1 | Clock |
-| `rst` | 1 | Reset (to 0xFF) |
-| `push` | 1 | Decrement SP |
-| `pop` | 1 | Increment SP |
-| `q` | 8 | SP value |
-| `empty` | 1 | Stack empty (SP=0xFF) |
-| `full` | 1 | Stack full (SP=0) |
-
-## Non-Blocking Assignment Semantics
-
-Sequential components use Verilog-style non-blocking assignment:
-
-1. **Sample Phase** — all sequential components sample their inputs simultaneously
-2. **Update Phase** — all sequential components update their outputs simultaneously
-
-This prevents race conditions in chains of registers. When you write `q <= mux(en, d, q)`, the right-hand side reads the *current* value of `q`, and the left-hand side updates the *next* value.
-
-## Next Steps
-
-- [Memory Components](../components/memory-components) — RAM, ROM, register files
-- [State Machines](../components/state-machines) — finite state machine DSL
-- [Combinational Logic](../components/combinational-logic) — gates, muxes, arithmetic
+In the third row both requests are high. Swapping the two conditions changes the selected address source from redirect to hold. Inspect a [pipeline hazard](../showcase/risc-v-rv32i#a-pipeline-has-different-hazards) to see why the order matters.

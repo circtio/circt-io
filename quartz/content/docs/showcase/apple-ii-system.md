@@ -1,158 +1,91 @@
 ---
-title: Apple II System Design
-date: 2025-04-05
+title: "Apple II system"
 tags:
   - showcase
-  - apple-ii
-  - emulation
+  - apple2
+  - ruby
 ---
 
-> [Write to text memory](https://circt.io/blog/apple-ii/) in the current simulator. This earlier RHDL guide describes a previous version of the tools.
+A CPU store can change a pixel without calling any graphics code. In the Apple II model the CPU and display logic share memory. A byte at a particular address determines the character the display scans on a later line.
 
-RHDL includes a comprehensive Apple II emulation system — a complete computer built from HDL components, featuring the MOS 6502 CPU, video generator, keyboard, speaker, Disk II controller, and an interactive terminal interface.
+<figure class="circuit-figure">
+  <fieldset class="drawing">
+    <legend>Which address reaches RAM?</legend>
+    <div class="bank address-bank">
+      <label class="node">
+        <span><input type="radio" name="ram-phase" class="cpu-address" checked>CPU</span>
+        <strong>phi0 = 1</strong>
+        <small>Address $0401</small>
+      </label>
+      <label class="node">
+        <span><input type="radio" name="ram-phase" class="video-address">Video</span>
+        <strong>phi0 = 0</strong>
+        <small>Address $0400</small>
+      </label>
+    </div>
+    <svg class="wires" viewBox="0 0 600 36" preserveAspectRatio="none" aria-hidden="true">
+      <path class="cpu-input" d="M150 0V9Q150 16 157 16H300"/>
+      <path class="video-input" d="M450 0V9Q450 16 443 16H300"/>
+      <path d="M300 16V36M294 29L300 36L306 29"/>
+      <circle cx="300" cy="16" r="3.5"/>
+    </svg>
+    <div class="node core">
+      <span>Address multiplexer</span>
+      <strong class="cpu-output">ram_addr = $0401</strong>
+      <strong class="video-output">ram_addr = $0400</strong>
+    </div>
+    <svg class="wires" viewBox="0 0 600 36" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M300 0V36M294 29L300 36L306 29"/>
+    </svg>
+    <div class="node">
+      <span>Shared RAM</span>
+      <output class="ram-output" aria-live="polite">
+        <strong class="cpu-output">ram_we = 1</strong>
+        <small class="cpu-output">Store the CPU byte at $0401</small>
+        <strong class="video-output">ram_we = 0</strong>
+        <small class="video-output">Read the display byte at $0400</small>
+      </output>
+    </div>
+  </fieldset>
+  <figcaption>Switch the clock phase to follow the selected address. This example holds <code>cpu_we</code> high and <code>ras_n</code> low. Only the CPU phase can enable a write. The <a href="#trace-a-text-store">running board</a> below drives the actual pins.</figcaption>
+</figure>
 
-## System Architecture
+## Trace a text store
 
-```
-┌──────────────────────────────────────────────────────────┐
-│                     Apple II System                       │
-├──────────────────────────────────────────────────────────┤
-│  ┌──────────┐  ┌──────────┐  ┌────────────────────────┐ │
-│  │ MOS 6502 │  │ Timing   │  │   Video Generator      │ │
-│  │   CPU    │◄─│ Generator│─▶│  Text (40x24)          │ │
-│  │  1 MHz   │  │  14 MHz  │  │  Lo-res (40x48)        │ │
-│  └────┬─────┘  └──────────┘  │  Hi-res (280x192)      │ │
-│       │                       └────────────────────────┘ │
-│  ┌────┴──────────────────────────────────────────────┐   │
-│  │              Address / Data Bus                     │   │
-│  └────┬─────────┬──────────┬──────────┬──────────────┘   │
-│  ┌────┴────┐┌───┴────┐┌───┴────┐┌────┴─────┐            │
-│  │  48KB   ││  12KB  ││  I/O   ││ Disk II  │            │
-│  │  RAM    ││  ROM   ││ $C000  ││ Slot 6   │            │
-│  └─────────┘└────────┘└────────┘└──────────┘            │
-│  ┌──────────┐ ┌──────────┐ ┌──────────┐                 │
-│  │ Keyboard │ │ Speaker  │ │ Gameport │                 │
-│  └──────────┘ └──────────┘ └──────────┘                 │
-└──────────────────────────────────────────────────────────┘
-```
+The program starts at `$0200`. It selects text mode, then writes the display page from `$0400` through `$07FF`. A step in this experiment advances to a text-page store. Observe the address, write enable and byte before looking at the changed character.
 
-## Running the Emulator
+<div data-lab="apple2"></div>
 
-```bash
-# Full Apple II with ROM
-rhdl apple2 --appleiigo
+The screen has 24 rows and 40 columns. Its rows are interleaved in memory. For row `r` and column `c`, the address is `$0400 + (r & 7) × $80 + (r >> 3) × $28 + c`. The first bytes of rows 0, 1 and 8 are `$0400`, `$0480` and `$0428`. Incrementing a pointer through the text page visits the screen out of reading order.
 
-# Demo mode (no ROM required)
-rhdl apple2 --demo
+## Read a glyph locally
 
-# Karateka with hi-res graphics
-rhdl apple2 --karateka --hires --color
+A text byte selects a glyph. A row within the glyph selects its pixel pattern. The [character ROM](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/character_rom.rb) has a nine-bit address and five output bits. Save this as `glyph.rb` and run `RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib glyph.rb` in the [workspace](../installation/getting-started).
 
-# Load a disk image
-rhdl apple2 --appleiigo --disk game.dsk
+```ruby
+require 'circt/examples/apple2'
 
-# Fast simulation
-rhdl apple2 --karateka --sim compile --sub-cycles 2
-```
-
-## Memory Map
-
-| Address | Size | Description |
-|---------|------|-------------|
-| `$0000–$00FF` | 256B | Zero Page |
-| `$0100–$01FF` | 256B | Stack |
-| `$0400–$07FF` | 1KB | Text Page 1 (40x24) |
-| `$2000–$3FFF` | 8KB | Hi-Res Page 1 (280x192) |
-| `$4000–$5FFF` | 8KB | Hi-Res Page 2 |
-| `$C000–$C0FF` | 256B | I/O Page (soft switches) |
-| `$D000–$FFFF` | 12KB | ROM |
-
-## I/O Soft Switches
-
-### Keyboard
-
-| Address | Function |
-|---------|----------|
-| `$C000` | Read key data (bit 7 = strobe) |
-| `$C010` | Clear keyboard strobe |
-
-### Video Modes
-
-| Address | Effect |
-|---------|--------|
-| `$C050` | Graphics mode |
-| `$C051` | Text mode |
-| `$C052` | Full screen |
-| `$C053` | Mixed mode (4 lines text) |
-| `$C054` | Display page 1 |
-| `$C055` | Display page 2 |
-| `$C056` | Lo-res graphics |
-| `$C057` | Hi-res graphics |
-
-### Speaker
-
-| Address | Effect |
-|---------|--------|
-| `$C030` | Toggle speaker click |
-
-## Video Modes
-
-### Text Mode (40x24)
-Standard 40-column display. Character encoding: inverse ($00–$3F), flashing ($40–$7F), normal ($80–$FF).
-
-### Lo-Res Graphics (40x48)
-16-color graphics. Each byte encodes two vertically stacked pixels (low nibble = top, high nibble = bottom).
-
-### Hi-Res Graphics (280x192)
-High-resolution monochrome/color. 7 pixels per byte with 1 color palette bit. Non-linear memory layout.
-
-## Disk II Controller
-
-Full emulation of the Disk II floppy drive controller in slot 6. Supports DOS 3.3 `.dsk` disk images (143,360 bytes = 35 tracks x 16 sectors x 256 bytes).
-
-## HDL Components
-
-| Component | Description |
-|-----------|-------------|
-| `Apple2` | Top-level system integration |
-| `CPU6502` | MOS 6502 with bus interface |
-| `VideoGenerator` | Text, lo-res, hi-res output |
-| `TimingGenerator` | 14.318 MHz timing and sync |
-| `Keyboard` | PS/2 keyboard interface |
-| `DiskII` | Disk controller |
-| `CharacterROM` | Character generator |
-| `RAM` | 48KB main memory |
-| `AudioPWM` | PWM audio output |
-
-## Simulation Backends
-
-```bash
-# Ruby HDL (most accurate)
-rhdl apple2 --mode ruby --appleiigo
-
-# IR with JIT (fast)
-rhdl apple2 --mode ir --sim jit --appleiigo
-
-# Verilator (fastest)
-rhdl apple2 --mode verilog --appleiigo
-
-# CIRCT/MLIR
-rhdl apple2 --mode circt --appleiigo
+rom = CIRCT::Examples::Apple2::CharacterROM.new('characters')
+rows = 8.times.map do |row|
+  rom.set_input(:addr, (1 << 3) | row)
+  [0, 1].each do |clk|
+    rom.set_input(:clk, clk)
+    rom.propagate
+  end
+  rom.get_output(:dout)
+end
+raise 'glyph mismatch' unless rows == [4, 10, 17, 17, 31, 17, 17, 0]
+rows.each { |bits| puts format('%05b', bits).tr('01', '.#') }
 ```
 
-## Display Renderers
+The address selects character index 1. The sequence produces a five-pixel-wide letter A with a solid middle bar. The display generator handles scanning and video timing separately.
 
-The terminal emulator supports multiple rendering modes:
-- **ASCII** — basic text output
-- **ANSI color** — 16-color terminal rendering
-- **Braille** — Unicode Braille characters for hi-res display
+## Follow a key press
 
-```bash
-rhdl apple2 --karateka --hires --color --hires-width 280
-```
+Choose **A**. The keyboard controller receives a serial scan code. A small program polls `$C000` until bit 7 reports a new key, stores the byte at `$0400`, accesses `$C010` to clear the strobe and stores a second reading at `$0401`. Compare the high bits before and after the clear.
 
-## Next Steps
+<div data-lab="apple2" data-preset="keyboard"></div>
 
-- [Building a 6502](../showcase/building-a-6502) — the CPU at the heart of the Apple II
-- [Game Boy Implementation](../showcase/game-boy-implementation) — another full system emulation
-- [Browser Simulation](../simulation/browser-simulation) — run Apple II in the browser
+The [system top](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/apple2.rb) connects the CPU, timing generator, video generator, character ROM, keyboard, speaker switch and Disk II controller. `ram_addr`, `ram_we`, `d` and `ram_do` cross the memory interface. The `$C0xx` region also selects the speaker, video switches, game port and slot I/O.
+
+Run `bundle exec circt examples apple2 --demo` for the local runner. Use [disk tools](../tools/cli#work-with-apple-ii-disk-images) for media you have rights to use. The [Apple II implementation series](https://circt.io/blog/series/apple-ii/) follows the complete path. [Open a fresh Apple II](https://circt.io/simulator/?runner=apple2) to inspect memory, save a dump and follow the schematic.

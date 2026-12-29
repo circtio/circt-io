@@ -1,0 +1,90 @@
+<p>When xv6 prints its first shell prompt, a store instruction sends the byte <code>0x24</code> to a serial port. By then the machine has switched privilege levels, translated virtual addresses, handled interrupts and read a program from disk. We’ll build up to that prompt by making one store succeed, then making the same store fail.</p>
+
+<p>We’re back on the <a href="/blog/risc-v/">single-cycle core</a> used by the browser’s xv6 runner. The <a href="/blog/risc-v-pipeline/">pipelined CPU</a> is a separate implementation. The two share <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/riscv/sv32_data_translation_spec.rb#L55-L99">address translation tests</a> that let us ask the same questions at different clock counts.</p>
+
+<figure>
+  <circt-widget id="machine" demo="riscv" view="inspect" preset="store"></circt-widget>
+  <figcaption>This experiment runs a small program on the CPU. Choose a mapping to reload memory and pause just before the store. Step once to see the result. The full xv6 boot comes at the end.</figcaption>
+</figure>
+
+<h2>Give a store two addresses</h2>
+
+<p>Start in <button type="button" data-target="machine" data-control="mapping" data-value="0">Bare</button>. The program puts <code>0x59</code>, the letter Y, in x1. Register x2 contains the physical address of the UART, <code>0x10000000</code>. The processor executes a byte store with zero displacement. The board decodes the address and delivers the low byte of x1 to the serial transmitter.</p>
+
+<p>Switch to <button type="button" data-target="machine" data-control="mapping" data-value="1">Writable</button>. Now x2 contains <code>0x1000</code>. The same store reaches the same device. To see how, drag the clock slider back to edge six and step forward.</p>
+
+<pre><code>asm = CIRCT::Examples::RISCV::Assembler
+program = [
+  asm.lui(1, 1), asm.addi(1, 1, -2048),
+  asm.csrrw(0, 0x300, 1),                   # mstatus.MPP = supervisor
+  asm.lui(1, 0x80000), asm.addi(1, 1, 28),
+  asm.csrrw(0, 0x341, 1), asm.mret,         # resume at 0x8000001c
+  asm.lui(1, 0x80000), asm.addi(1, 1, 1),
+  asm.csrrw(0, 0x180, 1),                   # satp = 0x80000001
+  asm.lui(2, 1), asm.addi(1, 0, 'Y'.ord),
+  asm.sb(1, 2, 0), asm.jal(0, 0)
+]</code></pre>
+
+<p>The processor starts in machine mode. At edge seven, MRET resumes in supervisor mode at the address in <code>mepc</code>. At edge ten, a write to <code>satp</code> enables Sv32, a two-level page table scheme. The high bit selects the mode. The low bits give the physical page number of the root table. The program still needs instructions after that write, so the fixture also maps the region starting at <code>0x80000000</code> to itself with one large page.</p>
+
+<h2>Walk the tables by hand</h2>
+
+<p>At edge twelve the store is ready. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb#L1373-L1406">page walker</a> partitions the 32 address bits into two ten-bit indexes and a twelve-bit offset. Each entry occupies four bytes. A table therefore holds 1,024 entries in one 4 KiB page.</p>
+
+<ol>
+  <li><strong>Level 1.</strong> The root starts at physical <code>0x1000</code>. The upper index is zero. The entry there is <code>0x801</code>. Its valid bit is set and its read and execute bits are clear, so this entry points to another table. Shift right ten places to get page number 2.</li>
+  <li><strong>Level 0.</strong> The next table starts at <code>0x2000</code>. The lower index is one. Read the word at <code>0x2004</code>. Its value, <code>0x04000007</code>, encodes page number <code>0x10000</code> and the valid, read and write bits.</li>
+  <li><strong>Device.</strong> Shift the page number left twelve places and append the original offset of zero. The result is the UART address. The virtual address and the root table’s physical address happened to have the same digits. They belong to different address spaces.</li>
+</ol>
+
+<h2>Cancel the write before it leaves the core</h2>
+
+<p>Clear bit two in that final entry. The page number stays the same. Should the UART emit a byte? Toggle the mapping, check the write enable and then clock the store.</p>
+
+<figure class="rv-protection">
+  <div class="sys-panel">
+    <div class="sys-row"><strong>Store to the UART</strong><span data-store="edge">Edge 5</span></div>
+    <div class="sys-buttons">
+      <button type="button" data-target="machine" data-control="mapping" data-value="1">Writable</button>
+      <button type="button" data-target="machine" data-control="mapping" data-value="2">Read only</button>
+      <button type="button" data-target="machine" data-action="step">Step</button>
+    </div>
+    <dl>
+      <div><dt>Write enable</dt><dd data-target="machine" data-pin="data_we">1</dd></div>
+      <div><dt>Page fault</dt><dd data-target="machine" data-pin="data_page_fault">0</dd></div>
+      <div><dt>Trap cause</dt><dd data-store="cause">–</dd></div>
+      <div><dt>UART TX</dt><dd data-store="byte">–</dd></div>
+    </dl>
+    <output data-store="outcome">Ready to write</output>
+  </div>
+  <figcaption>The cause is meaningful while the fault is asserted. After the edge, the CPU has already changed its program counter. Reload either mapping to repeat the comparison.</figcaption>
+</figure>
+
+<pre><code>data_perm_ok = local(:data_perm_ok, data_translated &amp; data_rw_ok &amp; data_u_ok, width: 1)
+data_page_fault = local(:data_page_fault,
+                        satp_translate &amp; data_access_req &amp; ~data_perm_ok,
+                        width: 1)
+data_we &lt;= mux(is_amo, amo_mem_write &amp; ~trap_taken &amp; ~data_page_fault,
+               mem_write_final &amp; ~data_page_fault)</code></pre>
+
+<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb#L1414-L1438">permission check</a> combines translation success, access type and privilege. On a read-only page the CPU can put the right physical address on the bus while holding <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb#L1816-L1825">write enable</a> low. The trap carries cause 15 for a store page fault and the original virtual address in <code>trap_tval</code>. The next edge takes the CPU to the default trap vector at zero. Our short program ends there.</p>
+
+<h2>Cache a translation</h2>
+
+<p>Looking up two table entries for every byte is expensive. A translation lookaside buffer (TLB) caches the physical page number and permissions. This <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/sv32_tlb.rb#L172-L182">four-entry implementation</a> checks both the virtual page and the root. Two processes can use address <code>0x1000</code> for unrelated data.</p>
+
+<p>Run the two Ruby components independently of the OS. Fill the TLB with the writable leaf, look it up and feed the resulting address to the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/uart.rb#L97-L123">UART</a>. Then switch roots and flush the entry. Both lookups should miss.</p>
+
+{{lab}}
+
+<h2>Boot the complete machine</h2>
+
+<p>The <a href="https://github.com/circtio/circt-workspace/blob/main/examples/riscv/config.json#L1-L43">runner</a> loads the kernel at <code>0x80000000</code> and attaches a filesystem image as a disk. Its <a href="https://github.com/circtio/circt-runtime/blob/main/ir/common/riscv.rs#L20-L48">board model</a> connects the CPU to a timer at <code>0x02000000</code>, the UART and a VirtIO block device at <code>0x10001000</code>. The platform interrupt controller at <code>0x0c000000</code> receives disk and UART interrupts on <a href="https://github.com/circtio/circt-runtime/blob/main/ir/common/riscv.rs#L611-L645">sources 1 and 10</a>. This gives the kernel a way to wake a process waiting for a disk block or a keystroke.</p>
+
+<ol>
+  <li><a href="/simulator/?runner=riscv">Open the RISC-V xv6 runner</a>. Check that <strong>RISC-V xv6 Runner</strong> and <strong>Compiler AOT (WASM)</strong> are selected. If you change runners, press <strong>Load</strong>.</li>
+  <li>Choose <strong>I/O</strong> and press <strong>Run</strong>. A <a href="https://github.com/circtio/circt-web/blob/main/test/integration/riscv_wasm_shell_boot.test.ts#L98-L141">cold boot</a> takes more than 20 million simulated cycles. The browser’s <a href="https://github.com/circtio/circt-web/blob/main/app/components/sim/services/initializer_runtime_service.ts#L425-L434">fast boot option</a> lowers the kernel’s physical memory limit to reduce startup work. Watch the cycle count while the display is quiet.</li>
+  <li>Wait for <code>init: starting sh</code> and a <code>$</code> prompt. Click the display, type <kbd>echo rhdl_io_ok</kbd> and press <kbd>Enter</kbd>. Leave the processor running until the next prompt.</li>
+</ol>
+
+<p>The terminal echoes the characters you typed. Look for a second line containing <code>rhdl_io_ok</code> on its own. That’s the assertion in the <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/riscv/xv6_shell_io_spec.rb#L136-L146">shell I/O test</a>. It takes a working receive path, a scheduled shell, a program loaded from disk and a working transmit path to print that line. The final prompt travels over the very same bus we used for Y.</p>

@@ -1,0 +1,48 @@
+<p>Imagine a build server with two replicas of a one-bit status flag. You want an alarm when they disagree. In ordinary Ruby you might compare two integers each time a request comes in. In a circuit, the alarm is a wire. Its value depends on the two flags currently connected to it.</p>
+
+<h2>Write the failing case first</h2>
+<p>Call the flags <code>a</code> and <code>b</code>. A 1 means high and a 0 means low. If only the first replica is high, the alarm should be 1. Both OR and exclusive OR (XOR) satisfy that test. To tell them apart, you need a case where both inputs are high.</p>
+<p>Choose <button type="button" data-target="flags" data-control="gate" data-value="xor">XOR</button> and turn <button type="button" data-target="flags" data-control="b" data-value="1">B on</button>. Leave A high. Switch to <button type="button" data-target="flags" data-control="gate" data-value="or">OR</button> without moving the inputs.</p>
+
+<figure>
+  <circt-widget demo="gates" id="flags" view="inspect"></circt-widget>
+  <figcaption>The switches drive six gates in parallel. Select a gate to see its output Y. Each row of the truth table shows one possible input combination and its result. Click a row to drive those inputs.</figcaption>
+</figure>
+
+<p>Right now A is <output data-target="flags" data-pin="a">1</output> and B is <output data-target="flags" data-pin="b">0</output>. OR reports <output data-target="flags" data-pin="or_out">1</output> and XOR reports <output data-target="flags" data-pin="xor_out">1</output>. With both flags high, an OR-based alarm would report disagreement even though the replicas agree.</p>
+
+<h2>Describe a connection</h2>
+<p>Give each signal a name and a direction. The default width of these ports is one bit. The Ruby block below describes the equation that keeps the alarm up to date.</p>
+<pre><code>require 'circt/dsl'
+
+class Disagreement &lt; CIRCT::Component
+  input :a
+  input :b
+  output :alarm
+
+  behavior do
+    alarm &lt;= a ^ b
+  end
+end</code></pre>
+<p>Inside <a href="/docs/basics/ruby-dsl-fundamentals"><code>behavior</code></a>, <code>a</code> and <code>b</code> represent signals. The operator <code>^</code> constructs an XOR expression, and <code>&lt;=</code> connects that expression to an output. This is <strong>combinational logic</strong>. Once the inputs settle, the answer depends only on their values. There’s no clock or stored state to initialize.</p>
+
+<h2>Exhaust the input space</h2>
+<p>For two one-bit inputs, only four combinations exist. Ruby already has the iterator we need. Drive a pair, ask the circuit to settle with <code>propagate</code>, then read the result.</p>
+<pre><code>chip = Disagreement.new('replicas')
+[0, 1].repeated_permutation(2) do |a, b|
+  chip.set_input(:a, a)
+  chip.set_input(:b, b)
+  chip.propagate
+  expected = a == b ? 0 : 1
+  raise 'bad alarm' unless chip.get_output(:alarm) == expected
+end</code></pre>
+<p>The expected result uses ordinary integer equality. That gives the test an independent way to catch a mistaken operator in the hardware. For an “in sync” output, invert the alarm with <code>~(a ^ b)</code>.</p>
+
+<h2>Try a width boundary</h2>
+<p>Choose <button type="button" data-target="flags" data-control="gate" data-value="not">NOT</button>. The diagram drops the B switch because an inverter needs only A. You can still drive the shared input here. Set <button type="button" data-target="flags" data-control="b" data-value="0">B to 0</button>, then <button type="button" data-target="flags" data-control="b" data-value="1">B to 1</button>. The inverter’s output stays at <output data-target="flags" data-pin="not_out">0</output> until A changes.</p>
+<p>With <button type="button" data-target="flags" data-control="a" data-value="0">A low</button> the result is 1. In ordinary Ruby <code>~0</code> gives −1. The <a href="/docs/basics/signals-and-types">one-bit port</a> keeps only its least significant bit.</p>
+<p>Finish the table by combining gates. <button type="button" data-target="flags" data-control="gate" data-value="and">AND</button> is high only when both flags are high. <button type="button" data-target="flags" data-control="gate" data-value="nand">NAND</button> inverts that result. <button type="button" data-target="flags" data-control="gate" data-value="nor">NOR</button> inverts OR. Which gate could report that both replicas are low? Look for a single 1 on the row with two zeros.</p>
+
+<p>The <a href="https://github.com/circtio/circt-web/blob/main/widgets/rtl/gates.rb">model behind the switches</a> names the alarm <code>xor_out</code>. The lab checks its six outputs against four explicit rows. Replace <code>^</code> with <code>|</code> in the circuit and run it again. Look for <code>xor_out(1, 1) was 1, wanted 0</code>.</p>
+{{lab}}
+<p>Restore the XOR. Its output is the low bit of a sum. To find the other bit, we’ll <a href="/blog/full-adder/">pair it with an AND gate</a>.</p>

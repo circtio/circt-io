@@ -1,308 +1,72 @@
 <header class="essay-head">
   <div class="crumb"><a href="/docs/">Docs</a> <span>/</span> Examples</div>
-  <h1>Counter Deep Dive</h1>
-  <p>Building a sequential counter with clock, reset, and enable. Understanding clock-driven hardware design through a practical example.</p>
-  <div class="showcase-tags"><span>Sequential</span><span>Counter</span><span>Clock</span><span>Reset</span></div>
-  <a class="text-link" href="/#counter">Try a 4-bit counter <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
+  <h1>A counter with a load input</h1>
+  <p>Loading a value just below the maximum exposes rollover in a few cycles. The test also checks what happens when load and enable are asserted together.</p>
+  <div class="showcase-tags"><span>Counter</span><span>Priority</span><span>Rollover</span></div>
+  <a class="text-link" href="/blog/counter/">Step the teaching counter <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
 </header>
 
-  <section class="arch-section">
-    <div class="container">
-      <h2 class="arch-section-title">Ruby Implementation</h2>
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Find the last representable value</h2>
+    <p>This small teaching counter has four output bits. It counts through 15 and returns to zero. Inspect the change across the wrap. A carry out of the top bit has nowhere to go in this register.</p>
+    <p>The library counter below has eight bits and adds direction, enable, load and status pins. Its upper boundary is 255.</p>
+    <div data-lab="counter"></div>
+  </div>
+</section>
 
-      <div class="code-excerpt">
-        <p class="code-excerpt-desc">An 8-bit counter holds its value between clock edges. Save this example as <code>counter.rb</code>. On a rising edge, reset clears the count, enable increments it, and otherwise the counter holds its value.</p>
-        <div class="code-block">
-          <div class="code-header">
-            <span class="code-filename">counter.rb</span>
-          </div>
-          <pre tabindex="0"><code><span class="kw">require</span> <span class="str">'circt/dsl'</span>
-
-<span class="kw">class</span> <span class="type">Counter</span> <span class="op">&lt;</span> <span class="type">CIRCT::SequentialComponent</span>
-  <span class="kw">include</span> <span class="type">CIRCT::DSL::Behavior</span>
-  <span class="kw">include</span> <span class="type">CIRCT::DSL::Sequential</span>
-
-  input <span class="sym">:clk</span>
-  input <span class="sym">:rst</span>
-  input <span class="sym">:enable</span>
-  output <span class="sym">:count</span>, width: <span class="num">8</span>
-  output <span class="sym">:carry</span>
-
-  sequential clock: <span class="sym">:clk</span>, reset: <span class="sym">:rst</span>,
-             reset_kind: <span class="sym">:sync</span>, reset_values: { count: <span class="num">0</span> } <span class="kw">do</span>
-    count <span class="op">&lt;=</span> mux(enable, count + lit(<span class="num">1</span>, width: <span class="num">8</span>), count)
-  <span class="kw">end</span>
-
-  behavior <span class="kw">do</span>
-    carry <span class="op">&lt;=</span> enable <span class="op">&amp;</span> (count <span class="op">==</span> lit(<span class="num">255</span>, width: <span class="num">8</span>))
-  <span class="kw">end</span>
-<span class="kw">end</span></code></pre>
-        </div>
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Test both directions in six edges</h2>
+    <p>Start with reset, load 254, count up twice, hold and count down once. The second row asserts load and enable at the same time.</p>
+    <p>Set up the <a href="/docs/installation/getting-started">workspace</a>. Save <code>wrap.rb</code> at the workspace root and run <code>RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib wrap.rb</code>.</p>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-filename">wrap.rb</span>
+        <button type="button" data-copy-text>
+          <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg>
+          <span aria-live="polite">Copy Ruby</span>
+        </button>
       </div>
+      <pre tabindex="0" role="region" aria-label="wrap.rb"><code data-ruby="minimal">require 'circt/components'
 
-      <p class="code-excerpt-desc">The <code>sequential</code> block updates <code>count</code> on rising edges. The <code>behavior</code> block computes <code>carry</code> whenever the inputs change. At 255 with enable high, the carry output signals that the next increment will wrap to zero.</p>
+dut = CIRCT::HDL::Counter.new('position')
+# rst, load, enable, up, data, expected
+rows = [
+  [1, 0, 0, 1,   0,   0],
+  [0, 1, 1, 1, 254, 254],
+  [0, 0, 1, 1,   0, 255],
+  [0, 0, 1, 1,   0,   0],
+  [0, 0, 0, 1,   0,   0],
+  [0, 0, 1, 0,   0, 255]
+]
+rows.each do |rst, load, en, up, d, expected|
+  { rst: rst, load: load, en: en, up: up, d: d }.each { |k, v| dut.set_input(k, v) }
+  [0, 1].each do |level|
+    dut.set_input(:clk, level)
+    dut.propagate
+  end
+  raise 'wrong count' unless dut.get_output(:q) == expected
+  p [:q, :zero, :tc].map { |key| dut.get_output(key) }
+end</code></pre>
     </div>
-  </section>
+    <p>The output sequence is 0, 254, 255, 0, 0, 255. The last count moves down from zero, so the terminal flag uses a different boundary.</p>
+  </div>
+</section>
 
-  <!-- Generated Verilog -->
-  <section class="arch-section">
-    <div class="container">
-      <h2 class="arch-section-title">Generated Verilog</h2>
-
-      <div class="arch-columns">
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc">The generated Verilog uses a standard <code>always @(posedge clk)</code> block for the register, exactly as you would write by hand. The reset is synchronous, matching the RHDL specification. CIRCT produces clean, idiomatic Verilog that any synthesis tool will recognize as a simple counter.</p>
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">counter.v (generated)</span>
-            </div>
-            <pre tabindex="0"><code><span class="kw">module</span> <span class="type">Counter</span> (
-  <span class="kw">input</span>  <span class="kw">wire</span>       <span class="var">clk</span>,
-  <span class="kw">input</span>  <span class="kw">wire</span>       <span class="var">rst</span>,
-  <span class="kw">input</span>  <span class="kw">wire</span>       <span class="var">enable</span>,
-  <span class="kw">output</span> <span class="kw">wire</span> [<span class="num">7</span>:<span class="num">0</span>] <span class="var">count</span>,
-  <span class="kw">output</span> <span class="kw">wire</span>       <span class="var">carry</span>
-);
-
-  <span class="kw">reg</span> [<span class="num">7</span>:<span class="num">0</span>] <span class="var">count_reg</span>;
-
-  <span class="kw">always</span> @(<span class="kw">posedge</span> <span class="var">clk</span>) <span class="kw">begin</span>
-    <span class="kw">if</span> (<span class="var">rst</span>)
-      <span class="var">count_reg</span> <span class="op">&lt;=</span> <span class="num">8'd0</span>;
-    <span class="kw">else if</span> (<span class="var">enable</span>)
-      <span class="var">count_reg</span> <span class="op">&lt;=</span> <span class="var">count_reg</span> <span class="op">+</span> <span class="num">8'd1</span>;
-  <span class="kw">end</span>
-
-  <span class="kw">assign</span> <span class="var">count</span> <span class="op">=</span> <span class="var">count_reg</span>;
-  <span class="kw">assign</span> <span class="var">carry</span> <span class="op">=</span> <span class="var">enable</span> <span class="op">&amp;</span> (<span class="var">count_reg</span> <span class="op">==</span> <span class="num">8'hFF</span>);
-
-<span class="kw">endmodule</span></code></pre>
-          </div>
-        </div>
-
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc">The Verilog output demonstrates how RHDL's sequential abstractions map to standard HDL constructs.</p>
-          <div class="table-scroll" role="region" tabindex="0" aria-label="Generated Verilog">
-          <table class="spec-table">
-            <tr><th scope="col">RHDL Construct</th><th scope="col">Verilog Output</th></tr>
-            <tr><td><code>SequentialComponent</code></td><td><code>always @(posedge clk)</code></td></tr>
-            <tr><td><code>register :count_reg</code></td><td><code>reg [7:0] count_reg</code></td></tr>
-            <tr><td><code>count_reg.next &lt;=</code></td><td><code>count_reg &lt;=</code> (non-blocking)</td></tr>
-            <tr><td><code>reset_value: 0</code></td><td><code>if (rst) count_reg &lt;= 8'd0</code></td></tr>
-            <tr><td><code>count_reg + 1</code></td><td><code>count_reg + 8'd1</code></td></tr>
-            <tr><td><code>count_reg.eq?(0xFF)</code></td><td><code>count_reg == 8'hFF</code></td></tr>
-          </table>
-          </div>
-          <p class="code-excerpt-desc">Note how the implicit hold behavior (the <code>else</code> branch in RHDL that assigns <code>count_reg</code> to itself) is omitted in Verilog. This is correct: Verilog registers retain their value when not assigned in an <code>always</code> block, so the hold is implicit. CIRCT recognizes this pattern and produces minimal code.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Waveform Analysis -->
-  <section class="arch-section">
-    <div class="container">
-      <h2 class="arch-section-title">Waveform Analysis</h2>
-
-      <p class="code-excerpt-desc">Understanding hardware behavior requires thinking in terms of signal waveforms over time. Below is a cycle-by-cycle trace of the counter's signals during a typical reset-then-count sequence. Each row shows the values just after a rising clock edge.</p>
-
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Waveform Analysis">
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Resolve simultaneous controls</h2>
+    <div class="table-scroll" role="region" tabindex="0" aria-label="Resolve simultaneous controls">
       <table class="spec-table">
-        <tr>
-          <th scope="col">Cycle</th>
-          <th scope="col">clk</th>
-          <th scope="col">rst</th>
-          <th scope="col">enable</th>
-          <th scope="col">count_reg</th>
-          <th scope="col">count</th>
-          <th scope="col">carry</th>
-          <th scope="col">Event</th>
-        </tr>
-        <tr><td>0</td><td>&#x2191;</td><td>1</td><td>0</td><td>0x00</td><td>0x00</td><td>0</td><td>Reset asserted</td></tr>
-        <tr><td>1</td><td>&#x2191;</td><td>1</td><td>0</td><td>0x00</td><td>0x00</td><td>0</td><td>Reset held</td></tr>
-        <tr><td>2</td><td>&#x2191;</td><td>0</td><td>0</td><td>0x00</td><td>0x00</td><td>0</td><td>Reset released, enable low</td></tr>
-        <tr><td>3</td><td>&#x2191;</td><td>0</td><td>1</td><td>0x01</td><td>0x01</td><td>0</td><td>First count</td></tr>
-        <tr><td>4</td><td>&#x2191;</td><td>0</td><td>1</td><td>0x02</td><td>0x02</td><td>0</td><td>Counting</td></tr>
-        <tr><td>5</td><td>&#x2191;</td><td>0</td><td>0</td><td>0x02</td><td>0x02</td><td>0</td><td>Enable deasserted -- hold</td></tr>
-        <tr><td>6</td><td>&#x2191;</td><td>0</td><td>0</td><td>0x02</td><td>0x02</td><td>0</td><td>Still holding</td></tr>
-        <tr><td>7</td><td>&#x2191;</td><td>0</td><td>1</td><td>0x03</td><td>0x03</td><td>0</td><td>Resume counting</td></tr>
-        <tr><td>...</td><td>...</td><td>...</td><td>...</td><td>...</td><td>...</td><td>...</td><td>...</td></tr>
-        <tr><td>258</td><td>&#x2191;</td><td>0</td><td>1</td><td>0xFE</td><td>0xFE</td><td>0</td><td>Approaching overflow</td></tr>
-        <tr><td>259</td><td>&#x2191;</td><td>0</td><td>1</td><td>0xFF</td><td>0xFF</td><td>1</td><td>Carry flag goes high</td></tr>
-        <tr><td>260</td><td>&#x2191;</td><td>0</td><td>1</td><td>0x00</td><td>0x00</td><td>0</td><td>Wrap to zero</td></tr>
+        <tr><th scope="col">First matching condition</th><th scope="col">Next value</th></tr>
+        <tr><td>Reset asserted</td><td>0</td></tr>
+        <tr><td>Load high</td><td>Data input</td></tr>
+        <tr><td>Enabled, up high</td><td>Old value + 1, modulo 256</td></tr>
+        <tr><td>Enabled, up low</td><td>Old value − 1, modulo 256</td></tr>
+        <tr><td>Otherwise</td><td>Old value</td></tr>
       </table>
-      </div>
-
-      <div class="code-excerpt">
-        <p class="code-excerpt-desc">Save this file next to <code>counter.rb</code> and run <code>bundle exec ruby -Ilib counter_waveform.rb</code> from the workspace root. The Ruby interpreter prints cycle, count and carry for each row, including the two disabled cycles at 5 and 6.</p>
-        <div class="code-block">
-          <div class="code-header">
-            <span class="code-filename">counter_waveform.rb</span>
-          </div>
-          <pre tabindex="0"><code><span class="kw">require_relative</span> <span class="str">'counter'</span>
-
-counter <span class="op">=</span> <span class="type">Counter</span>.new(<span class="str">'dut'</span>)
-(<span class="num">0</span>..<span class="num">260</span>).each <span class="kw">do</span> |cycle|
-  counter.set_input(<span class="sym">:rst</span>, cycle <span class="op">&lt;</span> <span class="num">2</span> ? <span class="num">1</span> : <span class="num">0</span>)
-  enabled <span class="op">=</span> [<span class="num">3</span>, <span class="num">4</span>].<span class="kw">include</span>?(cycle) || cycle <span class="op">&gt;=</span> <span class="num">7</span>
-  counter.set_input(<span class="sym">:enable</span>, enabled ? <span class="num">1</span> : <span class="num">0</span>)
-  [<span class="num">0</span>, <span class="num">1</span>].each <span class="kw">do</span> |clock|
-    counter.set_input(<span class="sym">:clk</span>, clock)
-    counter.propagate
-  <span class="kw">end</span>
-  puts [cycle, counter.get_output(<span class="sym">:count</span>),
-        counter.get_output(<span class="sym">:carry</span>)].join(<span class="str">','</span>)
-<span class="kw">end</span></code></pre>
-        </div>
-      </div>
-
-      <p class="code-excerpt-desc">At cycle 259 the count reaches 255 and carry goes high. On the next rising edge, the low byte wraps to zero. A second counter connected to this carry signal can increment on that same edge.</p>
     </div>
-  </section>
-
-  <!-- Variations -->
-  <section class="arch-section">
-    <div class="container">
-      <h2 class="arch-section-title">Variations</h2>
-
-      <p class="code-excerpt-desc">The sketches below illustrate four variations in pseudocode. For runnable Ruby with direction and load inputs, see the <a href="https://github.com/circtio/circt-rb/blob/main/gems/circt-components/lib/rhdl/hdl/sequential/counter.rb">workspace counter</a>.</p>
-
-      <div class="arch-columns">
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc"><strong>Up/Down Counter</strong> -- adds a direction control input. When <code>up</code> is high the counter increments; when low it decrements. The carry and borrow flags indicate overflow in each direction.</p>
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">up_down_counter.rb</span>
-            </div>
-            <pre tabindex="0"><code><span class="kw">class</span> <span class="type">UpDownCounter</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::SequentialComponent</span>
-  <span class="fn">input</span>  <span class="sym">:clk</span>, <span class="sym">:rst</span>, <span class="sym">:enable</span>
-  <span class="fn">input</span>  <span class="sym">:up</span>              <span class="cmt"># 1 = count up, 0 = count down</span>
-  <span class="fn">output</span> <span class="sym">:count</span>, <span class="key">width:</span> <span class="num">8</span>
-  <span class="fn">output</span> <span class="sym">:carry</span>, <span class="sym">:borrow</span>
-
-  <span class="fn">register</span> <span class="sym">:count_reg</span>, <span class="key">width:</span> <span class="num">8</span>,
-    <span class="key">clock:</span> <span class="sym">:clk</span>, <span class="key">reset:</span> <span class="sym">:rst</span>,
-    <span class="key">reset_value:</span> <span class="num">0</span>
-
-  <span class="fn">behavior</span> <span class="kw">do</span>
-    <span class="kw">if</span> rst
-      count_reg.<span class="fn">next</span> <span class="op">&lt;=</span> <span class="num">0</span>
-    <span class="kw">elsif</span> enable
-      count_reg.<span class="fn">next</span> <span class="op">&lt;=</span> <span class="fn">mux</span>(up,
-        count_reg <span class="op">+</span> <span class="num">1</span>,
-        count_reg <span class="op">-</span> <span class="num">1</span>)
-    <span class="kw">end</span>
-
-    count  <span class="op">&lt;=</span> count_reg
-    carry  <span class="op">&lt;=</span> enable <span class="op">&amp;</span> up <span class="op">&amp;</span>
-              count_reg.<span class="fn">eq?</span>(<span class="num">0xFF</span>)
-    borrow <span class="op">&lt;=</span> enable <span class="op">&amp;</span> <span class="op">~</span>up <span class="op">&amp;</span>
-              count_reg.<span class="fn">eq?</span>(<span class="num">0x00</span>)
-  <span class="kw">end</span>
-<span class="kw">end</span></code></pre>
-          </div>
-        </div>
-
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc"><strong>Loadable Counter</strong> -- adds a parallel load capability. When <code>load</code> is asserted, the counter is preset to the value on the <code>data</code> input rather than incrementing. This is essential for timer applications where you need to count from an arbitrary starting point.</p>
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">loadable_counter.rb</span>
-            </div>
-            <pre tabindex="0"><code><span class="kw">class</span> <span class="type">LoadableCounter</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::SequentialComponent</span>
-  <span class="fn">input</span>  <span class="sym">:clk</span>, <span class="sym">:rst</span>, <span class="sym">:enable</span>
-  <span class="fn">input</span>  <span class="sym">:load</span>            <span class="cmt"># Parallel load strobe</span>
-  <span class="fn">input</span>  <span class="sym">:data</span>, <span class="key">width:</span> <span class="num">8</span>  <span class="cmt"># Load value</span>
-  <span class="fn">output</span> <span class="sym">:count</span>, <span class="key">width:</span> <span class="num">8</span>
-  <span class="fn">output</span> <span class="sym">:carry</span>
-
-  <span class="fn">register</span> <span class="sym">:count_reg</span>, <span class="key">width:</span> <span class="num">8</span>,
-    <span class="key">clock:</span> <span class="sym">:clk</span>, <span class="key">reset:</span> <span class="sym">:rst</span>,
-    <span class="key">reset_value:</span> <span class="num">0</span>
-
-  <span class="fn">behavior</span> <span class="kw">do</span>
-    <span class="kw">if</span> rst
-      count_reg.<span class="fn">next</span> <span class="op">&lt;=</span> <span class="num">0</span>
-    <span class="kw">elsif</span> load
-      count_reg.<span class="fn">next</span> <span class="op">&lt;=</span> data  <span class="cmt"># Priority: load over enable</span>
-    <span class="kw">elsif</span> enable
-      count_reg.<span class="fn">next</span> <span class="op">&lt;=</span> count_reg <span class="op">+</span> <span class="num">1</span>
-    <span class="kw">end</span>
-
-    count <span class="op">&lt;=</span> count_reg
-    carry <span class="op">&lt;=</span> enable <span class="op">&amp;</span> count_reg.<span class="fn">eq?</span>(<span class="num">0xFF</span>)
-  <span class="kw">end</span>
-<span class="kw">end</span></code></pre>
-          </div>
-        </div>
-      </div>
-
-      <div class="arch-columns">
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc"><strong>Saturating Counter</strong> -- stops at the maximum value instead of wrapping around. Useful in branch predictors, signal processing, and any context where overflow would produce incorrect results. The <code>saturated</code> output flag indicates the counter has reached its maximum.</p>
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">saturating_counter.rb</span>
-            </div>
-            <pre tabindex="0"><code><span class="kw">class</span> <span class="type">SaturatingCounter</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::SequentialComponent</span>
-  <span class="fn">input</span>  <span class="sym">:clk</span>, <span class="sym">:rst</span>, <span class="sym">:enable</span>
-  <span class="fn">output</span> <span class="sym">:count</span>, <span class="key">width:</span> <span class="num">8</span>
-  <span class="fn">output</span> <span class="sym">:saturated</span>
-
-  <span class="fn">register</span> <span class="sym">:count_reg</span>, <span class="key">width:</span> <span class="num">8</span>,
-    <span class="key">clock:</span> <span class="sym">:clk</span>, <span class="key">reset:</span> <span class="sym">:rst</span>,
-    <span class="key">reset_value:</span> <span class="num">0</span>
-
-  <span class="fn">behavior</span> <span class="kw">do</span>
-    <span class="var">at_max</span> <span class="op">=</span> count_reg.<span class="fn">eq?</span>(<span class="num">0xFF</span>)
-
-    <span class="kw">if</span> rst
-      count_reg.<span class="fn">next</span> <span class="op">&lt;=</span> <span class="num">0</span>
-    <span class="kw">elsif</span> enable <span class="op">&amp;</span> <span class="op">~</span>at_max
-      count_reg.<span class="fn">next</span> <span class="op">&lt;=</span> count_reg <span class="op">+</span> <span class="num">1</span>
-    <span class="kw">end</span>
-
-    count     <span class="op">&lt;=</span> count_reg
-    saturated <span class="op">&lt;=</span> at_max
-  <span class="kw">end</span>
-<span class="kw">end</span></code></pre>
-          </div>
-        </div>
-
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc"><strong>Cascaded Counter</strong> -- chains two 8-bit counters to form a 16-bit counter. The carry output of the low byte drives the enable of the high byte, demonstrating hierarchical design composition in RHDL.</p>
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">counter_16bit.rb</span>
-            </div>
-            <pre tabindex="0"><code><span class="kw">class</span> <span class="type">Counter16</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::SequentialComponent</span>
-  <span class="fn">input</span>  <span class="sym">:clk</span>, <span class="sym">:rst</span>, <span class="sym">:enable</span>
-  <span class="fn">output</span> <span class="sym">:count</span>, <span class="key">width:</span> <span class="num">16</span>
-  <span class="fn">output</span> <span class="sym">:carry</span>
-
-  <span class="cmt"># Instantiate two 8-bit counters</span>
-  <span class="fn">component</span> <span class="sym">:low_byte</span>,  <span class="type">Counter</span>
-  <span class="fn">component</span> <span class="sym">:high_byte</span>, <span class="type">Counter</span>
-
-  <span class="fn">wire_map</span> <span class="kw">do</span>
-    <span class="cmt"># Low byte: enabled by external enable</span>
-    low_byte.<span class="fn">clk</span>    <span class="op">&lt;=</span> clk
-    low_byte.<span class="fn">rst</span>    <span class="op">&lt;=</span> rst
-    low_byte.<span class="fn">enable</span> <span class="op">&lt;=</span> enable
-
-    <span class="cmt"># High byte: enabled by low byte carry</span>
-    high_byte.<span class="fn">clk</span>    <span class="op">&lt;=</span> clk
-    high_byte.<span class="fn">rst</span>    <span class="op">&lt;=</span> rst
-    high_byte.<span class="fn">enable</span> <span class="op">&lt;=</span> low_byte.<span class="fn">carry</span>
-
-    <span class="cmt"># Concatenate outputs for 16-bit count</span>
-    count <span class="op">&lt;=</span> <span class="fn">concat</span>(high_byte.<span class="fn">count</span>,
-                     low_byte.<span class="fn">count</span>)
-    carry <span class="op">&lt;=</span> high_byte.<span class="fn">carry</span>
-  <span class="kw">end</span>
-<span class="kw">end</span></code></pre>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
+    <p>The <a href="/docs/components/sequential-logic">clocking guide</a> distinguishes asynchronous and synchronous reset. The <a href="/docs/tools/verification">verification guide</a> shows how to replay edge-by-edge expectations on compiled hardware.</p>
+  </div>
+</section>

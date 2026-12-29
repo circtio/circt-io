@@ -3,7 +3,7 @@
 <p>Start in Level 1. Hold the right arrow on the pad, or press Play and use the arrow keys. On the keyboard, Z and X are A and B.</p>
 
 <figure>
-  <circt-widget id="machine" demo="gameboy"></circt-widget>
+  <circt-widget id="machine" demo="gameboy" view="inspect"></circt-widget>
   <figcaption>A live simulation of the handwritten Ruby Game Boy design, compiled with Verilator to WebAssembly. The three scene buttons restore saved machine states. After that the cartridge code runs on the simulated CPU.</figcaption>
 </figure>
 
@@ -55,64 +55,46 @@
 
 <p>At frame 807, the top 120 rows still match perfectly. Then on frame 808, a cluster of 120 differences appears between columns 20 and 28 and rows 48 and 78.</p>
 
-<p>That seven-frame wait belongs to this scene, at this instant in the game. To understand what part the hardware plays, start at the other end of the experiment, with the button itself.</p>
+<h2>Make the first frame reproducible</h2>
 
-<h2>Eight buttons share four wires</h2>
+<p>Try the shorter experiment live. Select Level 1, then <button type="button" data-target="machine" data-control="trial" data-value="0">run one frame with no input</button> or <button type="button" data-target="machine" data-control="trial" data-value="1">run one frame holding Right</button>. Each trial restores the selected checkpoint, drives the switches until the next vertical blank and releases them. You can repeat the test with the menu and title checkpoints too.</p>
 
-<p>The Game Boy’s SM83 processor can read a byte at address <code>$FF00</code>. Only its low four bits report key presses. Right and A even share the same bit. How can a game tell them apart?</p>
+<p>The current image differs from the selected checkpoint at <strong><output data-target="machine" data-pin="changed">0</output> pixels</strong>. The board is at frame <output data-target="machine" data-pin="frame">801</output>, PC <output data-target="machine" data-pin="pc" data-format="hex">$108A</output>. The graph compares two runs at the same frame. This live count compares one run against its starting image. Those are distinct measurements. In general, subtracting the two counts won’t tell you where the two runs differ.</p>
 
-<p>In the circuit below, Right is down. Switch the processor’s selection from Directions to Actions. Right stays down, but the last bit the CPU sees flips from 0 to 1. Press A and it falls to 0 again.</p>
+<p>A saved screen alone can’t reproduce that first step. At Level 1 the machine is already <strong>57,332,728 dots</strong> into execution. The display’s line counter reads 148. The first advance to vertical blank costs 68,387 dots. Every subsequent advance in our recording costs 70,224. Starting either run at a different point on the line would compare two different moments in the game.</p>
 
-<figure class="gb-pad">
-  <div class="gb-panel">
-    <div class="gb-heading"><strong>CPU writes to $FF00</strong><span>0 = pressed</span></div>
-    <div class="gb-select" role="group" aria-label="CPU write to the joypad register">
-      <button type="button" data-select="32" aria-pressed="true">Directions <b>$20</b></button>
-      <button type="button" data-select="16" aria-pressed="false">Actions <b>$10</b></button>
-      <button type="button" data-select="0" aria-pressed="false">Both <b>$00</b></button>
-      <button type="button" data-select="48" aria-pressed="false">Neither <b>$30</b></button>
-    </div>
-    <div class="gb-matrix">
-      <div class="gb-row" role="group" aria-label="Direction switches" data-row="4">
-        <span>P14<b>0</b></span>
-        <button type="button" data-bit="3" aria-pressed="false">Down<b>1</b></button>
-        <button type="button" data-bit="2" aria-pressed="false">Up<b>1</b></button>
-        <button type="button" data-bit="1" aria-pressed="false">Left<b>1</b></button>
-        <button type="button" data-bit="0" aria-pressed="true">Right<b>0</b></button>
-      </div>
-      <div class="gb-row" role="group" aria-label="Action switches" data-row="5">
-        <span>P15<b>1</b></span>
-        <button type="button" data-bit="7" aria-pressed="false">Start<b>1</b></button>
-        <button type="button" data-bit="6" aria-pressed="false">Select<b>1</b></button>
-        <button type="button" data-bit="5" aria-pressed="false">B<b>1</b></button>
-        <button type="button" data-bit="4" aria-pressed="false">A<b>1</b></button>
-      </div>
-      <div class="gb-row gb-lines" aria-hidden="true">
-        <span>Out</span><b>1</b><b>1</b><b>1</b><b>0</b>
-      </div>
-    </div>
-    <div class="gb-heading gb-output" aria-live="polite" aria-atomic="true">
-      <span>Joystick <b data-joystick>$FE</b></span>
-      <span>CPU reads <b data-binary>11 10 1110</b> = <b data-hex>$EE</b></span>
-    </div>
-  </div>
-  <figcaption>An interactive model of the joypad logic in the Ruby design. Toggle any button to hold or release it. A dashed row is masked out. This diagram is independent of the live game.</figcaption>
-</figure>
+<h2>Connect the clock, buttons and display</h2>
 
-<p>Two conventions make this work. A pressed switch pulls its wire <em>low</em>. And writing a zero to bit 4 or bit 5 of <code>$FF00</code> selects a row, P14 or P15. A masked row supplies four ones. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gameboy.rb#L244-L262">top-level circuit</a> combines the rows one column at a time.</p>
+<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gameboy.rb#L113-L146">top-level Ruby component</a> instantiates a clock controller and the GB core. Here are the connections that let the board distribute a single system clock and independently decide which parts advance.</p>
 
-<pre><code>joy_din_computed &lt;= joy_dir_masked &amp; joy_btn_masked</code></pre>
+<pre><code>instance :speed_ctrl, SpeedControl
+instance :gb_core, GB
 
-<p>That single AND explains the ambiguity. Select Both and a zero on either row wins. The CPU can tell <em>somebody</em> pulled the last wire low. To learn who, it can select each row separately. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L573-L581">read circuit</a> puts two constant ones above the two selection bits and the four results. With just Right held, the two reads are <code>$EE</code> and <code>$DF</code>.</p>
+port :clk_sys =&gt; [:speed_ctrl, :clk_sys]
+port [:speed_ctrl, :ce] =&gt; :ce
+port :clk_sys =&gt; [:gb_core, :clk_sys]
+port :ce =&gt; [:gb_core, :ce]</code></pre>
 
-<p>The board can also request an interrupt when a sampled line falls from 1 to 0. Waking from <code>STOP</code> uses a <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L642-L648">separate test</a>. On a clock enable, any selected line held low wakes the CPU. In a <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/gameboy/hdl/clock_enable_spec.rb#L73-L88">small hardware test</a>, the CPU executes <code>STOP</code>. Driving the joystick to <code>$FE</code>, exactly our Right press, wakes it up.</p>
+<p>Inside the core, the <a href="/blog/game-boy-cpu/">SM83</a> fetches instructions from the cartridge and reads <a href="/blog/game-boy-joypad/">the selected switches</a> through <code>$FF00</code>. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L599-L604">video RAM write path</a> combines address selection, a write request, CPU enable and a grant from the PPU. A CPU write during the wrong part of a line can miss that grant. The <a href="/blog/game-boy-lcd/">pixel pipeline</a> later turns the contents of RAM into the two-bit shades we compare.</p>
 
-<h2>What happens in 70,224 dots?</h2>
+<pre><code>vram_write = sel_vram &amp; ~cpu_mreq_n &amp; ~cpu_wr_n &amp;
+             vram_cpu_allow &amp; ce_cpu &amp; ~dma_vram
+vram_wren_cpu &lt;= vram_write &amp; ~bank1</code></pre>
 
-<p>The cartridge program decides what to do with the input. Meanwhile, a separate <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L289-L295">video circuit</a> is drawing the picture one line at a time. It fetches rows of background tiles, considers sprites that overlap them and chooses a shade for each pixel.</p>
+<p>Several clocks can separate a key press, a poll, an update to game state and a visible change. Here the bottom strip changes early. The first cluster around the prince takes seven frames. The picture alone can locate that change, but it can’t tell us which instruction polled the pad.</p>
 
-<p>Look at one detail of the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/ppu/video.rb#L339-L355">pixel mixer</a>. A sprite pixel with color index zero is transparent. A background pixel with index zero can still be visible. The circuit has to decide which pixel wins <em>before</em> it can look up a shade in the appropriate palette.</p>
+<h2>Keep input timing independent of the browser</h2>
 
-<p>A complete picture has 160 × 144 visible pixels. But a whole frame takes <strong>456 × 154 = 70,224</strong> units of display time, called dots. A line includes time to look for sprites and fetch data. The last ten lines are vertical blank. The saved state starts partway through a frame, so our first advance took 68,387 dots. Each of the next 29 took 70,224.</p>
+<p>A quick tap can end before a game polls the joypad. During live play the controller keeps short taps active for at least two frames and one line, or <code>456 × 309</code> simulated dots. The one-frame trials bypass that extension. They apply the input before the first clock, which gives the same stimulus on a phone and on a fast workstation.</p>
 
-<p>That gives us two different tests. For exact timing, the <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/gameboy/hdl/ppu/scanout_spec.rb#L9-L24">LCD test</a> feeds the board a striped pattern and checks every pixel of two consecutive frames. For playability, we can replay a button press and compare the pictures. A test that stopped at the first changed pixel would have declared success six frames before the first visible change around the prince.</p>
+<p>The <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/gameboy/import/gameplay_spec.rb#L99-L132">gameplay regression</a> also schedules inputs by simulated time. A hardware test can check the cycle count, register state and a digest of an entire framebuffer. When a digest changes, comparing pixels by region helps narrow the investigation to a particular tile row or sprite.</p>
+
+<h2>Write a program with a known reaction time</h2>
+
+<p>We can shorten the experiment to 141 dots by controlling the software. This nine-byte boot program reads P1, writes that byte straight to the background palette, then turns on the LCD. It uses the cleared tile at index zero. The first two bits of the palette therefore determine the first shade.</p>
+
+<p>With both rows selected, P1 reads <code>$CF</code> when idle and <code>$CE</code> with Right held. Expect shade 3 in the first run and 2 in the second. The test below starts two fresh boards from the same reset state and checks that their first eight valid pixels arrive on identical dots. It needs no external game data.</p>
+
+{{lab}}
+
+<p>Both machines emit their first pixel at dot 134. Try the same experiment with Left, input <code>0xFD</code>. Which two bits of P1 reach the palette? The timing invariant should still hold, even though the expected shade has changed.</p>

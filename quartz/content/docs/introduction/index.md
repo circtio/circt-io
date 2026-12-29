@@ -1,11 +1,12 @@
 ---
-title: Introduction
+title: "Introduction"
 ---
 
-The [CIRCT workspace](https://github.com/circtio/circt-workspace) connects hardware descriptions to compilers and simulators. Start with a design you can change.
+A Ruby component describes a piece of hardware. A testbench changes its inputs and observes the result. These guides follow that distinction from the first signal to an imported module.
 
-- [What is CIRCT?](./what-is-circt) follows a design from source through MLIR to a simulator.
-- [Why Ruby for hardware?](./why-ruby-for-hardware) builds two counters with one function.
-- [Ruby and traditional HDLs](./circt-vs-traditional-hdl) imports an eight-bit Verilog multiplexer into Ruby and compiles the result again.
+- [What is CIRCT?](./what-is-circt) maps a software test loop to a circuit, a simulator and a clock.
+- [Why Ruby for hardware?](./why-ruby-for-hardware) generates two different circuits with one method and checks where each wraps.
+- [Ruby and traditional HDLs](./circt-vs-traditional-hdl) exports a selector, reads it back and checks all its inputs.
+- [Migrating from RHDL](./migration) identifies which interfaces changed and which older names still work.
 
-For a running system, [follow a button press through a Game Boy](https://circt.io/blog/game-boy/).
+To run the examples, start with [Getting started](../installation/getting-started). To work in a browser, follow [the foundations series](https://circt.io/blog/series/foundations/).

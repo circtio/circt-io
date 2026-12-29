@@ -1,0 +1,64 @@
+<p>Imagine reading a memory-mapped register that changes as you read it. The address is stable. The byte is 152 when the bus becomes active and 153 one clock later. Which value belongs in the accumulator?</p>
+
+<p>To answer that, we’ll build a read on the SM83, the Game Boy’s eight-bit CPU. First, start with three bytes that stay put. A small boot program begins with <code>$21 $00 $80</code>. The dollar sign marks hexadecimal. Together those bytes mean <code>LD HL,$8000</code>, an instruction that points the H and L registers at video memory.</p>
+
+<figure>
+  <circt-widget id="machine" demo="gameboy" view="inspect" preset="fetch"></circt-widget>
+  <figcaption>The handwritten Game Boy board runs in WebAssembly. It starts just after the first instruction. Choose Reset vector and step a dot at a time. The short boot program and loop in the cartridge slot are test fixtures.</figcaption>
+</figure>
+
+<h2>Separate the instruction from its operands</h2>
+
+<p>In this simulation one dot advances the board clock once. Each enabled CPU clock moves through one timing state, T1 through T4. Four of those states make a machine cycle. Our instruction needs three machine cycles, one per byte. The first cycle, M1, fetches the opcode. M2 and M3 read the low and high bytes of the address.</p>
+
+<p>Go to <button type="button" data-target="machine" data-control="seek" data-value="1">dot 1</button>. The processor is in T2. The boot ROM already presents <code>$21</code>, but the instruction register still contains zero. <button type="button" data-target="machine" data-control="dots" data-value="1">Advance one dot</button>. The instruction register now holds the opcode. The program counter still points at the same byte.</p>
+
+<figure class="gb-fetch">
+  <div class="sys-panel">
+    <div class="sys-row">
+      <label for="gb-clock">Replay dots 0–12</label>
+      <span>Board dot <output data-target="machine" data-pin="ticks">12</output></span>
+    </div>
+    <div class="gb-cycles" role="group" aria-label="Replay through a complete machine cycle">
+      <button type="button" data-target="machine" data-control="seek" data-value="4" aria-pressed="false"><span>M1 <strong>$21</strong></span><span aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>
+      <button type="button" data-target="machine" data-control="seek" data-value="8" aria-pressed="false"><span>M2 <strong>$00</strong></span><span aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>
+      <button type="button" data-target="machine" data-control="seek" data-value="12" aria-pressed="true"><span>M3 <strong>$80</strong></span><span aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>
+    </div>
+    <input id="gb-clock" type="range" min="0" max="12" step="1" value="12" data-target="machine" data-control="seek">
+    <dl>
+      <div><dt>Next phase</dt><dd>M<span data-target="machine" data-pin="debug_m_cycle">1</span> T<span data-target="machine" data-pin="debug_t_state">1</span></dd></div>
+      <div><dt>Opcode IR</dt><dd data-target="machine" data-pin="debug_ir" data-format="hex">$21</dd></div>
+      <div><dt>Counter PC</dt><dd data-target="machine" data-pin="pc" data-format="hex">$0003</dd></div>
+      <div><dt>H and L</dt><dd><span data-target="machine" data-pin="debug_h" data-format="hex">$80</span> <span data-target="machine" data-pin="debug_l" data-format="hex">$00</span></dd></div>
+    </dl>
+  </div>
+  <figcaption>Each segment represents one completed dot of the first instruction. Click a byte to finish reading it or drag through the individual edges. The values below the slider are live pins from the board above.</figcaption>
+</figure>
+
+<p>The first increment of PC happens at dot 3. The other increments come at dots 7 and 11. H changes to <code>$80</code> at dot 11, and by dot 12 we’re back at M1 T1 for the next instruction. That extra dot matters when the clock enable can freeze the machine mid-instruction.</p>
+
+<h2>Which edge owns the byte?</h2>
+
+<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/cpu/sm83.rb#L1329-L1346">SM83 register updates</a> give the opcode and data separate sampling rules. Here are the two assignments that matter for a normal read.</p>
+
+<pre><code>di_hold &lt;= mux(clken &amp; (t_state == lit(3, width: 3)), data_in, di_hold)
+
+ir &lt;= mux(clken &amp; (m_cycle == lit(1, width: 3)) &amp; (t_state == lit(2, width: 3)),
+          mux(halt_ff | locked | int_cycle, lit(0x00, width: 8), data_in),
+          ir)</code></pre>
+
+<p>Inside a sequential block, both right-hand sides see the state <em>before</em> the edge. With the clock enabled, M1 T2 selects the live byte for IR. That’s why you first see the new opcode while the display reads T3. At the end of T3, <code>di_hold</code> captures the final input. A <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/cpu/sm83.rb#L262-L269">second selector</a> lets the datapath use the live input during T3 and the held byte afterward.</p>
+
+<h2>Hand the bus to the cartridge</h2>
+
+<p>Those ROM pins can be misleading. The boot ROM and cartridge can both drive their own output wires, even when only one supplies the CPU. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L558-L571">read multiplexer</a> decides which value reaches the core. A write to <code>$FF50</code> <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L653-L657">disables the boot mapping</a>.</p>
+
+<p><button type="button" data-target="machine" data-control="seek" data-value="569">Replay to dot 569</button>. The cartridge now supplies <code>$18</code> at <code>$0100</code>. <button type="button" data-target="machine" data-control="dots" data-value="4">Advance four dots</button> and it supplies <code>$FE</code> at <code>$0101</code>. This pair encodes a relative jump by −2. The CPU adds that displacement to <code>$0102</code> and returns to <code>$0100</code>. It can stay in that loop while the display scans out an entire frame.</p>
+
+<h2>Make the register change during a read</h2>
+
+<p>Now swap the stable memory for a controlled input. The Ruby test drives the SM83 directly. Load <code>$FF44</code>, the address of the display’s line counter, into HL, then issue <code>LD A,(HL)</code>. The suffix <code>_n</code> means a pin is active when low. Check that the CPU has asserted <code>rd_n</code> before changing the byte from 152 to 153.</p>
+
+{{lab}}
+
+<p>Move the 153 one pulse later and the assertion will fail. By then the chip has sampled 152. This is the boundary the <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/gameboy/hdl/cpu/sm83_bus_spec.rb#L331-L344">bus regression</a> protects. In the next chapter we’ll <a href="/blog/game-boy-joypad/">hold the CPU at T1</a> until a button press lets it continue.</p>

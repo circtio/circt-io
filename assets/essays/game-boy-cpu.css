@@ -1,0 +1,29 @@
+@import url('./systems.css');
+.essay .gb-fetch .gb-cycles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(6px, 2cqi, 15px);
+  margin-top: 16px;
+}
+.essay .gb-fetch .gb-cycles button {
+  display: grid;
+  justify-content: stretch;
+  gap: 9px;
+  text-align: left;
+  font-size: clamp(12px, 2.3cqi, 15px);
+  padding: clamp(7px, 1.7cqi, 13px);
+}
+.essay .gb-fetch button > span:first-child {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.essay .gb-fetch button > span:last-child {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+}
+.essay .gb-fetch i { background: var(--line); height: 11px; border-radius: 2px; }
+.essay .gb-fetch i[data-done] { background: var(--blue); }
+.essay .gb-fetch input { width: 100%; cursor: ew-resize; min-height: 36px; margin: 2px 0 0; }

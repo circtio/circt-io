@@ -1,130 +1,62 @@
 <header class="essay-head">
   <div class="crumb"><a href="/docs/">Docs</a> <span>/</span> Systems</div>
-  <div class="chip-label" aria-hidden="true">Apple ][</div>
   <h1>Apple II</h1>
-  <p>Full system emulation with 6502 CPU, 48KB RAM, text and hi-res graphics video modes, Disk II controller with WOZ image support, keyboard input, and piezo speaker.</p>
-  <div class="showcase-tags"><span>6502 CPU</span><span>48KB RAM</span><span>Text Mode</span><span>Lo-Res</span><span>Hi-Res</span><span>Disk II</span><span>Keyboard</span><span>Speaker</span></div>
-  <a class="text-link" href="/blog/apple-ii/">Explore the Apple II text display <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
+  <p>A key press becomes a serial frame, a latched byte and finally a character in memory. Two reads of the same address reveal how the CPU acknowledges the event.</p>
+  <div class="showcase-tags"><span>Keyboard</span><span>Text page</span><span>6502</span></div>
+  <a class="text-link" href="/blog/series/apple-ii/">Follow the Apple II series <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
 </header>
 
-  <section class="arch-section">
-    <div class="container">
-      <h2 class="arch-section-title">System Architecture</h2>
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">What changed between two reads?</h2>
+    <p>Choose A, B or 2. The keyboard controller translates an incoming scan code and sets a strobe. The CPU reads <code>$C000</code>, stores the byte at <code>$0400</code> and touches <code>$C010</code> to acknowledge the key. A second read reaches <code>$0401</code>.</p>
+    <p>Compare bit 7 of the two stored bytes. The first reading includes a new-key indication. The second comes after the strobe has cleared.</p>
+    <div data-lab="apple2" data-preset="keyboard"></div>
+  </div>
+</section>
 
-      <div class="arch-diagram">
-        <div class="arch-diagram-row">
-          <div class="arch-block accent">
-            <h3>6502 CPU</h3>
-            <p>1.023 MHz processor</p>
-          </div>
-          <div class="arch-connector">&harr;</div>
-          <div class="arch-block">
-            <h3>MMU</h3>
-            <p>Memory mapping, bank switching</p>
-          </div>
-          <div class="arch-connector">&harr;</div>
-          <div class="arch-block">
-            <h3>48KB RAM</h3>
-            <p>Main memory + aux banks</p>
-          </div>
-        </div>
-        <div class="arch-connector-v">&darr;</div>
-        <div class="arch-bus">
-          <div class="arch-bus-label">system bus</div>
-        </div>
-        <div class="arch-connector-v">&darr;</div>
-        <div class="arch-diagram-row">
-          <div class="arch-block">
-            <h3>Video Generator</h3>
-            <p>Text, Lo-Res, Hi-Res modes</p>
-          </div>
-          <div class="arch-connector">&harr;</div>
-          <div class="arch-block">
-            <h3>Keyboard</h3>
-            <p>$C000 latch + strobe</p>
-          </div>
-          <div class="arch-connector">&harr;</div>
-          <div class="arch-block">
-            <h3>Disk II</h3>
-            <p>Stepper motor, WOZ images</p>
-          </div>
-          <div class="arch-connector">&harr;</div>
-          <div class="arch-block">
-            <h3>Speaker</h3>
-            <p>$C030 toggle, 1-bit</p>
-          </div>
-        </div>
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Locate every visible text cell</h2>
+    <p>Rows are interleaved on the 1 KiB text page. A Ruby address calculation can predict exactly which screen position a trace should show. This test checks uniqueness, bounds and three known row starts.</p>
+    <p>Set up the <a href="/docs/installation/getting-started">workspace</a>. Save <code>text_cells.rb</code> at the workspace root and run <code>RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib text_cells.rb</code>.</p>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-filename">text_cells.rb</span>
+        <button type="button" data-copy-text>
+          <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg>
+          <span aria-live="polite">Copy Ruby</span>
+        </button>
       </div>
+      <pre tabindex="0" role="region" aria-label="text_cells.rb"><code data-ruby="minimal">def cell(row, column)
+  0x0400 + (row &amp; 7) * 0x80 + (row &gt;&gt; 3) * 0x28 + column
+end
 
-      <h2 class="arch-section-title">Specifications</h2>
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Specifications">
-      <table class="spec-table">
-        <tr><th scope="col">Subsystem</th><th scope="col">Details</th></tr>
-        <tr><td>CPU</td><td>MOS 6502 @ 1.023 MHz (NTSC timing)</td></tr>
-        <tr><td>Memory</td><td>48KB main RAM, 12KB ROM (Monitor + Applesoft BASIC)</td></tr>
-        <tr><td>Video: Text</td><td>40x24 characters, normal and inverse</td></tr>
-        <tr><td>Video: Lo-Res</td><td>40x48 blocks, 16 colors</td></tr>
-        <tr><td>Video: Hi-Res</td><td>280x192 pixels, 6 colors (artifact coloring)</td></tr>
-        <tr><td>Storage</td><td>Disk II controller, 140KB 5.25" floppies, WOZ format</td></tr>
-        <tr><td>Input</td><td>ASCII keyboard with $C000 data latch, $C010 strobe</td></tr>
-        <tr><td>Audio</td><td>1-bit speaker toggle at $C030</td></tr>
-        <tr><td>I/O slots</td><td>8 expansion slots ($C100-$C7FF ROM, $C080-$C0FF soft switches)</td></tr>
-      </table>
-      </div>
-
-      <h2 class="arch-section-title">RHDL Implementation</h2>
-      <div class="arch-columns">
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc">The system bus connects the CPU to memory and I/O devices through memory-mapped soft switches in the $C000-$C0FF range.</p>
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">apple2.rb</span>
-            </div>
-            <pre tabindex="0"><code><span class="kw">class</span> <span class="type">Apple2</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::SequentialComponent</span>
-  <span class="fn">input</span>  <span class="sym">:clk</span>, <span class="sym">:rst</span>
-  <span class="fn">input</span>  <span class="sym">:key_data</span>,  <span class="key">width:</span> <span class="num">7</span>
-  <span class="fn">input</span>  <span class="sym">:key_strobe</span>
-  <span class="fn">output</span> <span class="sym">:video_out</span>, <span class="key">width:</span> <span class="num">8</span>
-  <span class="fn">output</span> <span class="sym">:spkr_out</span>
-
-  <span class="fn">subcomponent</span> <span class="sym">:cpu</span>,   <span class="type">MOS6502</span>
-  <span class="fn">subcomponent</span> <span class="sym">:ram</span>,   <span class="type">RAM48K</span>
-  <span class="fn">subcomponent</span> <span class="sym">:rom</span>,   <span class="type">ROM12K</span>
-  <span class="fn">subcomponent</span> <span class="sym">:video</span>, <span class="type">VideoGenerator</span>
-  <span class="fn">subcomponent</span> <span class="sym">:disk</span>,  <span class="type">DiskII</span>
-  <span class="fn">subcomponent</span> <span class="sym">:kbd</span>,   <span class="type">Keyboard</span>
-
-  <span class="fn">wire</span> <span class="sym">:addr</span>, <span class="key">width:</span> <span class="num">16</span>
-  <span class="fn">wire</span> <span class="sym">:data</span>, <span class="key">width:</span> <span class="num">8</span>
-  <span class="fn">wire</span> <span class="sym">:rw</span>
-
-  <span class="fn">behavior</span> <span class="kw">do</span>
-    <span class="cmt"># Memory map</span>
-    data <span class="op">&lt;=</span> <span class="fn">case_select</span>(addr[<span class="num">15</span>..<span class="num">12</span>], {
-      <span class="num">0x0</span>..<span class="num">0xB</span> <span class="op">=&gt;</span> ram.data_out,
-      <span class="num">0xC</span>       <span class="op">=&gt;</span> <span class="fn">io_read</span>(addr),
-      <span class="num">0xD</span>..<span class="num">0xF</span> <span class="op">=&gt;</span> rom.data_out,
-    })
-  <span class="kw">end</span>
-<span class="kw">end</span></code></pre>
-          </div>
-        </div>
-
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc">The <a href="/blog/apple-ii/">Apple II text screen</a> displays 960 characters from a 1 KiB page. Each 128-byte block holds three lines of 40 characters and leaves eight bytes off-screen. The first block holds lines 1, 9 and 17. This Ruby helper computes the same page-one addresses as the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/timing_generator.rb#L154-L172">timing generator</a>, counting rows and columns from zero.</p>
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">text_address.rb</span>
-            </div>
-            <pre tabindex="0"><code><span class="kw">def</span> <span class="fn">text_address</span>(row, column)
-  <span class="num">0x0400</span> + (row % <span class="num">8</span>) * <span class="num">0x80</span> + (row / <span class="num">8</span>) * <span class="num">40</span> + column
-<span class="kw">end</span>
-
-<span class="fn">text_address</span>(<span class="num">0</span>, <span class="num">39</span>) <span class="cmt"># $0427, end of line 1</span>
-<span class="fn">text_address</span>(<span class="num">8</span>,  <span class="num">0</span>) <span class="cmt"># $0428, start of line 9</span>
-<span class="fn">text_address</span>(<span class="num">1</span>,  <span class="num">0</span>) <span class="cmt"># $0480, start of line 2</span></code></pre>
-          </div>
-        </div>
-      </div>
+visible = 24.times.flat_map do |row|
+  40.times.map { |column| cell(row, column) }
+end
+raise 'alias' unless visible.uniq.size == 960
+raise 'outside text page' unless visible.all? { |a| a.between?(0x0400, 0x07ff) }
+raise 'row order' unless [0, 1, 8].map { |r| cell(r, 0) } == [0x400, 0x480, 0x428]
+puts 1024 - visible.size</code></pre>
     </div>
-  </section>
+    <p>There are 960 visible bytes and 64 other locations in the page. A program incrementing a pointer across the page encounters these gaps and rows in a different order from the display scan.</p>
+  </div>
+</section>
+
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Trace the memory map</h2>
+    <div class="table-scroll" role="region" tabindex="0" aria-label="Trace the memory map">
+      <table class="spec-table">
+        <tr><th scope="col">Location</th><th scope="col">Role</th></tr>
+        <tr><td>$0400–$07FF</td><td>First text page</td></tr>
+        <tr><td>$C000</td><td>Read latched key and strobe</td></tr>
+        <tr><td>$C010</td><td>Clear key strobe</td></tr>
+        <tr><td>$C030</td><td>Toggle the speaker switch</td></tr>
+        <tr><td>$C051</td><td>Select text display</td></tr>
+      </table>
+    </div>
+    <p>Continue with the <a href="/docs/showcase/apple-ii-system#read-a-glyph-locally">character ROM test</a> or <a href="/simulator/?runner=apple2">open the full system</a> to follow the CPU and display sharing memory.</p>
+  </div>
+</section>

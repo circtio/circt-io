@@ -1,257 +1,78 @@
 <header class="essay-head">
   <div class="crumb"><a href="/docs/">Docs</a> <span>/</span> Architecture</div>
-  <h1>Architecture Overview</h1>
-  <p>CIRCT IR is the central intermediate representation that connects all frontends to all backends. RHDL lowers to it, existing Verilog and VHDL import to it, and multiple execution targets compile from it.</p>
-  <div class="showcase-tags"><span>CIRCT IR</span><span>MLIR</span><span>Verilator</span><span>Arcilator</span><span>Rust Backend</span></div>
-  <a class="text-link" href="/docs/architecture/">Read the architecture guide <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
+  <h1>How a Ruby circuit becomes hardware</h1>
+  <p>One component can supply a testbench, a schematic and an HDL export. The verified design keeps the top module and its pin types consistent across those consumers.</p>
+  <div class="showcase-tags"><span>Ruby</span><span>MLIR</span><span>Simulation</span><span>Synthesis</span></div>
+  <a class="text-link" href="/docs/architecture/">Explore the compiler <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
 </header>
 
-  <section class="arch-section">
-    <div class="container">
-      <h2 class="arch-section-title">Compilation Pipeline</h2>
-
-      <div class="arch-diagram">
-        <!-- Row 1: Frontends converging to CIRCT IR -->
-        <div class="arch-diagram-row">
-          <div class="arch-block">
-            <h3>RHDL</h3>
-            <p>Ruby hardware description language</p>
-          </div>
-          <div class="arch-connector">&rarr;</div>
-          <div class="arch-block accent">
-            <h3>CIRCT IR</h3>
-            <p>Central intermediate representation (MLIR-based)</p>
-          </div>
-          <div class="arch-connector">&larr;</div>
-          <div class="arch-block">
-            <h3>Verilog / VHDL</h3>
-            <p>Import existing HDL designs</p>
-          </div>
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Separate construction from execution</h2>
+    <p>A software build can specialize an implementation before runtime. The hardware equivalent is elaboration. A width of five determines how many bits a circuit contains. A value of five is one possible input to that circuit.</p>
+    <div class="arch-diagram">
+      <div class="arch-diagram-row">
+        <div class="arch-block">
+          <h3>Source</h3>
+          <p>Ruby class, loaded instance or HDL</p>
         </div>
-
-        <!-- Arrows down -->
-        <div class="arch-connector-v">&darr; &darr; &darr;</div>
-
-        <!-- Row 2: Three output backends -->
-        <div class="arch-diagram-row">
-          <div class="arch-block">
-            <h3>Normalized Verilog</h3>
-            <p>Verilator simulation</p>
-          </div>
-          <div class="arch-block">
-            <h3>Arc</h3>
-            <p>Arcilator cycle-accurate simulation</p>
-          </div>
-          <div class="arch-block">
-            <h3>Rust Compilation</h3>
-            <p>Native execution via Rust compiler</p>
-          </div>
+        <div class="arch-connector" aria-hidden="true">→</div>
+        <div class="arch-block accent">
+          <h3>Verified design</h3>
+          <p>Typed ports, modules and wiring</p>
         </div>
-      </div>
-
-      <!-- CIRCT IR Section -->
-      <h2 class="arch-section-title">CIRCT IR &mdash; The Central Hinge</h2>
-      <div class="arch-columns">
-        <div>
-          <p class="arch-detail-text">CIRCT IR is the pivotal intermediate representation in the compilation pipeline. Built on MLIR (Multi-Level Intermediate Representation), it provides a modular, composable framework for representing hardware at multiple levels of abstraction.</p>
-          <p class="arch-detail-text">All design sources &mdash; whether written in RHDL's Ruby DSL or imported from existing Verilog/VHDL &mdash; converge into this single canonical form. From there, the IR can be lowered through progressive transformation passes to any supported backend.</p>
-          <p class="arch-detail-text">This hub-and-spoke model means adding a new frontend or backend requires only implementing a single translation, rather than N&times;M pairwise conversions.</p>
+        <div class="arch-connector" aria-hidden="true">→</div>
+        <div class="arch-block">
+          <h3>Consumer</h3>
+          <p>Session, schematic, netlist or Verilog</p>
         </div>
-        <div>
-          <div class="table-scroll" role="region" tabindex="0" aria-label="CIRCT IR &mdash; The Central Hinge">
-          <table class="spec-table">
-            <tr><th scope="col">Property</th><th scope="col">Detail</th></tr>
-            <tr><td>Foundation</td><td>MLIR (Multi-Level IR) / LLVM</td></tr>
-            <tr><td>Dialects</td><td>HW, Comb, Seq, SV, FIRRTL, Arc</td></tr>
-            <tr><td>Inputs</td><td>RHDL lowering, Verilog import, VHDL import</td></tr>
-            <tr><td>Outputs</td><td>Verilator, Arcilator, Rust native</td></tr>
-            <tr><td>Passes</td><td>Canonicalization, CSE, DCE, lowering</td></tr>
-            <tr><td>Verification</td><td>Built-in IR validation at every stage</td></tr>
-          </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- Frontend: RHDL -->
-      <h2 class="arch-section-title">Frontend: RHDL Lowering</h2>
-      <div class="arch-columns">
-        <div>
-          <p class="arch-detail-text">RHDL provides a high-level Ruby DSL for hardware design. When a design is compiled, the Ruby AST is analyzed and progressively lowered through several stages:</p>
-          <p class="arch-detail-text"><strong>Ruby DSL</strong> &rarr; <strong>RTL model</strong> &rarr; <strong>Gate-level netlist</strong> &rarr; <strong>CIRCT IR</strong></p>
-          <p class="arch-detail-text">The lowering process preserves the designer's intent while transforming high-level constructs (state machines, memory abstractions, behavioral blocks) into concrete hardware operations that map directly to CIRCT's HW and Comb dialects.</p>
-          <p class="arch-detail-text">Ruby's metaprogramming makes it possible to express complex parameterized designs concisely, while the lowering pipeline ensures the generated IR is efficient and correct.</p>
-        </div>
-        <div class="code-excerpt">
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">lowering pipeline</span>
-              <span class="code-badge">Conceptual</span>
-            </div>
-            <pre tabindex="0"><code><span class="cmt"># 1. Ruby DSL (source)</span>
-<span class="kw">class</span> <span class="type">Counter</span> <span class="op">&lt;</span> <span class="type">SequentialComponent</span>
-  <span class="fn">output</span> <span class="sym">:count</span>, <span class="key">width:</span> <span class="num">8</span>
-  <span class="fn">sequential</span> { count <span class="op">&lt;=</span> count <span class="op">+</span> <span class="num">1</span> }
-<span class="kw">end</span>
-
-<span class="cmt"># 2. RTL model (internal)</span>
-<span class="cmt">#    register(count, 8) + adder(count, 1)</span>
-
-<span class="cmt"># 3. CIRCT IR (output)</span>
-<span class="cmt">#    hw.module @Counter</span>
-<span class="cmt">#      %c1 = hw.constant 1 : i8</span>
-<span class="cmt">#      %add = comb.add %count, %c1</span>
-<span class="cmt">#      %reg = seq.compreg %add, %clk</span></code></pre>
-          </div>
-        </div>
-      </div>
-
-      <!-- Frontend: Verilog/VHDL Import -->
-      <h2 class="arch-section-title">Frontend: Verilog / VHDL Import</h2>
-      <div class="arch-columns">
-        <div>
-          <p class="arch-detail-text">Existing Verilog and VHDL designs can be imported directly into CIRCT IR using CIRCT's parsing infrastructure. This allows legacy or third-party IP blocks to participate in the same compilation pipeline as RHDL designs.</p>
-          <p class="arch-detail-text">The importer handles SystemVerilog constructs including modules, interfaces, always blocks, and generate statements, mapping them to corresponding CIRCT dialect operations.</p>
-          <p class="arch-detail-text">This import capability means teams can incrementally adopt RHDL &mdash; wrapping existing Verilog IP in Ruby testbenches, or mixing hand-written HDL modules with RHDL-generated components in the same design hierarchy.</p>
-        </div>
-        <div>
-          <div class="table-scroll" role="region" tabindex="0" aria-label="Frontend: Verilog / VHDL Import">
-          <table class="spec-table">
-            <tr><th scope="col">Import Feature</th><th scope="col">Support</th></tr>
-            <tr><td>Verilog modules</td><td>Full structural and behavioral</td></tr>
-            <tr><td>SystemVerilog</td><td>Subset (interfaces, always_ff/comb)</td></tr>
-            <tr><td>VHDL entities</td><td>Entity/architecture mapping</td></tr>
-            <tr><td>Parameterized modules</td><td>Via CIRCT's type system</td></tr>
-            <tr><td>IP integration</td><td>Black-box and wrapper support</td></tr>
-            <tr><td>Testbench interop</td><td>Mixed RHDL + HDL simulation</td></tr>
-          </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- Backend: Verilator -->
-      <h2 class="arch-section-title">Backend: Verilator (Normalized Verilog)</h2>
-      <div class="arch-columns">
-        <div>
-          <p class="arch-detail-text">The Verilator backend lowers CIRCT IR to normalized, Verilator-compatible Verilog. CIRCT's ExportVerilog pass generates clean SystemVerilog with specific workarounds for Verilator compatibility:</p>
-          <ul class="arch-detail-list">
-            <li>Local variables are avoided (disallowLocalVariables option)</li>
-            <li>Location info is formatted for Verilator's parser</li>
-            <li>Wire declarations are hoisted to module scope</li>
-            <li>Expressions are simplified to avoid Verilator limitations</li>
-          </ul>
-          <p class="arch-detail-text">The resulting Verilog is then compiled by Verilator into a C++ simulation model, providing fast cycle-accurate simulation with VCD waveform output.</p>
-        </div>
-        <div class="code-excerpt">
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">verilator output</span>
-              <span class="code-badge">Generated</span>
-            </div>
-            <pre tabindex="0"><code><span class="cmt">// Normalized Verilog for Verilator</span>
-<span class="kw">module</span> <span class="type">Counter</span> (
-  <span class="kw">input</span>        <span class="var">clk</span>,
-  <span class="kw">input</span>        <span class="var">rst</span>,
-  <span class="kw">output</span> [<span class="num">7</span>:<span class="num">0</span>] <span class="var">count</span>
-);
-  <span class="kw">reg</span> [<span class="num">7</span>:<span class="num">0</span>] <span class="var">_count_reg</span>;
-  <span class="kw">wire</span> [<span class="num">7</span>:<span class="num">0</span>] <span class="var">_count_next</span>;
-
-  <span class="kw">assign</span> <span class="var">_count_next</span> = <span class="var">_count_reg</span> + <span class="num">8'h1</span>;
-  <span class="kw">assign</span> <span class="var">count</span> = <span class="var">_count_reg</span>;
-
-  <span class="kw">always</span> @(<span class="kw">posedge</span> <span class="var">clk</span>) <span class="kw">begin</span>
-    <span class="kw">if</span> (<span class="var">rst</span>)
-      <span class="var">_count_reg</span> &lt;= <span class="num">8'h0</span>;
-    <span class="kw">else</span>
-      <span class="var">_count_reg</span> &lt;= <span class="var">_count_next</span>;
-  <span class="kw">end</span>
-<span class="kw">endmodule</span></code></pre>
-          </div>
-        </div>
-      </div>
-
-      <!-- Backend: Arcilator -->
-      <h2 class="arch-section-title">Backend: Arcilator (Arc Simulation)</h2>
-      <div class="arch-columns">
-        <div>
-          <p class="arch-detail-text">Arcilator is CIRCT's native cycle-accurate hardware simulator. Instead of generating Verilog as an intermediate step, it transforms CIRCT IR into register-to-register transfer arcs and compiles them directly to machine code via LLVM.</p>
-          <p class="arch-detail-text">This approach eliminates the overhead of Verilog generation and parsing, producing simulation performance comparable to or better than Verilator for many designs.</p>
-          <ul class="arch-detail-list">
-            <li>Direct CIRCT IR to LLVM lowering via the Arc dialect</li>
-            <li>Cycle-accurate simulation without Verilog intermediary</li>
-            <li>Supports lockstep comparison with Verilator for verification</li>
-            <li>Works with all frontends that fully lower to CIRCT core dialects</li>
-          </ul>
-        </div>
-        <div>
-          <div class="table-scroll" role="region" tabindex="0" aria-label="Backend: Arcilator (Arc Simulation)">
-          <table class="spec-table">
-            <tr><th scope="col">Property</th><th scope="col">Detail</th></tr>
-            <tr><td>IR dialect</td><td>Arc (register-transfer arcs)</td></tr>
-            <tr><td>Compilation</td><td>CIRCT IR &rarr; Arc &rarr; LLVM IR &rarr; native</td></tr>
-            <tr><td>Simulation model</td><td>Cycle-accurate, event-driven</td></tr>
-            <tr><td>Performance</td><td>Comparable to Verilator</td></tr>
-            <tr><td>Waveform output</td><td>VCD trace support</td></tr>
-            <tr><td>Verification</td><td>Lockstep mode with Verilator</td></tr>
-          </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- Backend: Rust Compiler -->
-      <h2 class="arch-section-title">Backend: Rust Compiler (Native Execution)</h2>
-      <div class="arch-columns">
-        <div>
-          <p class="arch-detail-text">The Rust compiler backend takes CIRCT IR and generates Rust code that can be compiled natively by rustc. This provides several unique advantages:</p>
-          <ul class="arch-detail-list">
-            <li>Native Rust integration &mdash; simulated hardware can be called directly from Rust test harnesses</li>
-            <li>WebAssembly target &mdash; compile to WASM for in-browser simulation and testing</li>
-            <li>Memory safety guarantees from the Rust compiler</li>
-            <li>Access to Rust's ecosystem for I/O, networking, and visualization</li>
-          </ul>
-          <p class="arch-detail-text">This backend powers RHDL's fast simulation engine and enables the browser-based demos in the showcase. Designs compiled this way run 1&ndash;2 orders of magnitude faster than interpreted Ruby simulation.</p>
-        </div>
-        <div class="code-excerpt">
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">rust output</span>
-              <span class="code-badge">Generated</span>
-            </div>
-            <pre tabindex="0"><code><span class="cmt">// Generated Rust simulation model</span>
-<span class="kw">pub struct</span> <span class="type">Counter</span> {
-    <span class="var">count</span>: <span class="type">u8</span>,
-}
-
-<span class="kw">impl</span> <span class="type">Counter</span> {
-    <span class="kw">pub fn</span> <span class="fn">tick</span>(
-        &amp;<span class="kw">mut</span> <span class="var">self</span>,
-        <span class="var">rst</span>: <span class="type">bool</span>,
-    ) -&gt; <span class="type">u8</span> {
-        <span class="kw">if</span> <span class="var">rst</span> {
-            <span class="var">self</span>.<span class="var">count</span> = <span class="num">0</span>;
-        } <span class="kw">else</span> {
-            <span class="var">self</span>.<span class="var">count</span> =
-                <span class="var">self</span>.<span class="var">count</span>.<span class="fn">wrapping_add</span>(<span class="num">1</span>);
-        }
-        <span class="var">self</span>.<span class="var">count</span>
-    }
-}</code></pre>
-          </div>
-        </div>
-      </div>
-
-      <!-- Compilation Flow Summary -->
-      <h2 class="arch-section-title">Pipeline Summary</h2>
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Pipeline Summary">
-      <table class="spec-table">
-        <tr><th scope="col">Stage</th><th scope="col">Input</th><th scope="col">Output</th><th scope="col">Purpose</th></tr>
-        <tr><td>RHDL Lowering</td><td>Ruby DSL source</td><td>CIRCT IR (HW/Comb/Seq)</td><td>Frontend compilation from Ruby</td></tr>
-        <tr><td>HDL Import</td><td>Verilog / VHDL files</td><td>CIRCT IR (HW/Comb/Seq)</td><td>Ingestion of existing designs</td></tr>
-        <tr><td>IR Optimization</td><td>CIRCT IR</td><td>Optimized CIRCT IR</td><td>Canonicalization, CSE, DCE</td></tr>
-        <tr><td>Verilog Export</td><td>CIRCT IR</td><td>Normalized Verilog</td><td>Verilator-compatible output</td></tr>
-        <tr><td>Arc Lowering</td><td>CIRCT IR</td><td>Arc dialect &rarr; LLVM IR</td><td>Arcilator simulation</td></tr>
-        <tr><td>Rust Codegen</td><td>CIRCT IR</td><td>Rust source &rarr; native/WASM</td><td>Rust compiler execution</td></tr>
-      </table>
       </div>
     </div>
-  </section>
+    <p>The runtime acts on a particular design. Changing a ROM image or a width means compiling another design. Changing the input bits takes a simulation step or evaluation.</p>
+  </div>
+</section>
+
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Build two interfaces from one class</h2>
+    <p>The two generated inverters use the same Ruby definition. Their port widths and design fingerprints differ. Both expose the same pair of signal names.</p>
+    <p>Set up the <a href="/docs/installation/dev-environment">compiler environment</a>. Save <code>interfaces.rb</code> at the workspace root and run <code>bundle exec ruby interfaces.rb</code>.</p>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-filename">interfaces.rb</span>
+        <button type="button" data-copy-text>
+          <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg>
+          <span aria-live="polite">Copy Ruby</span>
+        </button>
+      </div>
+      <pre tabindex="0" role="region" aria-label="interfaces.rb"><code data-ruby="compiled">require 'circt/components'
+require 'circt/core'
+
+designs = [5, 8].map do |bits|
+  d = CIRCT.compile(CIRCT::HDL::BitwiseNot, frontend: :ruby,
+                    top: 'Invert', parameters: { width: bits })
+  p d.interface.map { |port| [port.name, port.width] }
+  raise 'width mismatch' unless d.interface.all? { |pin| pin.width == bits }
+  d
+end
+raise 'reused an incompatible design' if designs.map(&amp;:fingerprint).uniq.size != 2</code></pre>
+    </div>
+    <p>Inspect <code>designs.first.mlir</code> to see the five-bit constant and XOR. <code>designs.first.bytecode</code> contains the verified binary representation. The compiler can read either form.</p>
+  </div>
+</section>
+
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Choose a boundary to test</h2>
+    <div class="table-scroll" role="region" tabindex="0" aria-label="Choose a boundary to test">
+      <table class="spec-table">
+        <tr><th scope="col">Boundary</th><th scope="col">What to verify</th><th scope="col">Guide</th></tr>
+        <tr><td>Elaboration</td><td>Expected port names, parameters and memory contents</td><td><a href="/docs/architecture/compilation-pipeline">Compilation</a></td></tr>
+        <tr><td>Verification</td><td>Valid operations and a unique top</td><td><a href="/docs/architecture/dialects-and-passes">Dialects</a></td></tr>
+        <tr><td>Model build</td><td>Backend, target and artifact identity</td><td><a href="/docs/architecture/artifacts">Artifacts</a></td></tr>
+        <tr><td>Execution</td><td>A known output after each input transition</td><td><a href="/docs/tools/verification">Session tests</a></td></tr>
+      </table>
+    </div>
+    <p>Bring in a <a href="/docs/architecture/custom-frontends">custom frontend</a> to change which source objects are accepted. Register a <a href="/docs/architecture/backend-plugins">backend plugin</a> to change how a verified design runs.</p>
+  </div>
+</section>

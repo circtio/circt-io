@@ -1,40 +1,51 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-// Quartz uses the same records for search and the docs sidebar. Directory
-// pages need full slugs ending in /index to preserve their trailing slash.
-export async function indexArticles(out, articles) {
+// Quartz resolves directory records named /index to trailing slash URLs.
+// Legacy reference pages keep their explicit .html extension.
+export async function indexArticles(out, articles, series, references) {
   const path = join(out, 'static/contentIndex.json');
   const index = JSON.parse(await readFile(path, 'utf8'));
-  const page = slug => readFile(join(out, slug + '.html'), 'utf8');
+  const page = file => readFile(join(out, file), 'utf8');
+  const words = html => Array.from(html.matchAll(/<(p|h2|h3|figcaption)\b[^>]*>([\s\S]*?)<\/\1>/g),
+    match => match[2].replace(/<[^>]*>/g, '')).join(' ').replace(/\s+/g, ' ').trim();
 
-  // The site build replaces these two Quartz pages. Their old Markdown
-  // contained inline styles, which otherwise turn up as search snippets.
-  for (const slug of ['index', 'blog/index']) {
-    const html = await page(slug);
+  // A content-only rebuild may reuse the last index, even after a rename.
+  for (const [key, entry] of Object.entries(index)) {
+    if (/^(posts|references)\//.test(entry.filePath)) delete index[key];
+  }
+  for (const slug of ['index','blog/index']) {
+    const html = await page(slug + '.html');
     const description = html.match(/<meta name="description" content="([^"]+)"/)?.[1];
     if (!description) throw new Error('Missing page description for ' + slug);
     index[slug].content = description;
+    index[slug].title = slug === 'index' ? 'CIRCT · Build hardware with code' : 'Engineering journal';
   }
+  index['blog/index'].links = [...series.map(s => 'blog/series/' + s.id + '/'), 'blog/introducing-rhdl'];
 
-  // A content-only rebuild can reuse the previous index, even after a rename.
-  for (const [key, entry] of Object.entries(index)) {
-    if (entry.filePath.startsWith('posts/')) delete index[key];
+  for (const { id, name, description } of series) {
+    const slug = 'blog/series/' + id + '/index';
+    const chapters = articles.filter(a => a.series === id);
+    index[slug] = {
+      slug, filePath: 'posts/series/' + id + '.html', title: name + ' · Complete series',
+      links: chapters.map(a => 'blog/' + a.slug + '/'), tags: ['series', id],
+      content: description + ' ' + chapters.map(a => a.title).join(' ')
+    };
   }
-  const blog = index['blog/index'];
-  blog.links = [...articles.map(article => 'blog/' + article.slug + '/'), 'blog/introducing-rhdl'];
-  for (const { slug, topic, title, demo } of articles) {
-    const key = 'blog/' + slug + '/index';
-    const html = await page(key);
-    // Index the introduction, headings, prose and captions from our template.
-    // Skip navigation, controls and SVG labels. Keep HTML entities encoded
-    // because Quartz inserts highlighted snippets into the results as HTML.
-    const content = Array.from(html.matchAll(/<(p|h2|figcaption)\b[^>]*>([\s\S]*?)<\/\1>/g),
-      match => match[2].replace(/<[^>]*>/g, '')).join(' ').replace(/\s+/g, ' ').trim();
-    index[key] = {
-      slug: key, filePath: 'posts/' + slug + '.html', title: topic + ' · ' + title,
-      // The embed uses identifiers like "apple2" that differ from the topic.
-      links: ['blog/'], tags: ['interactive', slug], content: content + ' Interactive ' + demo + ' widget.'
+  for (const article of articles) {
+    const slug = 'blog/' + article.slug + '/index';
+    const content = words(await page(slug + '.html'));
+    index[slug] = {
+      slug, filePath: 'posts/' + article.slug + '.html', title: article.topic + ' · ' + article.title,
+      links: ['blog/series/' + article.series + '/'], tags: ['interactive', article.slug],
+      content: content + ' Interactive ' + article.demo + ' widget.'
+    };
+  }
+  for (const ref of references) {
+    const slug = ref.path.slice(1);
+    index[slug] = {
+      slug, filePath: 'references/' + slug, title: ref.title.replace(' · CIRCT','') + ' · Reference',
+      links: ['docs/'], tags: ['reference'], content: words(ref.content.split('</article>')[0])
     };
   }
   await writeFile(path, JSON.stringify(index));

@@ -35,19 +35,30 @@ async function check(page, path, theme) {
     });
     return report.violations.map(({ id, nodes }) => [id, nodes[0].target, nodes[0].failureSummary]);
   });
-  if (violations.length) errors.push({ path, width: page.viewportSize().width, theme, violations });
+  if (violations.length) {
+    const issue = { path, width: page.viewportSize().width, theme, violations };
+    errors.push(issue);
+    console.error(JSON.stringify(issue));
+  }
   checked++;
 }
 
 try {
   const guide = '/docs/installation/first-circuit';
   let docs = [guide, '/docs/components/'];
-  const examples = ['adder', 'gates', 'counter', ...articles.map(a => a.demo)];
+  const catalog = await (await fetch(base + '/embed/v1/catalog.json')).json();
+  const examples = catalog.map(item => item.demo);
   const site = new Set([
-    '/', '/blog/', ...articles.map(a => '/blog/' + a.slug + '/'),
+    '/', '/blog/', '/embed/v1/index.html?demo=gameboy&view=cutaway',
+    ...articles.map(a => '/blog/' + a.slug + '/'),
     ...examples.map(demo => '/embed/v1/index.html?demo=' + demo)
   ]);
   if (full) {
+    for (const { demo, presets } of catalog) {
+      for (const preset of ['', ...Object.keys(presets)]) {
+        site.add('/embed/v1/index.html?demo=' + demo + '&view=inspect&preset=' + preset);
+      }
+    }
     const map = await browser.newPage();
     const xml = await (await map.goto(base + '/sitemap.xml')).text();
     const paths = await map.evaluate(text => Array.from(

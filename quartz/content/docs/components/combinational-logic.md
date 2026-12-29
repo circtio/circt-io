@@ -1,231 +1,99 @@
 ---
-title: Combinational Logic
-date: 2025-02-20
+title: "Combinational logic"
 tags:
   - components
-  - gates
-  - combinational
+  - logic
+  - ruby
 ---
 
-RHDL provides a complete library of combinational components — from basic logic gates through multiplexers, decoders, encoders, and arithmetic units.
+A combinational block has no memory of the last call. Set its inputs, propagate once and read the settled outputs. A full adder makes a useful test because a carry has two independent causes.
 
-## Logic Gates
+## Follow one carry
 
-### Basic Gates
-
-All gates support configurable input counts:
+**Generate** is high when both operands are one. **Propagate** is high when exactly one operand is one. A carry enters the next column if this column generates one, or if it propagates a carry from the previous column.
 
 ```ruby
-gate = RHDL::HDL::AndGate.new(nil, inputs: 3)  # 3-input AND
-gate.set_input(:a0, 1)
-gate.set_input(:a1, 1)
-gate.set_input(:a2, 1)
-gate.propagate
-gate.get_output(:y)  # => 1
+require 'circt/dsl'
+require 'circt/test'
+
+class AddBit < CIRCT::Component
+  input :a
+  input :b
+  input :cin
+  output :sum
+  output :cout
+
+  behavior do
+    pass = a ^ b
+    generate = a & b
+    sum <= pass ^ cin
+    cout <= generate | (pass & cin)
+  end
+end
+
+vectors = [0, 1].repeated_permutation(3).map do |a, b, cin|
+  total = a + b + cin
+  { inputs: { a: a, b: b, cin: cin },
+    outputs: { sum: total & 1, cout: total >> 1 } }
+end
+CIRCT::Test.check(AddBit.new('one'), vectors)
 ```
 
-| Component | Function | Ports |
-|-----------|----------|-------|
-| `NotGate` | Inversion | `a` → `y` |
-| `Buffer` | Non-inverting driver | `a` → `y` |
-| `AndGate` | AND | `a0..aN` → `y` |
-| `OrGate` | OR | `a0..aN` → `y` |
-| `XorGate` | XOR | `a0..aN` → `y` |
-| `NandGate` | NAND | `a0..aN` → `y` |
-| `NorGate` | NOR | `a0..aN` → `y` |
-| `XnorGate` | XNOR | `a0..aN` → `y` |
-| `TristateBuffer` | Tri-state driver | `a`, `en` → `y` |
+In the lab, set both operands to one and toggle carry-in. Carry-out stays high. Now clear one operand and repeat. Carry-out follows carry-in. The lab exposes intermediate probes that the library's `FullAdder` keeps internal.
 
-### Bitwise Operations
+<div data-lab="adder"></div>
 
-Multi-bit logic operations on buses:
+## Select an operation
+
+A mux selects between two expressions. For several operations, use `case_select` with a complete default. This two-bit instruction field reserves value 3. Its default returns zero so a previous result can never leak into the next operation.
 
 ```ruby
-and_op = RHDL::HDL::BitwiseAnd.new(nil, width: 8)
-and_op.set_input(:a, 0b11110000)
-and_op.set_input(:b, 0b10101010)
-and_op.propagate
-and_op.get_output(:y)  # => 0b10100000
+require 'circt/dsl'
+require 'circt/test'
+
+class LogicUnit < CIRCT::Component
+  input :a, width: 8
+  input :b, width: 8
+  input :op, width: 2
+  output :y, width: 8
+
+  behavior do
+    y <= case_select(op, { 0 => a & b, 1 => a | b, 2 => a ^ b },
+                     default: lit(0, width: 8))
+  end
+end
+
+vectors = [0x03, 0x3f, 0x3c, 0].each_with_index.map do |expected, op|
+  { inputs: { a: 0x0f, b: 0x33, op: op }, outputs: { y: expected } }
+end
+CIRCT::Test.check(LogicUnit.new('logic'), vectors)
 ```
 
-| Component | Function |
-|-----------|----------|
-| `BitwiseAnd` | N-bit AND |
-| `BitwiseOr` | N-bit OR |
-| `BitwiseXor` | N-bit XOR |
-| `BitwiseNot` | N-bit inversion |
+## Read the arithmetic flags
 
-## Multiplexers
+The [library ALU](https://github.com/circtio/circt-rb/blob/main/gems/circt-components/lib/rhdl/hdl/arithmetic/alu.rb) defaults to eight-bit inputs `a` and `b`, one-bit `cin` and a four-bit `op`. It returns `result`, `cout`, `zero`, `negative` and `overflow`. Choose the named `OP_` constants instead of hard-coding instruction numbers.
 
-Select one of several inputs based on a selector signal:
+| Opcode | Operations in increasing order |
+| --- | --- |
+| 0–3 | `ADD`, `SUB`, `AND`, `OR` |
+| 4–7 | `XOR`, `NOT`, `SHL`, `SHR` |
+| 8–11 | `SAR`, `ROL`, `ROR`, `MUL` |
+| 12–15 | `DIV`, `MOD`, `INC`, `DEC` |
 
 ```ruby
-mux = RHDL::HDL::Mux4.new(nil, width: 8)
-mux.set_input(:a, 10)
-mux.set_input(:b, 20)
-mux.set_input(:c, 30)
-mux.set_input(:d, 40)
-mux.set_input(:sel, 2)
-mux.propagate
-mux.get_output(:y)  # => 30
+require 'circt/components'
+require 'circt/test'
+
+alu = CIRCT::HDL::ALU.new('alu')
+add = { op: CIRCT::HDL::ALU::OP_ADD, cin: 0, b: 1 }
+p CIRCT::Test.check(alu, [
+  { inputs: add.merge(a: 127), outputs: { result: 128, cout: 0, overflow: 1 } },
+  { inputs: add.merge(a: 255), outputs: { result: 0, cout: 1, overflow: 0 } }
+])
 ```
 
-| Component | Inputs | Selector Width |
-|-----------|--------|---------------|
-| `Mux2` | 2 | 1 |
-| `Mux4` | 4 | 2 |
-| `Mux8` | 8 | 3 |
-| `MuxN` | N (parameterized) | log2(N) |
+The first answer fits an unsigned byte but crosses the signed limit of 127. The second wraps an unsigned byte. Repeat the additions below and track the flag that distinguishes the two results.
 
-### Demultiplexers
+<div data-lab="alu"></div>
 
-Route one input to one of several outputs:
-
-| Component | Outputs |
-|-----------|---------|
-| `Demux2` | 2 |
-| `Demux4` | 4 |
-
-## Decoders
-
-Binary to one-hot conversion:
-
-```ruby
-dec = RHDL::HDL::Decoder3to8.new
-dec.set_input(:a, 5)
-dec.set_input(:en, 1)
-dec.propagate
-dec.get_output(:y5)  # => 1
-dec.get_output(:y0)  # => 0
-```
-
-| Component | Input Width | Output Width |
-|-----------|------------|-------------|
-| `Decoder2to4` | 2 | 4 |
-| `Decoder3to8` | 3 | 8 |
-| `DecoderN` | N (parameterized) | 2^N |
-
-## Encoders
-
-Priority encoders — find the highest-priority active input:
-
-| Component | Input Width | Output Width |
-|-----------|------------|-------------|
-| `Encoder4to2` | 4 | 2 |
-| `Encoder8to3` | 8 | 3 |
-
-## Arithmetic Components
-
-### Adders
-
-```ruby
-adder = RHDL::HDL::RippleCarryAdder.new(nil, width: 8)
-adder.set_input(:a, 100)
-adder.set_input(:b, 50)
-adder.set_input(:cin, 0)
-adder.propagate
-adder.get_output(:sum)   # => 150
-adder.get_output(:cout)  # => 0
-```
-
-| Component | Description | Ports |
-|-----------|-------------|-------|
-| `HalfAdder` | 1-bit, no carry in | `a`, `b` → `sum`, `cout` |
-| `FullAdder` | 1-bit with carry | `a`, `b`, `cin` → `sum`, `cout` |
-| `RippleCarryAdder` | N-bit adder | `a`, `b`, `cin` → `sum`, `cout`, `overflow` |
-| `Subtractor` | N-bit subtractor | `a`, `b`, `bin` → `diff`, `bout`, `overflow` |
-| `AddSub` | Add or subtract | `a`, `b`, `sub` → `result`, `cout` |
-
-### Comparators
-
-```ruby
-cmp = RHDL::HDL::Comparator.new(nil, width: 8)
-cmp.set_input(:a, 50)
-cmp.set_input(:b, 30)
-cmp.set_input(:signed, 0)
-cmp.propagate
-cmp.get_output(:gt)  # => 1
-```
-
-| Port | Description |
-|------|-------------|
-| `eq` | Equal |
-| `gt` | Greater than |
-| `lt` | Less than |
-| `gte` | Greater or equal |
-| `lte` | Less or equal |
-
-### Multiplier and Divider
-
-| Component | Ports |
-|-----------|-------|
-| `Multiplier` | `a`, `b` → `product` (2N bits) |
-| `Divider` | `dividend`, `divisor` → `quotient`, `remainder`, `div_by_zero` |
-| `IncDec` | Increment or decrement |
-
-### ALU
-
-Full arithmetic logic unit with 16 operations:
-
-```ruby
-alu = RHDL::HDL::ALU.new(nil, width: 8)
-alu.set_input(:a, 10)
-alu.set_input(:b, 5)
-alu.set_input(:op, RHDL::HDL::ALU::OP_ADD)
-alu.set_input(:cin, 0)
-alu.propagate
-alu.get_output(:result)  # => 15
-```
-
-| Op | Code | Operation |
-|----|------|-----------|
-| `OP_ADD` | 0 | Add |
-| `OP_SUB` | 1 | Subtract |
-| `OP_AND` | 2 | Bitwise AND |
-| `OP_OR` | 3 | Bitwise OR |
-| `OP_XOR` | 4 | Bitwise XOR |
-| `OP_NOT` | 5 | Bitwise NOT (of A) |
-| `OP_SHL` | 6 | Shift left |
-| `OP_SHR` | 7 | Shift right logical |
-| `OP_SAR` | 8 | Shift right arithmetic |
-| `OP_ROL` | 9 | Rotate left |
-| `OP_ROR` | 10 | Rotate right |
-| `OP_MUL` | 11 | Multiply (low byte) |
-| `OP_DIV` | 12 | Divide |
-| `OP_MOD` | 13 | Modulo |
-| `OP_INC` | 14 | Increment A |
-| `OP_DEC` | 15 | Decrement A |
-
-**ALU flags:** `cout` (carry), `zero`, `negative`, `overflow`
-
-## Shifters and Bit Operations
-
-### Barrel Shifter
-
-Fast multi-bit shifter supporting shift, arithmetic shift, and rotate:
-
-| Port | Description |
-|------|-------------|
-| `a` | Input value |
-| `shift` | Shift amount (log2(N) bits) |
-| `dir` | Direction (0=left, 1=right) |
-| `arith` | Arithmetic shift |
-| `rotate` | Rotate instead of shift |
-| `y` | Result |
-
-### Bit Utilities
-
-| Component | Function |
-|-----------|----------|
-| `SignExtend` | Sign-extend to wider width |
-| `ZeroExtend` | Zero-extend to wider width |
-| `ZeroDetect` | Output 1 if input is all zeros |
-| `BitReverse` | Reverse bit order |
-| `PopCount` | Count number of 1 bits |
-| `LZCount` | Count leading zeros |
-
-## Next Steps
-
-- [Sequential Logic](../components/sequential-logic) — flip-flops, registers, counters
-- [Memory Components](../components/memory-components) — RAM, ROM, register files
-- [State Machines](../components/state-machines) — finite state machine DSL
+For a wider product use `Multiplier`, whose two eight-bit inputs produce a 16-bit output. Use `Divider` when the design needs both quotient and remainder plus an explicit `div_by_zero` response. See [Signals and widths](../basics/signals-and-types) before combining a result with a differently sized bus.

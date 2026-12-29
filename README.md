@@ -1,16 +1,23 @@
 # circt.io
 
-[Try a circuit](https://circt.io/#examples), [read an interactive article](https://circt.io/blog/)
-or [open the simulator](https://circt.io/simulator/). The homepage and articles
-use the same public widgets that you can put in your own HTML.
+[Try a circuit](https://circt.io/#examples), [read the engineering journal](https://circt.io/blog/)
+or [open the simulator](https://circt.io/simulator/). Six interactive series
+start with gates and follow the handwritten CPU8, MOS 6502, Apple II, Game
+Boy and RISC-V projects. All 20 chapters have downloadable Ruby labs.
+Front ends are swappable. Ruby is the first one featured on the site.
+JavaScript, Python and Rust appear only as upcoming front ends.
+
+Choose a model, program, input pins and a view in the
+[embed builder](https://circt.io/#embed). The articles use the same public
+widgets. This example traces signed overflow with adjustable operands.
 
 ```html
 <script type="module" src="https://circt.io/embed/v1/embed.js"></script>
-<circt-widget demo="adder"></circt-widget>
+<circt-widget demo="alu" view="inspect" inputs="a=127,b=1"></circt-widget>
 ```
 
 The [embedding guide](https://github.com/circtio/circt-web#embeddable-widgets)
-covers the eight demos, iframe embeds and host controls. The full simulator,
+covers the twelve demos, iframe embeds and host controls. The full simulator,
 widget code, workers and hardware plans live in
 [circt-web](https://github.com/circtio/circt-web). This repository maintains
 the site, articles, documentation and tests. Building the site creates a
@@ -51,6 +58,7 @@ repository also supports a standalone build without Game Boy media.
   bun run verify:bundle
   bun run build:widgets --roms ../../examples/gameboy/software/roms
   bunx playwright install chromium --only-shell
+  bun run test:widgets
 )
 ```
 
@@ -60,9 +68,11 @@ the browser's system libraries. Now run these commands in `circt-io`.
 ```sh
 (cd quartz && npm ci && npx --no-install quartz build -o ../quartz-output)
 node site/build.mjs
+node site/test-labs.mjs --compiled
+ruby site/test-docs.rb --compiled
 bun site/test-recordings.ts
 node site/test.mjs
-node site/test-accessibility.mjs
+node site/test-accessibility.mjs --full
 node site/serve.mjs
 ```
 
@@ -72,13 +82,23 @@ site styles, article scripts, search index and feed in an existing build.
 Repeat the full build after changing the widget assets, documentation or
 artwork used for social previews.
 
+`node site/test-labs.mjs` runs the downloaded labs against a checkout and
+checks all four half-adder inputs. `--compiled` also exports and verifies
+Verilog. `ruby site/test-docs.rb` checks component pins and runs lightweight
+examples without building a native backend. Add `--compiled` with a compiler
+installed or `--native` to run every example with the interpreter extensions
+built. These checks use the same `CIRCT_WEB` setting as the build.
+
 ## Author an interactive article
 
-1. Add the title, date, description, topic, demo and illustration in
-   [site/articles.mjs](site/articles.mjs). These supply the homepage,
-   article index, link previews, RSS, sitemap and search results.
-2. Write the article body in `posts/<slug>.html` and add companion
-   `assets/essays/<slug>.js` and `.css` files. The site template supplies
+1. Add the slug, title, description and optional demo override to the
+   correct series in [site/articles.mjs](site/articles.mjs). Order sets
+   chapter numbers and previous/next links. The same metadata supplies the
+   homepage, journal, link previews, RSS, sitemap and search results.
+2. Write the article body in `posts/<slug>.html`. Insert `{{lab}}`
+   exactly once and place the runnable example at `labs/<slug>/example.rb`.
+   The build highlights and distributes that exact source. Add companion
+   `assets/essays/<slug>.js` and `.css` files as needed. The template supplies
    the heading, navigation and next article. Use the shared
    [site controls](assets/site.js) to connect text to a model. Link
    to implementations using GitHub’s `blob/main` URLs. The build pins
@@ -97,13 +117,13 @@ artwork used for social previews.
 The recordings check replays two CPU8 programs one clock at a time and
 compares two Game Boy runs with and without input. The browser suite
 checks local links, source paths, mobile layout, live prose controls,
-all eight widgets on another origin, documentation search and the full
+all twelve widgets on another origin, documentation search and the full
 simulator. Set `CIRCT_SCREENSHOTS` to save test screenshots. To exercise a
 deployed site, run `SITE_URL=https://circt.io node site/test.mjs`.
 
 The accessibility check uses axe-core in Chromium, verifies keyboard
 scrolling in wide code examples and exercises both documentation themes.
-It runs on the assembled site in CI. Add `--full` to scan all guides,
+The full scan runs on the assembled site in CI. Use `--full` to scan all guides,
 articles and reference pages at both widths. Set `SITE_URL` to check the
 public build. The browser loads axe-core only during testing.
 
@@ -120,3 +140,7 @@ The earlier [reference pages](site/reference.mjs) retain their original
 addresses. The Markdown documentation lives under
 [quartz/content/docs](quartz/content/docs). Quartz generates these pages
 before the site build adds the current navigation, articles and search data.
+
+The [profile artwork](site/brand/README.md) uses the same typefaces,
+mark and half-adder as the home page. `node site/brand/render.mjs`
+renders the profile images locally and never contacts a social account.

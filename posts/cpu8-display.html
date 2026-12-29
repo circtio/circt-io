@@ -1,0 +1,48 @@
+<p>CPU8 can now load, add and store bytes. Can it put an X at row 10, column 10 of a terminal? Our <a href="/blog/cpu8/">first program</a> squeezed its destination into four bits. The screen starts at <code>$0800</code>. Even the first cell is out of reach.</p>
+
+<p>The two programs below use the CPU’s <strong>indirect store</strong>. Start with X, then <button type="button" data-target="machine" data-control="seek" data-value="25">stop on the write pulse</button>. Watch the two scratch bytes at <code>$0E</code> and <code>$0F</code>. Read them together, high byte first. Where will the X land?</p>
+
+<figure>
+  <circt-widget id="machine" demo="cpu" view="inspect" preset="x"></circt-widget>
+  <figcaption>Each dot marks one byte of the 80 × 24 text grid. The crosshair marks the intended location. The magnified byte comes from simulated RAM. Switching programs resets the CPU and clears the display. Editing Row or Column reruns the store with a new pointer.</figcaption>
+</figure>
+
+<p>The selected display byte is <output data-target="machine" data-pin="display" data-format="hex">$00</output>. On clock 25 it’s still zero. <button type="button" data-target="machine" data-control="cycle" data-value="1">Advance one edge</button> to commit the write. The ASCII code for X is <code>$58</code>.</p>
+
+<h2>Turn a coordinate into an address</h2>
+
+<p>The <a href="https://github.com/circtio/circt-workspace/blob/main/examples/8bit/software/README.md#L19-L26">display convention</a> here is a flat array of bytes. Both coordinates start at zero. Skip ten whole rows and ten more columns. That’s 810 bytes beyond the first cell.</p>
+
+<pre><code>row, column = 10, 10
+target = 0x0800 + row * 80 + column
+high, low = target.divmod(256)  # $0B, $2A</code></pre>
+
+<p>Those two quantities are small enough to load with immediate instructions. Store the high byte at <code>$0E</code> and the low byte at <code>$0F</code>. Then load X into the accumulator. The remaining challenge is to make the CPU dereference the pointer.</p>
+
+<h2>Follow four reads into one write</h2>
+
+<p>Look up the special case for <code>$20</code> in the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/instruction_decoder.rb#L146-L167">instruction decoder</a>. The high nibble still means store. The zero low nibble switches to a three-byte instruction. The two bytes after <code>$20</code> name the locations holding the target address.</p>
+
+<p><strong>Fetch the operands.</strong> At <button type="button" data-target="machine" data-control="seek" data-value="21">clock 21</button> the CPU reads <code>$0E</code> from program address <code>$0009</code>. At <button type="button" data-target="machine" data-control="seek" data-value="22">clock 22</button> it reads <code>$0F</code> from <code>$000A</code>. Both are addresses.</p>
+
+<p><strong>Read the pointer.</strong> At <button type="button" data-target="machine" data-control="seek" data-value="23">clock 23</button> the bus points at <code>$000E</code>. The next edge loads its contents into the high-byte register. At <button type="button" data-target="machine" data-control="seek" data-value="24">clock 24</button> the same sequence starts at <code>$000F</code> for the low byte.</p>
+
+<p><strong>Write the character.</strong> At <button type="button" data-target="machine" data-control="seek" data-value="25">clock 25</button> the bus carries the assembled address. The accumulator drives the data pins. RAM accepts the byte on the following edge.</p>
+
+<p>The live bus at clock <output data-target="machine" data-pin="ticks">0</output> shows address <output data-target="machine" data-pin="mem_addr" data-format="hex">$0000</output>, read enable <output data-target="machine" data-pin="mem_read_en">0</output> and write enable <output data-target="machine" data-pin="mem_write_en">0</output>.</p>
+
+<p>Two <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L219-L231">register instances</a> share the memory input. Each gets a different <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/control_unit.rb#L244-L248">load enable</a>. Their outputs can now form a single wire.</p>
+
+<pre><code>indirect_addr &lt;= cat(indirect_hi, indirect_lo)</code></pre>
+
+<p>The first argument supplies bits 15 through 8. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L323-L335">address selector</a> connects that wire to memory only when the controller requests the indirect address. Swap the two inputs and the X goes to <code>$2A0B</code>, well outside the display.</p>
+
+<h2>Check the corners</h2>
+
+<p><button type="button" data-target="machine" data-control="program" data-value="1">Load the hash program</button> and <button type="button" data-target="machine" data-control="seek" data-value="28">run to halt</button>. The screen byte should be <code>$23</code> at <code>$0800</code>. Compare the <a href="https://github.com/circtio/circt-workspace/blob/main/examples/8bit/software/asm/print_hash_top_left.asm">hash</a> and <a href="https://github.com/circtio/circt-workspace/blob/main/examples/8bit/software/asm/print_x_row10_col10.asm">X</a> program images. Just three literal bytes differ. Our Ruby driver can generate both and check the last cell too.</p>
+
+{{lab}}
+
+<p>At row 23, column 79 the exclamation mark should reach <code>$0F7F</code>. <button type="button" data-target="machine" data-control="cell" data-value="1919">Move the current glyph to that corner</button>. The program now targets <output data-target="machine" data-pin="target" data-format="hex">$0B2A</output>. Set Column to zero in the <a href="#machine">live display</a>. The resulting address should be <code>$0F30</code>. Column 80 would silently land in another row or beyond the buffer, so the bounds check rejects it.</p>
+
+<p>Once a program can fill this buffer, it can draw a whole scene. The <a href="https://github.com/circtio/circt-workspace/blob/main/examples/8bit/software/README.md#L11-L17">larger examples</a> stream precomputed glider frames or calculate a Mandelbrot image on the CPU. Both reach the same 1,920 cells. Open a <a href="/simulator/?runner=cpu">fresh CPU8 board</a> for the glider program, or follow a pointer through the <a href="/blog/mos-6502-decoder/">standalone MOS 6502</a> to change where execution goes next.</p>

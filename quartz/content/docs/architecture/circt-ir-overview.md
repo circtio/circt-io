@@ -1,147 +1,54 @@
 ---
-title: Gate-Level IR
-date: 2025-03-01
+title: "CIRCT and MLIR"
 tags:
   - architecture
-  - ir
-  - gate-level
+  - compiler
+  - mlir
 ---
 
-RHDL's gate-level backend converts high-level HDL components into netlists composed of seven primitive gate types plus D flip-flops. This intermediate representation (IR) is the foundation for gate-level simulation, synthesis statistics, and verification.
+MLIR is a framework for representing programs at different levels of abstraction. The upstream [CIRCT project](https://circt.llvm.org/) gives MLIR a vocabulary for hardware. The Ruby SDK uses that vocabulary to describe components, typed ports, connections and the operations inside each module.
 
-## Architecture
+## Inspect a verified design
 
-```
-HDL Component (Ruby DSL)
-        │
-        ▼
-┌───────────────────┐
-│   Netlist Lower   │  lib/rhdl/codegen/structure/lower.rb
-└───────────────────┘
-        │
-        ▼
-┌───────────────────┐
-│  Structure IR     │  Gate-level intermediate representation
-└───────────────────┘
-        │
-        ├──────────────┬──────────────┬──────────────┐
-        ▼              ▼              ▼              ▼
-┌─────────────┐ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐
-│  JSON Export│ │ CPU Sim     │ │ SIMD Sim    │ │ Verilog Gen │
-└─────────────┘ └─────────────┘ └─────────────┘ └─────────────┘
-```
+After [installing the compiler](../installation/dev-environment), save this as `inspect_design.rb` and run `bundle exec ruby inspect_design.rb`. The component's default width is eight. The parameter override selects five bits for this design.
 
-## Primitive Gates
-
-The IR uses seven combinational primitives plus a sequential element:
-
-| Gate | Inputs | Function |
-|------|--------|----------|
-| `AND` | 2+ | Bitwise AND (N-ary reduced to binary tree) |
-| `OR` | 2+ | Bitwise OR (N-ary reduced to binary tree) |
-| `XOR` | 2 | Exclusive OR |
-| `NOT` | 1 | Inverter |
-| `MUX` | 3 | 2-to-1 multiplexer (select, when_true, when_false) |
-| `BUF` | 1 | Buffer/identity (used for fan-out) |
-| `CONST` | 0 | Constant 0 or 1 |
-
-| Element | Inputs | Function |
-|---------|--------|----------|
-| `DFF` | d, clk, rst, en | D flip-flop with optional reset and enable |
-
-## IR Data Structures
-
-The Structure IR (`RHDL::Codegen::Structure::IR`) represents a complete gate-level design:
-
+<!-- test:compiled -->
 ```ruby
-ir = RHDL::Codegen::Structure::IR.new(
-  name: "component_name",
-  net_count: 42,
-  gates: [...],
-  dffs: [...],
-  inputs: { "a" => [0, 1, 2, 3, 4, 5, 6, 7] },
-  outputs: { "y" => [32, 33, 34, 35, 36, 37, 38, 39] }
-)
+require 'circt/components'
+require 'circt/core'
+
+design = CIRCT.compile(CIRCT::HDL::BitwiseNot, frontend: :ruby,
+                       top: 'Invert5', parameters: { width: 5 })
+
+p design.interface.map(&:to_h)
+p design.operations.map(&:name)
+puts design.mlir
+raise 'wrong pins' unless design.interface.map(&:width) == [5, 5]
+raise 'missing inverter' unless design.operations.any? { |op| op.name == 'comb.xor' }
 ```
 
-### Gate Struct
+Follow the value from input `a` to output `y`. The notation `i5` means a five-bit integer. A negative one at that width has five one bits. XOR with this constant flips every input bit.
 
-```ruby
-Gate = Struct.new(:type, :inputs, :output, :value)
-# type:   :AND, :OR, :XOR, :NOT, :MUX, :BUF, :CONST
-# inputs: Array of net indices feeding this gate
-# output: Net index for gate output
-# value:  Constant value (for CONST gates only)
-```
+| Operation in the output | Meaning |
+| --- | --- |
+| `hw.module` | Define the named circuit and its public interface |
+| `hw.constant` | Create the all-ones value at the selected width |
+| `comb.xor` | Combine the constant with `a` |
+| `hw.output` | Connect the expression to the module result |
 
-### DFF Struct
+Names beginning with `%` identify individual values. Use the defining operation to follow a value backwards. The order of the printed lines expresses data dependencies. A new line doesn't consume a clock cycle.
 
-```ruby
-DFF = Struct.new(:d, :q, :rst, :en, :async_reset, :reset_value)
-# d:           D input net index
-# q:           Q output net index
-# rst:         Reset signal net index (optional)
-# en:          Enable signal net index (optional)
-# async_reset: Boolean for asynchronous reset behavior
-# reset_value: Value on reset (0 or 1)
-```
+## Select a view
 
-### Net Mapping
+| Design method | Use it for |
+| --- | --- |
+| `top_name` and `interface` | Matching a named top and pin types to a testbench |
+| `top` and `modules` | Inspecting the top module and module definitions |
+| `hierarchy` and `operations` | Traversing typed operations in the selected hierarchy |
+| `flat` | Looking through connected instances and finding resolved names |
+| `mlir` and `bytecode` | Printing the complete unit or saving verified binary input |
+| `debug_map.resolve('y')` | Locating the source operation that drives a signal |
 
-Every signal in the design is bit-blasted — multi-bit buses become arrays of individual net indices. Input and output ports map to arrays of net IDs:
+The physical name of an internal wire can include its instance path. If a top pin and a child signal would share a name, the flattened view disambiguates them. Use the actual name in the [schematic](../tools/diagrams) or a trace. Avoid tests that depend on temporary value names.
 
-```json
-{
-  "inputs": {
-    "a": [0, 1, 2, 3, 4, 5, 6, 7],
-    "b": [8, 9, 10, 11, 12, 13, 14, 15]
-  },
-  "outputs": {
-    "result": [100, 101, 102, 103, 104, 105, 106, 107]
-  }
-}
-```
-
-## Gate Count Examples
-
-Typical gate counts for common components:
-
-| Component | Width | Gates | DFFs | Nets |
-|-----------|-------|-------|------|------|
-| AndGate | 1 | 1 | 0 | 3 |
-| RippleCarryAdder | 8 | 48 | 0 | 67 |
-| Register | 8 | 0 | 8 | 24 |
-| Counter | 8 | ~60 | 8 | ~80 |
-| ALU | 8 | ~400 | 0 | ~500 |
-| Multiplier | 8 | ~800 | 0 | ~1000 |
-| SynthDatapath (CPU) | — | ~505 | 24 | ~600 |
-
-## Supported Components
-
-The backend supports 53 HDL components across all categories:
-
-| Category | Count | Examples |
-|----------|-------|---------|
-| Gates | 13 | AND, OR, XOR, NOT, NAND, NOR, Bitwise ops |
-| Sequential | 12 | DFF, Register, ShiftRegister, Counter, PC |
-| Arithmetic | 10 | Adders, Subtractor, ALU, Multiplier, Divider |
-| Combinational | 16 | Mux2–MuxN, Decoders, Encoders, BarrelShifter |
-| CPU | 2 | InstructionDecoder, SynthDatapath |
-
-## File Locations
-
-```
-lib/rhdl/codegen/structure/
-├── ir.rb           # Gate-level IR data structures
-├── lower.rb        # HDL to gate-level lowering
-├── primitives.rb   # Gate primitive definitions
-├── toposort.rb     # Topological sorting
-├── sim_cpu.rb      # CPU-based interpreter
-└── sim_gpu.rb      # SIMD-style simulator
-```
-
-## Next Steps
-
-- [Lowering Algorithms](../architecture/dialects-and-passes) — how high-level constructs map to gates
-- [Compilation Pipeline](../architecture/compilation-pipeline) — from Ruby to Verilog
-- [Gate Synthesis](../synthesis/gate-synthesis) — using the gate-level backend
+A verified module has passed structural and type checks. Its truth table can still be wrong. [Test its behavior](../basics/testing-with-rspec) before using the same design for [Verilog export](../synthesis/verilog-export) or native simulation.

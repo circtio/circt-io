@@ -1,202 +1,87 @@
 <header class="essay-head">
   <div class="crumb"><a href="/docs/">Docs</a> <span>/</span> Features</div>
-  <h1>Verilog Export</h1>
-  <p>Generate clean, synthesizable Verilog HDL from your Ruby designs. Ready for FPGA synthesis and ASIC flows.</p>
-  <div class="showcase-tags"><span>Verilog</span><span>Synthesis</span><span>FPGA</span><span>ASIC</span></div>
-  <a class="text-link" href="/docs/synthesis/verilog-export.html">Read the Verilog export guide <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
+  <h1>Export Verilog</h1>
+  <p>Turn a tested Ruby circuit into a module that another HDL project can consume. Check the boundary before handing it over.</p>
+  <div class="showcase-tags"><span>Verilog</span><span>Compiler</span><span>Interfaces</span></div>
+  <a class="text-link" href="/docs/synthesis/verilog-export">Read the export guide <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
 </header>
 
-  <section class="arch-section">
-    <div class="container">
-      <h2 class="arch-section-title">Export Pipeline</h2>
-
-      <p class="code-excerpt-desc">RHDL lowers your Ruby hardware descriptions through a multi-stage pipeline. First, the Ruby DSL is elaborated into an intermediate representation (IR) that captures the full circuit structure. Then, the IR is optimized and lowered to synthesizable Verilog HDL. Each stage preserves the design intent while producing industry-standard output.</p>
-
-      <div class="arch-diagram">
-        <div class="arch-diagram-row">
-          <div class="arch-block accent">
-            <h3>Ruby DSL</h3>
-            <p>Classes, ports, behavior blocks</p>
-          </div>
-          <div class="arch-connector">&rarr;</div>
-          <div class="arch-block">
-            <h3>Elaboration</h3>
-            <p>Resolve params, flatten hierarchy</p>
-          </div>
-          <div class="arch-connector">&rarr;</div>
-          <div class="arch-block">
-            <h3>IR Graph</h3>
-            <p>Nodes, nets, connections</p>
-          </div>
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Define the receiving interface</h2>
+    <p>Suppose an external module needs a 16-bit register with an enable input. The receiving design cares about more than the bus width. It also depends on the clock edge, the reset polarity and whether assertion takes effect between edges.</p>
+    <div class="arch-diagram">
+      <div class="arch-diagram-row">
+        <div class="arch-block">
+          <h3>Ruby generator</h3>
+          <p>16-bit input and output</p>
         </div>
-        <div class="arch-connector-v">&darr;</div>
-        <div class="arch-diagram-row">
-          <div class="arch-block accent">
-            <h3>Verilog Output</h3>
-            <p>Synthesizable .v files</p>
-          </div>
-          <div class="arch-connector">&larr;</div>
-          <div class="arch-block">
-            <h3>Code Generation</h3>
-            <p>Map IR to Verilog constructs</p>
-          </div>
-          <div class="arch-connector">&larr;</div>
-          <div class="arch-block">
-            <h3>Optimization</h3>
-            <p>Dead code, constant folding</p>
-          </div>
+        <div class="arch-connector" aria-hidden="true">→</div>
+        <div class="arch-block accent">
+          <h3>Verified design</h3>
+          <p>Named Store16</p>
         </div>
-      </div>
-
-      <div class="code-excerpt">
-        <p class="code-excerpt-desc">Exporting to Verilog is a single method call. You can export individual components or entire hierarchies.</p>
-        <div class="code-block">
-          <div class="code-header">
-            <span class="code-filename">export.rb</span>
-          </div>
-          <pre tabindex="0"><code><span class="kw">require</span> <span class="str">'rhdl'</span>
-
-<span class="cmt"># Export a single component</span>
-<span class="var">counter</span> <span class="op">=</span> <span class="type">Counter</span>.<span class="fn">new</span>(<span class="key">width:</span> <span class="num">8</span>)
-counter.<span class="fn">to_verilog</span>(<span class="str">"output/counter.v"</span>)
-
-<span class="cmt"># Export with all sub-components</span>
-<span class="var">cpu</span> <span class="op">=</span> <span class="type">CPU6502</span>.<span class="fn">new</span>
-cpu.<span class="fn">to_verilog</span>(<span class="str">"output/"</span>, <span class="key">hierarchy:</span> <span class="sym">:flat</span>)
-<span class="cmt"># Creates: output/cpu6502.v (all modules in one file)</span>
-
-cpu.<span class="fn">to_verilog</span>(<span class="str">"output/"</span>, <span class="key">hierarchy:</span> <span class="sym">:split</span>)
-<span class="cmt"># Creates: output/cpu6502.v, output/alu.v,</span>
-<span class="cmt">#          output/control_unit.v, output/decoder.v, ...</span></code></pre>
+        <div class="arch-connector" aria-hidden="true">→</div>
+        <div class="arch-block">
+          <h3>HDL file</h3>
+          <p>Store16.v</p>
         </div>
       </div>
     </div>
-  </section>
+  </div>
+</section>
 
-  <!-- Generated Code Quality -->
-  <section class="arch-section">
-    <div class="container">
-      <h2 class="arch-section-title">Generated Code Quality</h2>
-
-      <p class="code-excerpt-desc">RHDL generates clean, readable Verilog that passes lint checks and synthesizes efficiently. Signal names are preserved from your Ruby source, making debugging and waveform analysis straightforward.</p>
-
-      <div class="arch-columns">
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc">Ruby source: a parameterized shift register with configurable depth and width.</p>
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">shift_register.rb</span>
-            </div>
-            <pre tabindex="0"><code><span class="kw">class</span> <span class="type">ShiftRegister</span> <span class="op">&lt;</span> <span class="type">RHDL::Sim::SequentialComponent</span>
-  <span class="kw">def</span> <span class="fn">initialize</span>(<span class="key">depth:</span> <span class="num">4</span>, <span class="key">width:</span> <span class="num">8</span>)
-    <span class="fn">input</span>  <span class="sym">:clk</span>, <span class="sym">:rst</span>, <span class="sym">:en</span>
-    <span class="fn">input</span>  <span class="sym">:din</span>,  <span class="key">width:</span> width
-    <span class="fn">output</span> <span class="sym">:dout</span>, <span class="key">width:</span> width
-
-    depth.<span class="fn">times</span> <span class="kw">do</span> |<span class="var">i</span>|
-      <span class="fn">register</span> <span class="str">:"stage_#{i}"</span>,
-        <span class="key">width:</span> width
-    <span class="kw">end</span>
-  <span class="kw">end</span>
-
-  <span class="fn">behavior</span> <span class="key">clock:</span> <span class="sym">:clk</span>,
-           <span class="key">reset:</span> <span class="sym">:rst</span> <span class="kw">do</span>
-    <span class="kw">if</span> en
-      stage_0 <span class="op">&lt;=</span> din
-      (<span class="num">1</span>...depth).<span class="fn">each</span> <span class="kw">do</span> |<span class="var">i</span>|
-        <span class="fn">send</span>(<span class="str">:"stage_#{i}"</span>) <span class="op">&lt;=</span>
-          <span class="fn">send</span>(<span class="str">:"stage_#{i-1}"</span>)
-      <span class="kw">end</span>
-      dout <span class="op">&lt;=</span> <span class="fn">send</span>(<span class="str">:"stage_#{depth-1}"</span>)
-    <span class="kw">end</span>
-  <span class="kw">end</span>
-<span class="kw">end</span></code></pre>
-          </div>
-        </div>
-
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc">Generated Verilog: clean, synthesizable output with preserved signal names and proper reset logic.</p>
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">shift_register.v (generated)</span>
-            </div>
-            <pre tabindex="0"><code><span class="kw">module</span> <span class="type">shift_register</span> (
-  <span class="kw">input</span>  <span class="kw">wire</span>        clk,
-  <span class="kw">input</span>  <span class="kw">wire</span>        rst,
-  <span class="kw">input</span>  <span class="kw">wire</span>        en,
-  <span class="kw">input</span>  <span class="kw">wire</span> [<span class="num">7</span>:<span class="num">0</span>] din,
-  <span class="kw">output</span> <span class="kw">reg</span>  [<span class="num">7</span>:<span class="num">0</span>] dout
-);
-  <span class="kw">reg</span> [<span class="num">7</span>:<span class="num">0</span>] stage_0;
-  <span class="kw">reg</span> [<span class="num">7</span>:<span class="num">0</span>] stage_1;
-  <span class="kw">reg</span> [<span class="num">7</span>:<span class="num">0</span>] stage_2;
-  <span class="kw">reg</span> [<span class="num">7</span>:<span class="num">0</span>] stage_3;
-
-  <span class="kw">always</span> @(<span class="kw">posedge</span> clk <span class="kw">or</span>
-          <span class="kw">posedge</span> rst) <span class="kw">begin</span>
-    <span class="kw">if</span> (rst) <span class="kw">begin</span>
-      stage_0 <span class="op">&lt;=</span> <span class="num">8'b0</span>;
-      stage_1 <span class="op">&lt;=</span> <span class="num">8'b0</span>;
-      stage_2 <span class="op">&lt;=</span> <span class="num">8'b0</span>;
-      stage_3 <span class="op">&lt;=</span> <span class="num">8'b0</span>;
-      dout    <span class="op">&lt;=</span> <span class="num">8'b0</span>;
-    <span class="kw">end else if</span> (en) <span class="kw">begin</span>
-      stage_0 <span class="op">&lt;=</span> din;
-      stage_1 <span class="op">&lt;=</span> stage_0;
-      stage_2 <span class="op">&lt;=</span> stage_1;
-      stage_3 <span class="op">&lt;=</span> stage_2;
-      dout    <span class="op">&lt;=</span> stage_3;
-    <span class="kw">end</span>
-  <span class="kw">end</span>
-<span class="kw">endmodule</span></code></pre>
-          </div>
-        </div>
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Export a synchronous register</h2>
+    <p>An explicit reset kind makes the timing contract visible in the Ruby source. The check confirms both data ports are sixteen bits wide before writing the output file.</p>
+    <p>Set up the <a href="/docs/installation/dev-environment">compiler environment</a>. Save <code>store16.rb</code> at the workspace root and run <code>bundle exec ruby store16.rb</code>.</p>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-filename">store16.rb</span>
+        <button type="button" data-copy-text>
+          <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg>
+          <span aria-live="polite">Copy Ruby</span>
+        </button>
       </div>
+      <pre tabindex="0" role="region" aria-label="store16.rb"><code data-ruby="compiled">require 'circt/dsl'
+require 'circt/core'
+
+class Store16 &lt; CIRCT::SequentialComponent
+  include CIRCT::DSL::Sequential
+  input :clk
+  input :rst
+  input :en
+  input :d, width: 16
+  output :q, width: 16
+
+  sequential clock: :clk, reset: :rst, reset_kind: :sync,
+             reset_values: { q: 0 } do
+    q &lt;= mux(en, d, q)
+  end
+end
+
+design = CIRCT.compile(Store16, frontend: :ruby, top: 'Store16')
+widths = design.interface.to_h { |pin| [pin.name, pin.width] }
+raise 'wrong interface' unless widths.values_at('d', 'q') == [16, 16]
+File.write('Store16.v', CIRCT::Codegen.verilog(design))</code></pre>
     </div>
-  </section>
+    <p>Inspect <code>Store16.v</code> for the rising clock edge. A high reset selects zero on that edge. The input enable controls updates when reset is low. Keep this file with the test expectations and workspace revision.</p>
+  </div>
+</section>
 
-  <!-- Synthesis Compatibility -->
-  <section class="arch-section">
-    <div class="container">
-      <h2 class="arch-section-title">Synthesis Compatibility</h2>
-
-      <p class="code-excerpt-desc">Generated Verilog targets the synthesizable subset of IEEE 1364-2005 (Verilog-2005). The output has been tested with major FPGA and ASIC synthesis tools to ensure broad compatibility.</p>
-
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Synthesis Compatibility">
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Use a short handoff test</h2>
+    <div class="table-scroll" role="region" tabindex="0" aria-label="Use a short handoff test">
       <table class="spec-table">
-        <tr><th scope="col">Tool</th><th scope="col">Vendor</th><th scope="col">Target</th><th scope="col">Status</th></tr>
-        <tr><td>Vivado</td><td>AMD/Xilinx</td><td>FPGA (7-series, UltraScale)</td><td>Fully supported</td></tr>
-        <tr><td>Quartus Prime</td><td>Intel/Altera</td><td>FPGA (Cyclone, Stratix)</td><td>Fully supported</td></tr>
-        <tr><td>Yosys</td><td>Open source</td><td>FPGA (iCE40, ECP5, Gowin)</td><td>Fully supported</td></tr>
-        <tr><td>Lattice Diamond</td><td>Lattice</td><td>FPGA (MachXO, ECP)</td><td>Fully supported</td></tr>
-        <tr><td>Design Compiler</td><td>Synopsys</td><td>ASIC</td><td>Compatible</td></tr>
-        <tr><td>Genus</td><td>Cadence</td><td>ASIC</td><td>Compatible</td></tr>
-        <tr><td>Icarus Verilog</td><td>Open source</td><td>Simulation</td><td>Fully supported</td></tr>
-        <tr><td>Verilator</td><td>Open source</td><td>Simulation / Lint</td><td>Fully supported</td></tr>
+        <tr><th scope="col">Reset</th><th scope="col">Enable</th><th scope="col">Input</th><th scope="col">Output after rising edge</th></tr>
+        <tr><td>1</td><td>1</td><td>0xFFFF</td><td>0x0000</td></tr>
+        <tr><td>0</td><td>1</td><td>0xA5A5</td><td>0xA5A5</td></tr>
+        <tr><td>0</td><td>0</td><td>0xFFFF</td><td>0xA5A5</td></tr>
+        <tr><td>0</td><td>1</td><td>0x0001</td><td>0x0001</td></tr>
       </table>
-      </div>
-
-      <div class="code-excerpt">
-        <p class="code-excerpt-desc">The export pipeline avoids unsynthesizable constructs. All generated Verilog uses only blocking/non-blocking assignments, continuous assigns, and standard always blocks.</p>
-        <div class="code-block">
-          <div class="code-header">
-            <span class="code-filename">synthesis_flow.rb</span>
-          </div>
-          <pre tabindex="0"><code><span class="cmt"># Full synthesis workflow</span>
-<span class="var">design</span> <span class="op">=</span> <span class="type">MyProcessor</span>.<span class="fn">new</span>
-
-<span class="cmt"># Export with synthesis-friendly options</span>
-design.<span class="fn">to_verilog</span>(<span class="str">"rtl/"</span>,
-  <span class="key">hierarchy:</span>     <span class="sym">:split</span>,       <span class="cmt"># one file per module</span>
-  <span class="key">reset_style:</span>   <span class="sym">:async</span>,       <span class="cmt"># async reset (default)</span>
-  <span class="key">clock_edge:</span>    <span class="sym">:posedge</span>,     <span class="cmt"># rising edge triggered</span>
-  <span class="key">naming:</span>        <span class="sym">:snake_case</span>,  <span class="cmt"># signal naming convention</span>
-  <span class="key">vendor_pragma:</span> <span class="sym">:xilinx</span>,     <span class="cmt"># include synthesis attributes</span>
-)
-
-<span class="cmt"># Verify with Verilator lint</span>
-design.<span class="fn">lint!</span>  <span class="cmt"># raises on warnings</span></code></pre>
-        </div>
-      </div>
     </div>
-  </section>
+    <p>Run the same vectors through <a href="/docs/simulation/rtl-simulation">a native session</a> and the receiving environment. For a board build, add <a href="/docs/synthesis/fpga-workflows">pin and timing constraints</a>.</p>
+  </div>
+</section>

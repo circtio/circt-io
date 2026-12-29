@@ -1,6 +1,6 @@
 // Every panel listens to the same CPU. The page formats the sampled words.
 // The branch output, next address, memory write and serial byte come from Wasm.
-const core = document.querySelector('circt-widget#core[demo="riscv"]')
+const core = document.querySelector('circt-widget#machine[demo="riscv"]')
 if (core) {
   const essay = core.closest('.essay') || document
   const flip = essay.querySelector('.rv-toggle')

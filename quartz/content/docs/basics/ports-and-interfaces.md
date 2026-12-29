@@ -1,237 +1,96 @@
 ---
-title: Ports and Interfaces
-date: 2025-02-14
+title: "Ports and interfaces"
 tags:
   - basics
-  - vec
-  - bundle
+  - ruby
   - interfaces
 ---
 
-Beyond simple ports, RHDL provides Vec (hardware arrays) and Bundle (aggregate interfaces) for structuring complex designs.
+Define which component owns each signal before writing its behavior. A data bus goes from the producer to the consumer. A ready signal can travel the other way across the same interface. Flattened port names let a testbench drive these connections one pin at a time.
 
-## Vec — Hardware Arrays
+## Wire two library components
 
-Vec creates arrays of hardware signals with hardware-indexed access.
-
-### Declaration
+A NAND gate inverts the result of an AND. Here the intermediate signal connects one child directly to another. The parent needs three external pins.
 
 ```ruby
-# Internal vec (array of wires)
-vec :registers, count: 32, width: 64
+require 'circt/components'
+require 'circt/test'
 
-# Input vec — creates data_in_0, data_in_1, etc.
-input_vec :data_in, count: 4, width: 8
-
-# Output vec
-output_vec :data_out, count: 4, width: 8
-
-# Parameterized
-parameter :depth, default: 32
-vec :memory, count: :depth, width: :width
-```
-
-### Hardware-Indexed Access
-
-Reading a Vec with a hardware signal generates a mux tree for synthesis:
-
-```ruby
-class MyMux < RHDL::Sim::Component
-  input_vec :data_in, count: 4, width: 8
-  input :sel, width: 2
-  output :result, width: 8
-
-  behavior do
-    result <= data_in[sel]   # Hardware-indexed read generates mux tree
-  end
+class NandPair < CIRCT::Component
+  input :left
+  input :right
+  output :value
+  instance :both, CIRCT::HDL::AndGate
+  instance :invert, CIRCT::HDL::NotGate
+  port :left => [:both, :a0]
+  port :right => [:both, :a1]
+  port [:both, :y] => [:invert, :a]
+  port [:invert, :y] => :value
 end
-```
 
-### Register File Example
-
-```ruby
-class RegisterFile < RHDL::Sim::Component
-  parameter :depth, default: 32
-  parameter :width, default: 32
-
-  input :read_addr, width: 5
-  input :write_addr, width: 5
-  input :write_data, width: :width
-  input :write_enable
-  input :clk
-  output :read_data, width: :width
-
-  vec :regs, count: :depth, width: :width
-
-  behavior do
-    read_data <= regs[read_addr]
-  end
+dut = NandPair.new('pair')
+vectors = [0, 1].product([0, 1]).map do |a, b|
+  { inputs: { left: a, right: b }, outputs: { value: 1 ^ (a & b) } }
 end
+p CIRCT::Test.check(dut, vectors)
 ```
 
-### Vec Properties
+Read each `port` connection left to right. A symbol identifies a parent port or wire. A pair identifies a child instance and one port. Supply parameter overrides to `instance` after the component class. When several drivers could supply an input, place a mux in front of it. Give each output one driver.
+
+## Group a handshake
+
+A bundle lists fields from one endpoint's perspective. Here the source drives `data` and `valid`. The sink drives `ready`. Sampling an edge with both control signals high transfers a byte.
 
 ```ruby
-vec.name          # => :regs
-vec.count         # => 32
-vec.element_width # => 64
-vec.total_width   # => 2048 (count * element_width)
-vec.index_width   # => 5 (bits needed to index)
+require 'circt/dsl'
 
-# Iteration
-vec.each { |element| puts element.get }
-vec.each_with_index { |element, i| ... }
-
-# Bulk operations
-values = vec.values
-vec.set_values([0x11, 0x22, 0x33])
-```
-
-## Bundle — Aggregate Interfaces
-
-Bundles group related signals into reusable interface types.
-
-### Defining a Bundle
-
-```ruby
-class ValidBundle < RHDL::Sim::Bundle
+class Stream < CIRCT::Sim::Bundle
   field :data, width: 8, direction: :output
   field :valid, width: 1, direction: :output
   field :ready, width: 1, direction: :input
 end
-```
 
-### Using Bundles in Components
-
-```ruby
-class Producer < RHDL::Sim::Component
-  input :clk
-  input :data_in, width: 8
-  input :enable
-  output_bundle :out_port, ValidBundle
+class Sink < CIRCT::Component
+  output_bundle :rx, Stream
+  input :space
+  output :accept
 
   behavior do
-    out_port_data  <= data_in
-    out_port_valid <= enable
+    rx_ready <= space
+    accept <= rx_valid & space
   end
 end
 
-class Consumer < RHDL::Sim::Component
-  input :clk
-  input_bundle :in_port, ValidBundle
-  output :data_out, width: 8
-
-  behavior do
-    data_out      <= in_port_data
-    in_port_ready <= lit(1, width: 1)
-  end
+sink = Sink.new('sink')
+sink.set_input(:rx_data, 42)
+sink.set_input(:rx_valid, 1)
+[0, 1].each do |space|
+  sink.set_input(:space, space)
+  sink.propagate
+  raise 'handshake' unless sink.get_output(:accept) == space
 end
 ```
 
-### Direction Flipping
+The naming is easy to reverse. `input_bundle` preserves the declared field directions. `output_bundle` flips them by default. This sink sees `rx_valid` as an input and `rx_ready` as an output. A real producer must hold its data stable while `valid` is high and `ready` is low.
 
-- `input_bundle` — uses directions as defined in the Bundle class
-- `output_bundle` — flips all directions (outputs become inputs and vice versa)
+## Index repeated pins
 
-```ruby
-# Original bundle: data is :output, ready is :input
-# After output_bundle: data becomes :input, ready becomes :output
-
-# Explicit flipping
-input_bundle :flipped_port, ValidBundle, flipped: true
-```
-
-### AXI-Lite Interface Example
+Use `input_vec` and `output_vec` for repeated ports and `vec` for repeated internal signals. This two-lane input exposes `lane_0` and `lane_1` as separate bytes. Lane zero supplies the low byte.
 
 ```ruby
-class AxiLiteWrite < RHDL::Sim::Bundle
-  field :awaddr,  width: 32, direction: :output
-  field :awvalid, width: 1,  direction: :output
-  field :awready, width: 1,  direction: :input
-  field :wdata,   width: 32, direction: :output
-  field :wvalid,  width: 1,  direction: :output
-  field :wready,  width: 1,  direction: :input
+require 'circt/dsl'
+
+class JoinBytes < CIRCT::Component
+  input_vec :lane, count: 2, width: 8
+  output :word, width: 16
+  behavior { word <= cat(lane_1, lane_0) }
 end
 
-class AxiMaster < RHDL::Sim::Component
-  output_bundle :axi, AxiLiteWrite, flipped: false  # Producer
-
-  behavior do
-    axi_awaddr  <= lit(0x1000, width: 32)
-    axi_awvalid <= lit(1, width: 1)
-  end
-end
-
-class AxiSlave < RHDL::Sim::Component
-  input_bundle :axi, AxiLiteWrite, flipped: true   # Consumer
-
-  behavior do
-    axi_awready <= lit(1, width: 1)
-    axi_wready  <= lit(1, width: 1)
-  end
-end
+joiner = JoinBytes.new('pack')
+joiner.set_input(:lane_0, 0x34)
+joiner.set_input(:lane_1, 0x12)
+joiner.propagate
+raise 'byte order' unless joiner.get_output(:word) == 0x1234
 ```
 
-## Structure DSL — Hierarchical Composition
-
-The Structure DSL connects sub-components into larger designs.
-
-### Instance Declaration
-
-```ruby
-instance :alu, ALU, width: 8
-instance :pc, ProgramCounter, width: 16
-instance :reg, Register, width: 8
-```
-
-### Port Connections
-
-```ruby
-# Signal to instance input
-port :signal => [:instance, :port]
-
-# Instance output to signal
-port [:instance, :port] => :signal
-
-# Instance to instance
-port [:source, :out_port] => [:dest, :in_port]
-
-# Fan-out (one signal to multiple inputs)
-port :clk => [[:pc, :clk], [:acc, :clk], [:sp, :clk]]
-```
-
-### Complete Hierarchical Example
-
-```ruby
-class CPU < RHDL::Sim::Component
-  input :clk, :rst
-  input :instruction, width: 8
-  input :mem_data_in, width: 8
-  output :mem_addr, width: 16
-  output :mem_data_out, width: 8
-
-  wire :alu_result, width: 8
-  wire :dec_alu_op, width: 4
-
-  instance :decoder, InstructionDecoder
-  instance :alu, ALU, width: 8
-  instance :pc, ProgramCounter, width: 16
-  instance :acc, Register, width: 8
-
-  port :instruction => [:decoder, :instruction]
-  port [:decoder, :alu_op] => :dec_alu_op
-
-  port :dec_alu_op => [:alu, :op]
-  port [:alu, :result] => :alu_result
-
-  port :clk => [[:pc, :clk], [:acc, :clk]]
-  port :rst => [[:pc, :rst], [:acc, :rst]]
-
-  port :alu_result => [:acc, :d]
-end
-```
-
-## Next Steps
-
-- [Testing with RSpec](../basics/testing-with-rspec) — test patterns for hardware verification
-- [Component Library](../components/combinational-logic) — explore built-in components
+Verify the flattened names and widths before connecting a compiled model. A [hierarchy diagram](../tools/diagrams) helps find crossed connections. The [bundle tests](https://github.com/circtio/circt-workspace/blob/main/spec/rhdl/hdl/bundle_spec.rb) cover nested fields, direction changes and access by field.

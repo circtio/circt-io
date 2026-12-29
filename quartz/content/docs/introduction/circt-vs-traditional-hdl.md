@@ -1,70 +1,66 @@
 ---
-title: Ruby and traditional HDLs
-date: 2025-01-25
+title: "Ruby and traditional HDLs"
 tags:
   - introduction
   - comparison
 ---
 
-Consider an eight-bit multiplexer. A control bit called `select_b` chooses which of two inputs reaches the output. You can write it directly in Verilog or construct the same circuit with Ruby. The useful comparison is what survives a trip between the two.
+A multiplexer selects one of two data inputs. The question when moving it between languages is whether the control bit still selects the same input. We can check every case for a one-bit selector in eight tests.
+
+## A selector in Ruby
+
+Save this as `choose.rb` at the [workspace root](../installation/getting-started). The same method tests either the original component or a component raised from imported hardware.
+
+```ruby
+# choose.rb
+require 'circt/dsl'
+
+class Choose < CIRCT::Component
+  input :select_b
+  input :a
+  input :b
+  output :y
+  behavior { y <= mux(select_b, b, a) }
+end
+
+def check_selector(component)
+  dut = component.new('choice')
+  [0, 1].repeated_permutation(3) do |select_b, a, b|
+    dut.set_input(:select_b, select_b)
+    dut.set_input(:a, a)
+    dut.set_input(:b, b)
+    dut.propagate
+    expected = select_b == 1 ? b : a
+    raise [select_b, a, b].inspect unless dut.get_output(:y) == expected
+  end
+end
+
+check_selector(Choose)
+```
+
+Inside `behavior`, `mux` builds logic with two data paths. In the testbench, the Ruby conditional selects the expected value for one concrete input. A Ruby conditional over a signal object would test the object's truthiness during elaboration.
 
 ## A Verilog module
 
-Save this as `mux.v` in the workspace root.
+After [installing the compiler](../installation/dev-environment), save this second program as `round_trip.rb` beside `choose.rb`. Run `bundle exec ruby round_trip.rb`. It writes `choice.v` in the working directory. Use a fresh directory if you already have a file with that name.
 
-```verilog
-module ByteMux(
-  input select_b,
-  input [7:0] a, b,
-  output [7:0] y
-);
-  assign y = select_b ? b : a;
-endmodule
-```
-
-The conditional selects `b` when the control bit is one and `a` when it is zero. Both inputs are eight bits wide.
-
-## The same choice in Ruby
-
+<!-- test:compiled -->
 ```ruby
-require 'circt/dsl'
+require_relative 'choose'
+require 'circt/import'
+require 'circt/raise'
 
-class ByteMux < CIRCT::Component
-  input :select_b
-  input :a, width: 8
-  input :b, width: 8
-  output :y, width: 8
-
-  behavior { y <= mux(select_b, b, a) }
-end
+original = CIRCT.compile(Choose, frontend: :ruby, top: 'Choose')
+File.write('choice.v', CIRCT::Codegen.verilog(original))
+imported = CIRCT.compile('choice.v', frontend: :systemverilog, top: 'Choose')
+raised = CIRCT::Raise.to_components(imported.mlir, top: 'Choose', strict: true)
+raise 'Could not raise selector' unless raised.success?
+check_selector(raised.components.fetch('Choose'))
+puts '8 input combinations passed'
 ```
-
-Ruby’s `mux` describes a hardware selector. Its first argument is a signal whose value can change while the circuit runs. Ruby can also choose which circuitry to build during elaboration. [The counter example](./why-ruby-for-hardware) uses a parameter to generate several widths.
-
-Hardware construction languages such as Chisel use a similar division of work between a host language and the hardware being described. In Verilog and VHDL, parameters, generics and generate constructs handle many of the same tasks.
 
 ## Import the Verilog and inspect the result
 
-Follow the [compiler setup](../installation/dev-environment). Check that `circt-verilog` is on your path. Then import the file into a fresh output directory.
+The exported file contains a module, ports and selection logic. `circt-verilog` reads it back into hardware MLIR. **Raising** converts supported operations into Ruby classes you can edit. The test checks the regenerated class against the same eight decisions, independent of the compiler's temporary wire names.
 
-```sh
-bundle exec circt import --mode verilog --input mux.v --top ByteMux --out generated
-```
-
-Look at the three files the command produces.
-
-| File | What to look for |
-| --- | --- |
-| `generated/mux.core.mlir` | A `comb.mux` operation inside `hw.module @ByteMux`. |
-| `generated/import_report.json` | The selected top, operation counts and list of raised files. |
-| `generated/byte_mux.rb` | A Ruby component containing `y <= mux(select_b, b, a)`. |
-
-The generated class uses the compatible `RHDL` namespace. Load it in a fresh Ruby process and recompile from the raised class.
-
-```sh
-bundle exec ruby -rcirct/dsl -r./generated/byte_mux -e 'puts ByteMux.to_circt_design(fresh: true).top_name'
-```
-
-The command prints `ByteMux`. Try printing `ByteMux.to_mlir` in place of the expression after `puts`. The selector and input order survive even though the temporary signal names may change.
-
-A successful compile establishes that the raised circuit is valid. To check behavior, drive the same input values into both implementations and compare outputs. The [import guide](https://github.com/circtio/circt-docs/blob/main/docs/circt.md#import-and-regeneration) describes larger designs, mixed VHDL and SystemVerilog projects, and how to inspect unsupported operations. For the reverse direction, see [Verilog export](../installation/first-circuit#export-the-register).
+For a larger project, [import a source tree](../synthesis/legacy-ip-integration) and inspect its report before deciding which modules to regenerate. To build a circuit with several copies of this selector, use [hierarchical connections](../basics/ports-and-interfaces).

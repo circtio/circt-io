@@ -15,6 +15,7 @@ Start in the workspace root from [Getting started](./getting-started). Only the 
 Save this as `byte_register.rb`.
 
 ```ruby
+# byte_register.rb
 require 'circt/dsl'
 
 class ByteRegister < CIRCT::SequentialComponent
@@ -82,6 +83,12 @@ rst=1 en=1 d=FF q=00
 
 In row three, the data changes but the output holds. In row four, both reset and enable are high. The zero in `q` tells us reset won. Try setting the third row’s enable to 1 without changing its expected output. Which assertion fails?
 
+## Watch the enable input
+
+The lab uses the component library register. Turn enable off and change its data. Step the clock and check which value stays on the output. Turn enable on and step again. Use the Ruby test above to check the synchronous reset on this guide's own design.
+
+<div data-lab="register"></div>
+
 ## Export the register
 
 After [installing the compiler](./dev-environment#install-the-pinned-compiler), use Bundler to load the same class and print its Verilog.
@@ -92,4 +99,4 @@ bundle exec ruby -r./byte_register -e 'puts ByteRegister.to_verilog(top_name: "B
 
 Find `module ByteRegister` and the `posedge clk` block in the output. The reset branch comes first, followed by the choice between new data and the previous value.
 
-For a larger example, [step through CPU8](https://circt.io/blog/cpu8/). Watch the accumulator hold its value while the processor fetches the next instruction.
+For a larger example, [step through CPU8](https://circt.io/blog/series/cpu8/). Watch the accumulator hold its value while the processor fetches the next instruction.

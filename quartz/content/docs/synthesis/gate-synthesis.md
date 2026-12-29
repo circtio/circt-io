@@ -1,151 +1,57 @@
 ---
-title: Gate Synthesis
-date: 2025-03-20
+title: "Gate synthesis"
 tags:
   - synthesis
-  - gate-level
+  - gates
+  - ruby
 ---
 
-RHDL's gate-level synthesis backend lowers HDL components to primitive gate netlists — AND, OR, XOR, NOT, MUX, BUF, CONST, and DFF. This provides gate count metrics, structural verification, and a path to hardware implementation.
+Synthesis decomposes word-level operations into Boolean logic, wires and state. That is a useful place to ask how many bits of storage an implementation creates, what drives a carry and which ports reach each gate.
 
-## Quick Start
+## Lower a full adder
 
-### CLI
+After [compiler setup](../installation/dev-environment), run `bundle exec ruby netlist.rb`. This example needs the synthesis library and the compiler. The optional gate simulator comes later.
 
-```bash
-# Synthesize all components to gate-level JSON
-rhdl gates --export
-
-# Show gate count statistics
-rhdl gates --stats
-
-# Synthesize CPU datapath components
-rhdl gates --simcpu
-
-# Clean output
-rhdl gates --clean
-```
-
-### Programmatic
-
+<!-- test:compiled -->
 ```ruby
-# Lower a component to gate-level IR
-component = RHDL::HDL::ALU.new('alu', width: 8)
-ir = RHDL::Codegen::Structure::Lower.from_components([component], name: 'alu')
+require 'circt/components'
+require 'circt/synth'
 
-puts "Gates: #{ir.gates.length}"
-puts "DFFs:  #{ir.dffs.length}"
-puts "Nets:  #{ir.net_count}"
+design = CIRCT.compile(CIRCT::HDL::FullAdder, frontend: :ruby, top: 'Add')
+ir = CIRCT::Synth::Lower.from_components(design)
+p ir.inputs
+p ir.outputs
+p ir.gates.map(&:type).tally
+p nets: ir.net_count, flip_flops: ir.dffs.length
+raise 'unexpected state' unless ir.dffs.empty? && ir.sr_latches.empty?
 
-# Export to JSON
-File.write('alu.json', ir.to_json)
+ir.schedule.each do |index|
+  gate = ir.gates.fetch(index)
+  puts "#{gate.type} #{gate.inputs.inspect} -> #{gate.output}"
+end
+File.write('adder.netlist.json', ir.to_json)
 ```
 
-## Statistics Output
+In the pinned build the full adder has eight nets and five gates. Each value in `inputs` and `outputs` lists the net numbers for one port. Find `Add.cout` and follow its net back through the scheduled operations. The same carry is visible in the teaching circuit.
 
-```
-RHDL Gate-Level Synthesis Statistics
-==================================================
+<div data-lab="adder"></div>
 
-Components by Gate Count:
---------------------------------------------------
-  cpu/synth_datapath: 505 gates, 24 DFFs, 892 nets
-  arithmetic/alu: 312 gates, 0 DFFs, 456 nets
-  arithmetic/multiplier: 256 gates, 0 DFFs, 384 nets
-  ...
+## What gets lowered?
 
-==================================================
-Total Components: 53
-Total Gates: 2847
-Total DFFs: 156
-```
+The [synthesis adapter](https://github.com/circtio/circt-rb/blob/main/gems/circt-synth/lib/rhdl/codegen/netlist/synthesis.rb) prepares the verified module hierarchy for CIRCT Synth. It can preserve simple logic primitives. Arithmetic and comparisons may lower to AND-inverter networks. State cells, array access and feedback require their own handling. A schedule orders the resulting combinational gates.
 
-## Primitive Gate Types
+| Netlist field | Meaning |
+| --- | --- |
+| `gates` | Operation type, input net numbers, output net and any constant |
+| `dffs` | Data and output nets, clock, enables, reset and initial values |
+| `sr_latches` | Set, reset, enable and complementary state outputs |
+| `clock_inputs` | Input clocks recognized by the simulator |
+| `schedule` | Gate indices in evaluation order |
 
-| Gate | Function | Notes |
-|------|----------|-------|
-| `AND` | `a & b` | N-ary reduced to binary tree |
-| `OR` | `a \| b` | N-ary reduced to binary tree |
-| `XOR` | `a ^ b` | Binary only |
-| `NOT` | `~a` | Inverter |
-| `MUX` | `sel ? t : f` | 2-to-1 multiplexer |
-| `BUF` | `a` | Buffer (fan-out) |
-| `CONST` | `0` or `1` | Constant value |
-| `DFF` | D flip-flop | With optional reset and enable |
+`CIRCT::Synth::IR.from_json` reloads the serialized netlist. Keep this format distinct from compiler bytecode, a native execution plan and a physical cell library. A logical gate count cannot predict timing, area or FPGA lookup-table count by itself.
 
-## Supported Components (53 total)
+## Batch reports
 
-| Category | Count | Examples |
-|----------|-------|---------|
-| Gates | 13 | AND, OR, XOR, NOT, NAND, NOR, Bitwise ops |
-| Sequential | 12 | DFF, Register, ShiftRegister, Counter, PC, SP |
-| Arithmetic | 10 | Adders, Subtractor, ALU, Multiplier, Divider |
-| Combinational | 16 | Mux2–MuxN, Decoders, Encoders, BarrelShifter |
-| CPU | 2 | InstructionDecoder, SynthDatapath |
+From the workspace, `bundle exec circt gates --stats` reports component statistics. `--export` generates netlist files and `--simcpu` selects the example datapath. For an individual module, the Ruby API above lets you choose the output file and inspect failures directly.
 
-## Gate Count Reference
-
-| Component | Width | Gates | DFFs | Nets |
-|-----------|-------|-------|------|------|
-| AndGate | 1 | 1 | 0 | 3 |
-| FullAdder | 1 | 5 | 0 | 9 |
-| RippleCarryAdder | 8 | 48 | 0 | 67 |
-| Register | 8 | 0 | 8 | 24 |
-| Counter | 8 | ~60 | 8 | ~80 |
-| ALU | 8 | ~400 | 0 | ~500 |
-| Multiplier | 8 | ~800 | 0 | ~1000 |
-| SynthDatapath (CPU) | — | ~505 | 24 | ~600 |
-
-## Output Format
-
-Each component generates two files:
-
-```
-export/gates/
-├── arithmetic/
-│   ├── alu.json          # Machine-readable netlist
-│   ├── alu.txt           # Human-readable statistics
-│   └── ...
-├── sequential/
-│   ├── counter.json
-│   ├── counter.txt
-│   └── ...
-└── cpu/
-    ├── synth_datapath.json
-    └── synth_datapath.txt
-```
-
-### JSON Netlist Format
-
-```json
-{
-  "name": "alu",
-  "net_count": 1234,
-  "inputs": {
-    "a": [0, 1, 2, 3, 4, 5, 6, 7],
-    "b": [8, 9, 10, 11, 12, 13, 14, 15]
-  },
-  "outputs": {
-    "result": [100, 101, 102, 103, 104, 105, 106, 107]
-  },
-  "gates": [
-    {"type": "AND", "inputs": [0, 8], "output": 50},
-    {"type": "XOR", "inputs": [0, 8], "output": 51}
-  ],
-  "dffs": []
-}
-```
-
-## Limitations
-
-- **Memories**: RAM/ROM not supported at gate level
-- **Clock domains**: Single clock domain only
-- **Tristate**: Lowers to simple gates (not true high-Z)
-- **Large designs**: Gate counts grow quadratically for multipliers/dividers
-- **Timing**: Functional only, no propagation delay modeling
-
-## Next Steps
-
-- [Verilog Export](../synthesis/verilog-export) — RTL-level Verilog generation
-- [FPGA Workflows](../synthesis/fpga-workflows) — verification with Icarus Verilog
-- [Gate-Level IR](../architecture/circt-ir-overview) — IR data structures
+Next, [apply all eight input combinations simultaneously](../simulation/gate-level-simulation) and compare a stateful circuit with its RTL session.

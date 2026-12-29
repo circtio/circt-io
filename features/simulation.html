@@ -1,139 +1,67 @@
 <header class="essay-head">
   <div class="crumb"><a href="/docs/">Docs</a> <span>/</span> Features</div>
-  <h1>Fast Simulation</h1>
-  <p>RTL and gate-level simulation powered by a Rust backend. WASM support enables in-browser testing and debugging.</p>
-  <div class="showcase-tags"><span>Rust</span><span>WASM</span><span>RTL</span><span>Gate-Level</span></div>
-  <a class="text-link" href="/simulator/">Open the simulator <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
+  <h1>Simulation engines</h1>
+  <p>Drive a circuit directly in Ruby, then run the same pin-level contract against a compiled model. A mismatch tells you exactly which input exposed a problem.</p>
+  <div class="showcase-tags"><span>Reference interpreter</span><span>Native sessions</span><span>Parity</span></div>
+  <a class="text-link" href="/docs/simulation/">Choose a simulator <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#arrow"/></svg></a>
 </header>
 
-  <section class="arch-section">
-    <div class="container">
-      <h2 class="arch-section-title">Simulation Architecture</h2>
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Keep the test independent of the engine</h2>
+    <p>A three-input full adder has eight possible input combinations. A complete test uses ordinary integer addition to predict the sum and carry. It can exercise both the original Ruby class and a model compiled from the class.</p>
+    <p>Apply three ones. The integer result is three, encoded across a low sum bit and a high carry bit.</p>
+    <div data-lab="adder"></div>
+  </div>
+</section>
 
-      <p class="code-excerpt-desc">You can drive a Ruby circuit directly while designing it. To run the same circuit on the Rust backend, compile it through CIRCT and open the resulting model in a simulation session. Both paths accept the same pin-level tests.</p>
-
-      <div class="arch-diagram">
-        <div class="arch-diagram-row">
-          <div class="arch-block accent">
-            <h3>Ruby Design</h3>
-            <p>Components, ports, behavior</p>
-          </div>
-          <div class="arch-connector">&rarr;</div>
-          <div class="arch-block">
-            <h3>Compilation</h3>
-            <p>Lower to simulation IR</p>
-          </div>
-          <div class="arch-connector">&rarr;</div>
-          <div class="arch-block accent">
-            <h3>Rust Engine</h3>
-            <p>Cycle-by-cycle evaluation</p>
-          </div>
-        </div>
-        <div class="arch-connector-v">&darr;</div>
-        <div class="arch-bus">
-          <div class="arch-bus-label">VCD waveform output</div>
-          <div class="arch-bus-label">Ruby test assertions</div>
-          <div class="arch-bus-label">WASM browser target</div>
-        </div>
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Replay all eight vectors</h2>
+    <p>The test fixture records pin names and integers. Calling <code>check</code> returns the observed outputs and raises on the first mismatch.</p>
+    <p>Set up the <a href="/docs/installation/dev-environment#add-native-simulation">native interpreter</a>. Save <code>parity.rb</code> at the workspace root and run <code>bundle exec ruby parity.rb</code>.</p>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-filename">parity.rb</span>
+        <button type="button" data-copy-text>
+          <svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg>
+          <span aria-live="polite">Copy Ruby</span>
+        </button>
       </div>
+      <pre tabindex="0" role="region" aria-label="parity.rb"><code data-ruby="native">require 'circt/components'
+require 'circt/sim/rust'
+require 'circt/test'
 
-      <div class="code-excerpt">
-        <p class="code-excerpt-desc">Run <code>bundle exec ruby -Ilib simulation.rb</code> from the workspace root. The <a href="https://github.com/circtio/circt-workspace/blob/main/spec/rhdl/hdl/sequential/counter_spec.rb">library counter</a> starts at zero after reset. Its output <code>q</code> stays at zero while the clock is low and increments on the rising edge.</p>
-        <div class="code-block">
-          <div class="code-header">
-            <span class="code-filename">simulation.rb</span>
-          </div>
-          <pre tabindex="0"><code><span class="kw">require</span> <span class="str">'circt/components'</span>
-<span class="kw">require</span> <span class="str">'circt/test'</span>
-
-counter <span class="op">=</span> <span class="type">CIRCT::HDL::Counter</span>.new(<span class="str">'dut'</span>)
-<span class="type">CIRCT::Test</span>.check(counter, [
-  { inputs: { clk: <span class="num">0</span>, rst: <span class="num">1</span>, en: <span class="num">1</span>, up: <span class="num">1</span>, load: <span class="num">0</span> }, outputs: {} },
-  { inputs: { clk: <span class="num">1</span> }, commit: true, outputs: { q: <span class="num">0</span> } },
-  { inputs: { clk: <span class="num">0</span>, rst: <span class="num">0</span> }, outputs: { q: <span class="num">0</span> } },
-  { inputs: { clk: <span class="num">1</span> }, commit: true, outputs: { q: <span class="num">1</span> } }
-])</code></pre>
-        </div>
-      </div>
+part = CIRCT::HDL::FullAdder
+cases = [0, 1].repeated_permutation(3).map do |a, b, cin|
+  n = a + b + cin
+  { inputs: { a: a, b: b, cin: cin },
+    outputs: { sum: n &amp; 1, cout: n &gt;&gt; 1 } }
+end
+expected = CIRCT::Test.check(part.new('adder'), cases)
+design = CIRCT.compile(part, frontend: :ruby, top: 'Add')
+CIRCT::Session.open(design, backend: :interpreter) do |sim|
+  actual = CIRCT::Test.check(sim, cases)
+  raise 'engine disagreement' unless actual == expected
+end</code></pre>
     </div>
-  </section>
+    <p>The direct component uses <code>propagate</code>. The session uses <code>evaluate</code> for these combinational cases. A test with state should also record clock levels and mark active transitions with <code>commit: true</code>.</p>
+  </div>
+</section>
 
-  <!-- RTL vs Gate-Level -->
-  <section class="arch-section">
-    <div class="container">
-      <h2 class="arch-section-title">RTL vs Gate-Level</h2>
-
-      <p class="code-excerpt-desc">RTL tests check the behavior of registers and combinational logic. After synthesis, gate-level tests can catch a changed reset value or a lost clock edge. Both check logical behavior. Establishing setup and hold margins requires separate timing analysis.</p>
-
-      <div class="table-scroll" role="region" tabindex="0" aria-label="RTL vs Gate-Level">
+<section class="arch-section">
+  <div class="container">
+    <h2 class="arch-section-title">Move to another engine</h2>
+    <div class="table-scroll" role="region" tabindex="0" aria-label="Move to another engine">
       <table class="spec-table">
-        <tr><th scope="col">Feature</th><th scope="col">RTL Simulation</th><th scope="col">Gate-Level Simulation</th></tr>
-        <tr><td>Abstraction</td><td>Behavioral / register-transfer</td><td>Primitive gates and flip-flops</td></tr>
-        <tr><td>Test focus</td><td>Does the design implement the intended behavior?</td><td>Does synthesis preserve it?</td></tr>
-        <tr><td>Example</td><td>Count on the rising edge</td><td>Preserve independent memory write clocks</td></tr>
+        <tr><th scope="col">Path</th><th scope="col">Best first test</th></tr>
+        <tr><td>Ruby reference</td><td>A truth table or small control trace</td></tr>
+        <tr><td>Interpreter, JIT or compiler</td><td>Run a common session contract and inspect internal probes</td></tr>
+        <tr><td>Arcilator or Verilator</td><td>Compare scalar top-level pins</td></tr>
+        <tr><td>Gate simulator</td><td>Pack independent inputs into lanes</td></tr>
+        <tr><td>Browser board</td><td>Follow software through I/O devices</td></tr>
       </table>
-      </div>
-
-      <div class="arch-columns">
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc">The <a href="https://github.com/circtio/circt-rb/blob/main/test/conformance.rb">counter conformance test</a> compares Ruby against a saved and reloaded Rust model. Run it with CIRCT and the Rust interpreter installed.</p>
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">Workspace shell</span>
-            </div>
-            <pre tabindex="0"><code>bundle exec ruby -Ilib packages/circt-rb/test/conformance.rb</code></pre>
-          </div>
-        </div>
-
-        <div class="code-excerpt">
-          <p class="code-excerpt-desc">The <a href="https://github.com/circtio/circt-workspace/blob/main/spec/rhdl/sim/native/netlist/clock_parity_spec.rb">netlist clock tests</a> exercise memory reads and writes across independent clocks. They use CIRCT and the gate backends.</p>
-          <div class="code-block">
-            <div class="code-header">
-              <span class="code-filename">Workspace shell</span>
-            </div>
-            <pre tabindex="0"><code>bundle exec rspec spec/rhdl/sim/native/netlist/clock_parity_spec.rb</code></pre>
-          </div>
-        </div>
-      </div>
     </div>
-  </section>
-
-  <!-- Browser Simulation -->
-  <section class="arch-section">
-    <div class="container">
-      <h2 class="arch-section-title">Browser Simulation</h2>
-
-      <p class="code-excerpt-desc">Try the <a href="/#counter">counter</a> in your browser. A web worker loads its compiled circuit and runs a Rust interpreter built for WebAssembly. The page displays the outputs after each clock edge. For larger machines, open the <a href="/simulator/">browser simulator</a>.</p>
-
-      <div class="arch-diagram">
-        <div class="arch-diagram-row">
-          <div class="arch-block accent">
-            <h3>Ruby counter</h3>
-            <p>Describe the register</p>
-          </div>
-          <div class="arch-connector">&rarr;</div>
-          <div class="arch-block">
-            <h3>CIRCT</h3>
-            <p>Compile the circuit</p>
-          </div>
-          <div class="arch-connector">&rarr;</div>
-          <div class="arch-block accent">
-            <h3>Web worker</h3>
-            <p>Simulate in WebAssembly</p>
-          </div>
-        </div>
-      </div>
-
-      <div class="code-excerpt">
-        <p class="code-excerpt-desc">Paste this HTML into a page to embed the same counter. You can choose other examples in the <a href="/#embed">embed menu</a>.</p>
-        <div class="code-block">
-          <div class="code-header">
-            <span class="code-filename">counter.html</span>
-          </div>
-          <pre tabindex="0"><code>&lt;<span class="kw">script</span> type=<span class="str">"module"</span>
-  src=<span class="str">"https://circt.io/embed/v1/embed.js"</span>&gt;&lt;/<span class="kw">script</span>&gt;
-&lt;<span class="kw">circt-widget</span> demo=<span class="str">"counter"</span>&gt;&lt;/<span class="kw">circt-widget</span>&gt;</code></pre>
-        </div>
-      </div>
-    </div>
-  </section>
+    <p>Use <a href="/docs/simulation/rtl-simulation">RTL sessions</a> for edge handling, <a href="/docs/simulation/gate-level-simulation">gate simulation</a> for the parallel form of this test and <a href="/docs/simulation/performance-tuning">performance tuning</a> to compare runtime costs.</p>
+  </div>
+</section>

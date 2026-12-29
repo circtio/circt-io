@@ -1,0 +1,27 @@
+@import url('./systems.css');
+.essay .gb-byte {
+  display: grid;
+  grid-template-columns: 6ch minmax(0, 1fr);
+  gap: 7px;
+  align-items: center;
+  margin-block: 16px 21px;
+  font-size: clamp(12px, 2.7cqi, 15px);
+}
+.essay .gb-byte > span { color: var(--muted); }
+.essay .gb-byte > div {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: clamp(2px, .9cqi, 7px);
+}
+.essay .gb-byte button, .essay .gb-byte div span {
+  text-align: center;
+  padding: 8px 0;
+  border-radius: 5px;
+}
+.essay .gb-byte [data-shade="0"] { background: #ddeda7; color: #16302e; }
+.essay .gb-byte [data-shade="1"] { background: #99bc70; color: #16302e; }
+.essay .gb-byte [data-shade="2"] { background: #486f53; color: white; }
+.essay .gb-byte [data-shade="3"] { background: #16302e; color: white; }
+@container (max-width: 350px) {
+  .essay .gb-byte { grid-template-columns: 1fr; }
+}

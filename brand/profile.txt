@@ -1,0 +1,4 @@
+@circtai
+CIRCT
+Build hardware in Ruby. Test circuits like software, trace a CPU one clock at a time, and boot xv6 on RISC-V in your browser.
+https://circt.io

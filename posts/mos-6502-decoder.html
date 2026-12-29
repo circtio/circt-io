@@ -1,0 +1,34 @@
+<p>Two instructions differ in exactly one bit. One sends the program counter to <code>$12FF</code>. The other sends it to <code>$7856</code>. Both read the same two operand bytes. How does one wire get that much leverage?</p>
+
+<p>Start with the standalone 6502 paused after four reads. Its instruction register holds opcode <code>$4C</code> and operand <code>$12FF</code>. <button type="button" data-target="machine" data-control="seek" data-value="7">Run to the next fetch</button>. The program counter (PC) should now hold <code>$12FF</code>.</p>
+
+<figure>
+  <circt-widget id="machine" demo="mos6502" view="inspect" preset="absolute"></circt-widget>
+  <figcaption>The standalone MOS6502::CPU runs in a WebAssembly simulation. Both programs begin at $8000. The widget stops as soon as the CPU requests the next opcode. It never executes the destination.</figcaption>
+</figure>
+
+<p>Now <button type="button" data-target="machine" data-control="program" data-value="0">switch to indirect</button>. That replaces the first byte with <code>$6C</code>, restores the CPU and replays the same number of reads. Look at the program counter. It still points to <code>$8003</code>. <button type="button" data-target="machine" data-control="seek" data-value="7">Finish the indirect jump</button> to see where the extra two reads take it.</p>
+
+<p>At read <output data-target="machine" data-pin="ticks">4</output>, the decoder sees opcode <output data-target="machine" data-pin="opcode" data-format="hex">$4C</output>, selects mode <output data-target="machine" data-pin="mode">6</output> and reports a base cost of <output data-target="machine" data-pin="baseCycles">3</output> cycles. The PC is <output data-target="machine" data-pin="pc" data-format="hex">$8003</output>.</p>
+
+<h2>Build a decoder from two rows</h2>
+
+<p>Think of a decoder as a lookup from an instruction byte to a set of control signals. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/instruction_decoder.rb#L279-L284">jump entries</a> both select <code>TYPE_JUMP</code>. Neither writes a register in the general-purpose register bank. The difference we care about is in <code>addr_mode</code>.</p>
+
+<pre><code>absolute = [0x4c, 0xff, 0x12]
+indirect = [0x6c, 0xff, 0x12]
+changed = absolute.first ^ indirect.first  # 0x20</code></pre>
+
+<p><code>0x20</code> is bit 5. If we only ever ran these two instructions, a single selector on bit 5 would do. But <code>$6D</code> also has that bit set, and it means add with carry. The decoder needs to recognize the whole byte.</p>
+
+<p>The framework lets us use a Ruby hash to specify the exact matches. In the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/instruction_decoder.rb#L371-L383">full decoder</a>, Ruby prepares a lookup for each output at class load time. Inside <code>behavior</code>, <code>case_select</code> turns each lookup into hardware controlled by the live opcode input. The mode numbers are <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/instruction_decoder.rb#L38-L51">internal encodings</a>. Mode 6 takes the operand as an absolute address. Mode 9 treats the operand as a pointer.</p>
+
+{{lab}}
+
+<p>The small circuit uses zero as a placeholder for an unrecognized instruction. Its test checks that <code>$6D</code> misses. Then the two positive <a href="/docs/basics/testing-with-rspec">test vectors</a> run through the actual 6502 decoder. Extend the small table to recognize <code>$20</code> for a subroutine call. Which extra output would let the controller distinguish that instruction from an absolute jump? Compare <code>is_write</code> in the three source rows.</p>
+
+<h2>Count transactions separately</h2>
+
+<p>The table lists base costs of three and five. We observed five and seven reads. Both counts are useful. The table stores instruction metadata. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/control_unit.rb#L241-L249">handwritten state machine</a> drives the bus in every state, including its separate decode and execute states. Its read count describes this implementation.</p>
+
+<p><button type="button" data-target="machine" data-control="seek" data-value="4">Return to read four</button>. Compare <button type="button" data-target="machine" data-control="program" data-value="1">absolute</button> and <button type="button" data-target="machine" data-control="program" data-value="0">indirect</button> at this boundary. The processor has assembled the same operand. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/control_unit.rb#L211-L225">next-state logic</a> sends one case to execution and the other to a pair of pointer reads. First, let’s see <a href="/blog/mos-6502-fetch/">how that operand reached the register</a>.</p>

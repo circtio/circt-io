@@ -40,7 +40,14 @@ Look for `firtool-1.143.0` in both reports. If a different release appears, chec
 
 ## Add native simulation
 
-Build the native extensions before selecting a Rust backend.
+For a single native engine, build just the interpreter. Use the second command if you also want to simulate a gate netlist.
+
+```sh
+bundle exec circt-native build rust interpreter
+bundle exec circt-native build gates interpreter
+```
+
+To prepare a development workspace with all the bundled native extensions, run the build and check tasks together.
 
 ```sh
 bundle exec rake native:build native:check
@@ -49,4 +56,4 @@ bundle exec ruby packages/circt-docs/examples/frontend.rb interpreter
 
 The example compiles a four-bit inverter from MLIR and checks all 16 inputs. Here `interpreter` names the native Rust interpreter. The Ruby interpreter in the quick start runs the component directly.
 
-For team development, [the workspace guide](https://github.com/circtio/circt-workspace/blob/main/README.md#rake-tasks) describes package checks and test levels. The [compiler guide](https://github.com/circtio/circt-docs/blob/main/docs/circt.md#install-the-compiler) covers additional tools for Verilog and VHDL imports.
+For team development, [the workspace guide](https://github.com/circtio/circt-workspace/blob/main/README.md#rake-tasks) describes package checks and test levels. The [import guide](../synthesis/legacy-ip-integration) covers additional tools for Verilog and VHDL sources.

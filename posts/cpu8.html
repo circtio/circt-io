@@ -3,7 +3,7 @@
 <p>Leave the two numbers alone for now. Watch <strong>ACC</strong>, the accumulator where the CPU does arithmetic, and <strong>$0F</strong>, the address where the program promises to leave the answer. The dollar sign means hexadecimal. Press <button type="button" data-target="machine" data-action="step">Step</button> four times.</p>
 
 <figure>
-  <circt-widget id="machine" demo="cpu"></circt-widget>
+  <circt-widget id="machine" demo="cpu" view="inspect"></circt-widget>
   <figcaption>The handwritten CPU8 running in the WebAssembly interpreter. Each step finishes one instruction. The highlighted line shows where the program counter (PC) points.</figcaption>
 </figure>
 
@@ -13,21 +13,24 @@
 
 <h2>Where did the 5 go?</h2>
 
-<p>Try adding on a calculator with room for just one number. Type 5, then replace it with 3. You have a problem. CPU8 solves it with a spare byte of memory. Before loading 3, the program saves 5 at <code>$0E</code>. The add instruction knows where to find it.</p>
+<p>The <a href="/blog/cpu8-alu/">accumulator we built</a> feeds its previous value to one adder input. CPU8 can also replace the accumulator directly. Loading 3 overwrites 5, so the program spills 5 to a spare byte of memory first. We can describe the entire program as a Ruby array to load at <code>$20</code>.</p>
 
-<pre><code>Address   Bytes    Instruction
-$20       A0 05    LDI #$05     ACC ← 5
-$22       2E       STA $0E     [$0E] ← ACC
-$23       A0 03    LDI #$03     ACC ← 3
-$25       3E       ADD $0E     ACC ← ACC + [$0E]
-$26       2F       STA $0F     [$0F] ← ACC
-$27       F0       HLT</code></pre>
+<pre><code>program = [
+  0xa0, 5,  # $20  Load 5 into ACC
+  0x2e,     # $22  Save ACC at $0E
+  0xa0, 3,  # $23  Load 3 into ACC
+  0x3e,     # $25  Add the byte at $0E
+  0x2f,     # $26  Save ACC at $0F
+  0xf0      # $27  Halt
+]</code></pre>
 
 <p>Those six instructions occupy eight bytes. In <code>A0 05</code>, the processor must fetch a second byte to learn the number. In <code>3E</code>, the upper four bits, <code>3</code>, say “add” and the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L291-L298">lower four bits</a>, <code>E</code>, supply the address. The decoder has everything it needs to <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/instruction_decoder.rb#L78-L90">request a memory read</a>.</p>
 
 <h2>One instruction, four clocks</h2>
 
-<p>Put a probe on the CPU’s memory pins. At clock 14, the PC points to <code>$26</code>, but the address going to memory is <code>$0E</code>. How can both be right?</p>
+<p><button type="button" data-target="machine" data-control="seek" data-value="14">Replay the live program to clock 14</button>. The PC points to <code>$26</code>, but the address going to memory is <code>$0E</code>. How can both be right?</p>
+
+<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/control_unit.rb#L158-L169">state machine</a> chooses the address source. During <code>S_FETCH</code> it selects the PC. During <code>S_READ_MEM</code> it selects the operand. A <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L323-L335">multiplexer</a> connects just one of those values to the address bus. The PC can advance independently.</p>
 
 <figure class="cpu8-trace">
   <div class="cpu8-scope">
@@ -71,4 +74,12 @@ port :alu_b_input =&gt; [:alu, :b]</code></pre>
 
 <p>Choose <strong>253 + 3</strong> in the recording and look at clock 18. The trace for <code>[$0F]</code> is a perfectly flat line. You could remove the store entirely and a test that checked only the final byte would still pass. But the write signal goes high, the address is <code>$0F</code>, and the CPU drives <code>$00</code> onto the bus. That pulse is the evidence the flat line can’t give you.</p>
 
-<p>For a larger experiment, the <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/8bit/hdl/cpu/circt_program_spec.rb#L6-L25">CPU8 integration test</a> starts at the same address, <code>$20</code>, and runs Conway’s Game of Life for 12,000 clocks. This time it looks for a live cell in the display memory, repeating the experiment on three simulation backends.</p>
+<p>Try this on the live CPU. At <button type="button" data-target="machine" data-control="seek" data-value="18">clock 18</button>, the bus drives <output data-target="machine" data-pin="mem_data_out" data-format="hex">$00</output> to <output data-target="machine" data-pin="mem_addr" data-format="hex">$0020</output> with write enable <output data-target="machine" data-pin="mem_write_en">0</output>. <button type="button" data-target="machine" data-control="cycle" data-value="1">Advance one edge</button>. RAM at <code>$0F</code> now holds <output data-target="machine" data-pin="result" data-format="hex">$00</output>. Watch the enable fall as the controller returns to fetch.</p>
+
+<h2>Assert the transaction</h2>
+
+<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/harness.rb#L403-L430">Ruby harness</a> connects a 64 KiB array to the CPU. Each call to <code>clock_cycle</code> applies the pending write, supplies the current read data, then pulses the clock. Sampling the output pins after each call tells us what the harness will commit on the following call.</p>
+
+{{lab}}
+
+<p>Replace <code>0x2f</code> with <code>0x2d</code> in the second run. The answer at <code>$0F</code> remains zero, yet the trace assertion fails. We now have a test that checks the destination as well as the data. The <a href="/blog/cpu8-display/">next store</a> needs to reach much farther than a four-bit address can take us.</p>

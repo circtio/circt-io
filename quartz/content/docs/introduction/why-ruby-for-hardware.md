@@ -67,4 +67,8 @@ The `bits` argument sets the output width and the width of the constant one. The
 
 The [Ruby SDK](https://github.com/circtio/circt-rb) uses this pattern in its [counter tests](https://github.com/circtio/circt-rb/blob/main/test/counter_vectors.rb). It records inputs and expected outputs at both clock levels so the same cases can check compiled models. For an example with an enable signal and assertions, try [your first circuit](../installation/first-circuit).
 
-Other frontends can express the same idea. Compare the [JavaScript counter](https://github.com/circtio/circt-js-examples/blob/main/counter.mjs) or follow [one instruction in a RISC-V processor](https://circt.io/blog/risc-v/).
+## Watch the wrap
+
+The teaching circuit below uses **four** bits. Step past 15 and inspect the sample on each side of the rollover. The clock keeps moving even though the output returns to zero. Try the [counter walkthrough](https://circt.io/blog/counter/) for the source and a timing trace.
+
+<div data-lab="counter"></div>

@@ -1,0 +1,90 @@
+<p>The SM83 has just fetched <code>STOP</code>. Its program counter points at the next instruction, but you can keep clocking the board for hours and the CPU will stay there. How does it see a button press if it can’t execute the code that reads the buttons?</p>
+
+<p>We’ll give the board a tiny boot program and separate the circuits that keep time. Start at dot 40, just after the <a href="/blog/game-boy-cpu/">two machine cycles</a> that fetch the opcode and its padding byte.</p>
+
+<figure>
+  <circt-widget id="machine" demo="gameboy" view="inspect" preset="stop"></circt-widget>
+  <figcaption>The test boots the monochrome Game Boy, known as the DMG. Each switch stays in the position you choose. The LCD stays off, so the board steps in dots. Reset replays the boot program up to STOP.</figcaption>
+</figure>
+
+<p><button type="button" data-target="machine" data-control="seek" data-value="168">Wait through dot 168</button>. The CPU clock enable still reads zero. Now <button type="button" data-target="machine" data-control="switches" data-value="1">hold Right</button>. The joystick input changes to <code>$FE</code>. The program counter hasn’t moved. <button type="button" data-target="machine" data-control="dots" data-value="8">Advance eight dots</button> and look for <code>$5A</code> in A, the accumulator.</p>
+
+<p>At dot <output data-target="machine" data-pin="ticks">40</output> the live values are <strong>PC <output data-target="machine" data-pin="pc" data-format="hex">$0008</output></strong>, A <output data-target="machine" data-pin="debug_acc" data-format="hex">$FF</output> and joystick <output data-target="machine" data-pin="joystick" data-format="hex">$FF</output>. Compare a full replay <button type="button" data-target="machine" data-control="wake" data-value="0">without input</button> and <button type="button" data-target="machine" data-control="wake" data-value="1">with Right</button>. Both stop at dot 176.</p>
+
+<h2>Fit eight switches into four bits</h2>
+
+<p>Software reads the joypad register P1 at <code>$FF00</code>. Only bits 3 through 0 report presses. Right and A even share bit 0. A write to bits 4 and 5 determines which row the CPU reads. The scheme is active low in both directions. Zero selects a row and zero means a switch is down.</p>
+
+<p>Start with Right down. Choose Actions. The physical input is unchanged, yet bit 0 in the CPU’s readout goes high. Now press A in that row and the same bit falls again.</p>
+
+<figure class="gb-pad">
+  <div class="gb-panel">
+    <div class="gb-heading"><strong>CPU writes to $FF00</strong><span>0 = pressed</span></div>
+    <div class="gb-select" role="group" aria-label="CPU write to the joypad register">
+      <button type="button" data-select="32" aria-pressed="true">Directions <b>$20</b></button>
+      <button type="button" data-select="16" aria-pressed="false">Actions <b>$10</b></button>
+      <button type="button" data-select="0" aria-pressed="false">Both <b>$00</b></button>
+      <button type="button" data-select="48" aria-pressed="false">Neither <b>$30</b></button>
+    </div>
+    <div class="gb-matrix">
+      <div class="gb-row" role="group" aria-label="Direction switches" data-row="4">
+        <span>P14<b>0</b></span>
+        <button type="button" data-bit="3" aria-pressed="false">Down<b>1</b></button>
+        <button type="button" data-bit="2" aria-pressed="false">Up<b>1</b></button>
+        <button type="button" data-bit="1" aria-pressed="false">Left<b>1</b></button>
+        <button type="button" data-bit="0" aria-pressed="true">Right<b>0</b></button>
+      </div>
+      <div class="gb-row" role="group" aria-label="Action switches" data-row="5">
+        <span>P15<b>1</b></span>
+        <button type="button" data-bit="7" aria-pressed="false">Start<b>1</b></button>
+        <button type="button" data-bit="6" aria-pressed="false">Select<b>1</b></button>
+        <button type="button" data-bit="5" aria-pressed="false">B<b>1</b></button>
+        <button type="button" data-bit="4" aria-pressed="false">A<b>1</b></button>
+      </div>
+      <div class="gb-row gb-lines" aria-hidden="true">
+        <span>Out</span><b>1</b><b>1</b><b>1</b><b>0</b>
+      </div>
+    </div>
+    <div class="gb-heading gb-output" aria-live="polite" aria-atomic="true">
+      <span>Joystick <b data-joystick>$FE</b></span>
+      <span>CPU reads <b data-binary>11 10 1110</b> = <b data-hex>$EE</b></span>
+    </div>
+  </div>
+  <figcaption>This diagram calculates the selected rows separately from the running board. A dashed row is masked out. Each button shows the logic level on its switch.</figcaption>
+</figure>
+
+<p><button type="button" data-gb-replay data-target="machine" data-control="wake" data-value="1">Replay those physical switches</button> on the board. The boot program leaves both rows selected, the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L631-L638">reset value of P1</a>. A low on either row is enough to wake it. Release every switch in the diagram and replay again to keep it asleep.</p>
+
+<h2>Build a mask for each row</h2>
+
+<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gameboy.rb#L244-L262">top-level board</a> receives an eight-bit input. Its low nibble is the four directions. Its high nibble is the four action buttons. The GB core sends back the selection bits as <code>joy_p54</code>. Bit 0 there corresponds to P14, bit 4 of the register.</p>
+
+<pre><code>joy_dir = joystick[3..0]
+joy_btn = joystick[7..4]
+joy_dir_masked = joy_dir | cat(joy_p54[0], joy_p54[0], joy_p54[0], joy_p54[0])
+joy_btn_masked = joy_btn | cat(joy_p54[1], joy_p54[1], joy_p54[1], joy_p54[1])
+
+joy_din_computed &lt;= joy_dir_masked &amp; joy_btn_masked</code></pre>
+
+<p><code>cat</code> concatenates four copies of a bit. OR with four ones and the row becomes inactive. OR with zeros and all four switches pass through. The final AND lets a low on either selected row win. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L573-L581">read circuit</a> prefixes the result with two fixed ones and the two selection bits. That gives <code>$EE</code> for Right with Directions selected and <code>$DF</code> with Actions selected.</p>
+
+<h2>Keep the wake circuit running</h2>
+
+<p>There are two different questions here. Did a line <em>just fall</em>? That can request an interrupt. Is any selected line <em>currently low</em>? That can end STOP. The first needs a pair of <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L689-L694">samples from consecutive enables</a>. The second needs the current four-bit value.</p>
+
+<pre><code>ce_cpu &lt;= mux(cpu_speed, ce_2x, ce) &amp; ~stopped
+
+stop = cpu_clken &amp; cpu_stop
+switch = stop &amp; is_gbc &amp; prepare_switch
+stopped &lt;= mux(stop, ~switch,
+               mux(ce &amp; (joy_din != lit(0x0f, width: 4)), lit(0, width: 1), stopped))</code></pre>
+
+<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L532-L535">CPU enable</a> depends on <code>stopped</code>, but the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L641-L650">wake condition</a> uses the board enable <code>ce</code>. Gating the second test with <code>ce_cpu</code> would deadlock the chip. In the real design the next enabled board edge can clear <code>stopped</code>, allowing CPU progress again.</p>
+
+<h2>Check the first instruction after STOP</h2>
+
+<p>The program tries to request a speed change through KEY1 at <code>$FF4D</code>. The Color model can use STOP to complete that request. This monochrome run reads back <code>$FF</code>. It advances past the padding byte, waits at <code>$0008</code>, then executes <code>LD A,$5A</code> when the joystick wakes it.</p>
+
+{{lab}}
+
+<p>Set the last joystick value to <code>0xFF</code> and the final assertion catches a CPU that never resumed. The <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/gameboy/hdl/clock_enable_spec.rb#L73-L104">clock regression</a> also tests the normal divider. Here we set <code>speedup</code> to one so every step is one display dot. Next, let’s give those dots a job and <a href="/blog/game-boy-lcd/">draw an image from a single tile</a>.</p>

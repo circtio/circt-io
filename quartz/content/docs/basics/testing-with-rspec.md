@@ -1,205 +1,69 @@
 ---
-title: Testing with RSpec
-date: 2025-02-16
+title: "Test vectors and RSpec"
 tags:
   - basics
   - testing
-  - rspec
+  - ruby
 ---
 
-RHDL uses Ruby's RSpec framework for hardware verification. This gives you a mature, well-documented test framework with expressive matchers, shared contexts, and parallel execution.
+Define the pin contract first. For a one-bit full adder, three input bits give eight possible vectors. Enumerating them is cheaper and more thorough than sampling random inputs.
 
-## Basic Test Pattern
+## Make a reusable fixture
 
-The fundamental pattern is: set inputs, propagate (or clock), check outputs.
+Save this as `adder_vectors.rb`. The expected answer comes from ordinary Ruby arithmetic. This keeps the test independent of how the gates are arranged.
 
 ```ruby
-RSpec.describe RHDL::HDL::ALU do
-  let(:alu) { RHDL::HDL::ALU.new('test', width: 8) }
+# adder_vectors.rb
+require 'circt/components'
+require 'circt/test'
 
-  it "adds two numbers" do
-    alu.set_input(:a, 10)
-    alu.set_input(:b, 5)
-    alu.set_input(:op, RHDL::HDL::ALU::OP_ADD)
-    alu.set_input(:cin, 0)
-    alu.propagate
-    expect(alu.get_output(:result)).to eq(15)
+VECTORS = [0, 1].repeated_permutation(3).map do |a, b, cin|
+  total = a + b + cin
+  { inputs: { a: a, b: b, cin: cin },
+    outputs: { sum: total & 1, cout: total >> 1 } }
+end
+
+if $PROGRAM_NAME == __FILE__
+  adder = CIRCT::HDL::FullAdder.new('add')
+  results = CIRCT::Test.check(adder, VECTORS)
+  raise 'missed a case' unless results.size == 8
+  p results.last
+end
+```
+
+Run `RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib adder_vectors.rb` in the [workspace](../installation/getting-started). The last case adds three ones and returns `{sum: 1, cout: 1}`. Change an expected bit to see the failing vector index, input pins, signal name and values.
+
+## Turn it into a spec
+
+After [installing the bundle](../installation/dev-environment), save this beside the fixture as `adder_spec.rb`. Run `bundle exec rspec adder_spec.rb --format documentation`. Running the file directly with `bundle exec ruby adder_spec.rb` also works.
+
+<!-- test:compiled -->
+```ruby
+require 'rspec/autorun'
+require_relative 'adder_vectors'
+
+RSpec.describe CIRCT::HDL::FullAdder do
+  it 'matches all three-input sums' do
+    dut = described_class.new('dut')
+    results = CIRCT::Test.check(dut, VECTORS)
+    expect(results.size).to eq(8)
+    expect(results.last).to eq(sum: 1, cout: 1)
   end
 end
 ```
 
-## Testing Combinational Components
+## Use the same contract with a session
 
-Combinational components produce outputs immediately after `propagate`:
+`CIRCT::Test.check` accepts an instantiated component or a compiled session. Each vector has three fields.
 
-```ruby
-RSpec.describe RHDL::HDL::Mux4 do
-  let(:mux) { RHDL::HDL::Mux4.new(nil, width: 8) }
+| Key | Meaning |
+| --- | --- |
+| `inputs` | Pin names and integer values to drive. Unlisted pins retain their previous values. |
+| `outputs` | Only these pins are checked. Include every output whose behavior matters to this test. |
+| `commit` | On a session, use `true` for an edge that should update state. Otherwise the session only evaluates. A Ruby component propagates each row directly. |
 
-  it "selects the correct input" do
-    mux.set_input(:a, 10)
-    mux.set_input(:b, 20)
-    mux.set_input(:c, 30)
-    mux.set_input(:d, 40)
+For a counter or memory, drive both clock levels. Include reset, idle, hold and simultaneous controls. Check the value before and after each active edge. See [RTL simulation](../simulation/rtl-simulation) for a reusable session and [Verification](../tools/verification) for cross-engine and workspace tests.
 
-    (0..3).each do |sel|
-      mux.set_input(:sel, sel)
-      mux.propagate
-      expect(mux.get_output(:y)).to eq([10, 20, 30, 40][sel])
-    end
-  end
-end
-```
+Set the three inputs below to `1`, `1` and `0`. Then change only the carry-in. Which of the two output bits changes?
 
-## Testing Sequential Components
-
-Sequential components require clock cycles. A helper method keeps tests clean:
-
-```ruby
-RSpec.describe RHDL::HDL::Counter do
-  let(:counter) { RHDL::HDL::Counter.new(nil, width: 8) }
-
-  def clock!
-    counter.set_input(:clk, 0); counter.propagate
-    counter.set_input(:clk, 1); counter.propagate
-  end
-
-  before do
-    counter.set_input(:rst, 1)
-    counter.set_input(:en, 0)
-    counter.set_input(:up, 1)
-    counter.set_input(:load, 0)
-    clock!
-    counter.set_input(:rst, 0)
-  end
-
-  it "counts up when enabled" do
-    counter.set_input(:en, 1)
-    5.times { clock! }
-    expect(counter.get_output(:q)).to eq(5)
-  end
-
-  it "counts down when direction is reversed" do
-    counter.set_input(:en, 1)
-    counter.set_input(:load, 1)
-    counter.set_input(:d, 10)
-    clock!
-
-    counter.set_input(:load, 0)
-    counter.set_input(:up, 0)
-    3.times { clock! }
-    expect(counter.get_output(:q)).to eq(7)
-  end
-
-  it "holds value when disabled" do
-    counter.set_input(:en, 1)
-    5.times { clock! }
-
-    counter.set_input(:en, 0)
-    3.times { clock! }
-    expect(counter.get_output(:q)).to eq(5)
-  end
-end
-```
-
-## Testing Memory Components
-
-```ruby
-RSpec.describe RHDL::HDL::RAM do
-  let(:ram) { RHDL::HDL::RAM.new(nil, data_width: 8, addr_width: 8) }
-
-  def clock!
-    ram.set_input(:clk, 0); ram.propagate
-    ram.set_input(:clk, 1); ram.propagate
-  end
-
-  it "writes and reads back data" do
-    ram.set_input(:addr, 0x42)
-    ram.set_input(:din, 0xAB)
-    ram.set_input(:we, 1)
-    clock!
-
-    ram.set_input(:we, 0)
-    ram.propagate
-    expect(ram.get_output(:dout)).to eq(0xAB)
-  end
-end
-```
-
-## Testing Verilog Export
-
-```ruby
-RSpec.describe "Verilog export" do
-  it "generates valid Verilog for ALU" do
-    verilog = RHDL::HDL::ALU.to_verilog
-    expect(verilog).to include('module alu')
-    expect(verilog).to include('input')
-    expect(verilog).to include('output')
-  end
-
-  it "generates complete hierarchy" do
-    verilog = MyCPU.to_verilog_hierarchy
-    expect(verilog).to include('module my_cpu')
-    expect(verilog).to include('module alu')
-  end
-end
-```
-
-## Exhaustive Testing
-
-For small components, test all possible inputs:
-
-```ruby
-RSpec.describe RHDL::HDL::FullAdder do
-  let(:fa) { RHDL::HDL::FullAdder.new }
-
-  it "produces correct sum and carry for all inputs" do
-    [0, 1].repeated_permutation(3).each do |a, b, cin|
-      fa.set_input(:a, a)
-      fa.set_input(:b, b)
-      fa.set_input(:cin, cin)
-      fa.propagate
-
-      expected_sum = (a + b + cin) & 1
-      expected_cout = (a + b + cin) >> 1
-
-      expect(fa.get_output(:sum)).to eq(expected_sum),
-        "Failed for a=#{a}, b=#{b}, cin=#{cin}"
-      expect(fa.get_output(:cout)).to eq(expected_cout),
-        "Failed for a=#{a}, b=#{b}, cin=#{cin}"
-    end
-  end
-end
-```
-
-## Test Organization
-
-```
-spec/
-├── gates/
-│   ├── and_gate_spec.rb
-│   └── or_gate_spec.rb
-├── sequential/
-│   ├── register_spec.rb
-│   └── counter_spec.rb
-├── arithmetic/
-│   └── alu_spec.rb
-├── memory/
-│   ├── ram_spec.rb
-│   └── fifo_spec.rb
-└── integration/
-    └── cpu_spec.rb
-```
-
-## Tips
-
-- **Use `let` for component instantiation** — avoids repetition and enables lazy evaluation
-- **Extract `clock!` helpers** — DRY up sequential test boilerplate
-- **Test edge cases** — overflow, underflow, zero, maximum values, division by zero
-- **Test reset behavior** — verify components reset to known states
-- **Use shared examples** — `shared_examples_for "a register"` for common register behavior across widths
-
-## Next Steps
-
-- [Combinational Logic](../components/combinational-logic) — component library reference
-- [Sequential Logic](../components/sequential-logic) — flip-flops, registers, counters
+<div data-lab="adder"></div>

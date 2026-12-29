@@ -1,0 +1,33 @@
+.alu-bits .alu-panel {
+  display: grid;
+  gap: 8px;
+  margin: auto;
+  max-width: 680px;
+  padding: clamp(8px, 2vw, 20px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: clamp(12px, 2.4vw, 16px);
+}
+.alu-bits .alu-row {
+  display: grid;
+  grid-template-columns: 4em 1fr;
+  gap: 3px;
+  align-items: center;
+}
+.alu-bits [data-alu-bits] { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: clamp(2px, .7vw, 6px) }
+.alu-bits [data-alu-bits] :is(button, span) {
+  display: grid;
+  place-content: center;
+  min-height: 39px;
+  background: var(--tint);
+  color: var(--ink);
+  border-radius: 5px;
+  border: 1px solid transparent;
+  font: 550 clamp(14px, 3vw, 20px) var(--mono);
+}
+.alu-bits [data-alu-bits] :first-child { border-color: var(--blue) }
+.alu-bits [data-alu-bits] button:hover { border-color: var(--blue) }
+.alu-bits [data-alu-bits] button[aria-pressed=true] { color: var(--paper); background: var(--blue) }
+.alu-bits [data-alu-bits] span { color: var(--blue) }
+.alu-bits .alu-row:nth-child(3) { padding-top: 8px; border-top: 1px solid var(--line) }
+.alu-bits output { margin-top: 6px; font: 500 .94em/1.5 var(--mono); color: var(--muted) }

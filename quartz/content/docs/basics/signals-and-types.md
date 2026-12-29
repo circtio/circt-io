@@ -1,166 +1,105 @@
 ---
-title: Signals and Types
-date: 2025-02-12
+title: "Signals, widths and signed values"
 tags:
   - basics
+  - ruby
   - signals
-  - types
 ---
 
-RHDL signals carry digital values between components. This guide covers signal values, bit selection, concatenation, and reduction operators.
+Ruby integers grow as needed. Hardware has a fixed number of bits. When an unsigned eight-bit adder produces 256, an eight-bit destination sees zero. Save the ninth bit if the distinction matters.
 
-## Signal Values
+## Split a carry from the result
 
-Signals can represent:
-
-- **Binary values** — `0` or `1` for single-bit, multi-bit integers for buses
-- **Unknown (X)** — uninitialized or conflicting values
-- **High-impedance (Z)** — disconnected or tri-state outputs
-
-## Wires
-
-Wires connect components and propagate signal changes:
+Run the example with the [Ruby interpreter](../installation/getting-started). `cat` puts the first argument in the most significant position. The two explicit zero bits widen the inputs, and `local` gives the sum a nine-bit destination.
 
 ```ruby
-wire = RHDL::HDL::Wire.new("my_signal", width: 8)
-wire.set(0x42)
-wire.get      # => 66
-wire.bit(0)   # => 0 (LSB)
-wire.bit(6)   # => 1
-```
+require 'circt/dsl'
 
-Internal wires within a component are declared with the `wire` macro:
-
-```ruby
-wire :intermediate, width: 8
-wire :carry
-wire :alu_out, width: :width   # Parameterized width
-```
-
-## Bit Selection and Slicing
-
-Extract individual bits or ranges within a behavior block:
-
-```ruby
-behavior do
-  # Single bit
-  lsb <= a[0]              # Least significant bit
-  msb <= a[7]              # Most significant bit (8-bit signal)
-  sign <= a[7]             # Sign bit for 8-bit signed
-
-  # Range slicing
-  low_nibble  <= a[3..0]   # Bits 0-3
-  high_nibble <= a[7..4]   # Bits 4-7
-  byte        <= word[15..8]  # Upper byte of 16-bit word
-end
-```
-
-## Concatenation
-
-Join signals together — the first argument becomes the high bits:
-
-```ruby
-behavior do
-  # Combine two bytes into a 16-bit word
-  combined <= high_byte.concat(low_byte)
-
-  # Multiple concatenation
-  word <= a.concat(b).concat(c).concat(d)
-
-  # Shift left by 1 with zero fill
-  shifted_left <= a[6..0].concat(lit(0, width: 1))
-
-  # Shift right by 1 with zero fill
-  shifted_right <= lit(0, width: 1).concat(a[7..1])
-end
-```
-
-## Replication
-
-Repeat a signal multiple times:
-
-```ruby
-behavior do
-  # Sign extension: replicate sign bit
-  sign_ext <= sign_bit.replicate(8)
-
-  # Arithmetic shift right (preserve sign)
-  sign = a[7]
-  asr1 <= sign.concat(a[7..1])
-  asr2 <= sign.replicate(2).concat(a[7..2])
-end
-```
-
-## Reduction Operators
-
-Reduce a multi-bit signal to a single bit:
-
-```ruby
-behavior do
-  # OR reduction — is any bit set?
-  non_zero <= reduce_or(error_flags)
-
-  # AND reduction — are all bits set?
-  all_ready <= reduce_and(ready_signals)
-
-  # XOR reduction — parity
-  parity <= reduce_xor(data)
-end
-```
-
-## Literals
-
-Always specify explicit widths for synthesis correctness:
-
-```ruby
-behavior do
-  zero    <= lit(0, width: 8)
-  max     <= lit(0xFF, width: 8)
-  one_bit <= lit(1, width: 1)
-  masked  <= a & lit(0x0F, width: 8)
-end
-```
-
-## Port Width Query
-
-Get the width of a port at elaboration time:
-
-```ruby
-behavior do
-  w = port_width(:result)
-  default_val <= lit(0, width: w)
-end
-```
-
-## Complete Example: Bit Manipulation
-
-```ruby
-class BitManipulator < RHDL::Sim::Component
-  input :data, width: 8
-  input :op, width: 3
-  output :result, width: 8
-  output :flag
+class ByteSum < CIRCT::Component
+  input :left, width: 8
+  input :right, width: 8
+  output :byte, width: 8
+  output :carry
 
   behavior do
-    reversed = data[0].concat(data[1]).concat(data[2]).concat(data[3])
-               .concat(data[4]).concat(data[5]).concat(data[6]).concat(data[7])
-    swapped  = data[3..0].concat(data[7..4])
-    parity   = reduce_xor(data)
-
-    result <= case_select(op, {
-      0 => data[7..1].concat(lit(0, width: 1)),  # Shift right
-      1 => data[6..0].concat(lit(0, width: 1)),  # Shift left
-      2 => reversed,                               # Bit reverse
-      3 => swapped,                                # Nibble swap
-      4 => ~data                                   # Invert
-    }, default: data)
-
-    flag <= parity
+    zero = lit(0, width: 1)
+    total = local(:total, cat(zero, left) + cat(zero, right), width: 9)
+    byte <= total[7..0]
+    carry <= total[8]
   end
 end
+
+dut = ByteSum.new('adder')
+dut.set_input(:left, 255)
+dut.set_input(:right, 1)
+dut.propagate
+raise 'lost carry' unless [dut.get_output(:carry), dut.get_output(:byte)] == [1, 0]
 ```
 
-## Next Steps
+## Expression reference
 
-- [Ports and Interfaces](../basics/ports-and-interfaces) — Vec and Bundle for structured types
-- [Ruby DSL Fundamentals](../basics/ruby-dsl-fundamentals) — complete operator reference
+For unsigned behavior expressions, let `a` and `b` have widths `m` and `n`. These are the DSL's expression widths before assignment. A narrower destination keeps the low bits.
+
+| Expression | Result |
+| --- | --- |
+| `a[i]`, `a[high..low]` | One bit or an inclusive slice. Bit 0 is the least significant. |
+| `cat(a, b)`, `a.replicate(k)` | `m + n` bits or `k * m` bits |
+| `a & b`, `a \| b`, `a ^ b`, `~a` | Bitwise AND, OR, XOR, inversion. Binary results use the wider width. |
+| `a + b`, `a - b` | Wider width plus one for addition, wider width for subtraction |
+| `a * b` | `m + n` bits |
+| `a / b`, `a % b` | `m` bits. Define a policy for a zero divisor. |
+| `a << amount`, `a >> amount` | `m` bits. Widen before shifting if high bits matter. |
+| `reduce_and(a)`, `reduce_or(a)`, `reduce_xor(a)` | A single bit testing all bits set, any bit set or odd parity |
+| `a == b`, `a != b`, `a < b`, `a > b`, `a.ule(b)`, `a.uge(b)` | A one-bit comparison. Use `ule` to avoid the assignment meaning of `<=` on an output. |
+| `mux(sel, a, b)` | Select `a` when the one-bit selector is high. Use equal-width arms. |
+
+## Interpret the same bits two ways
+
+`0xFF` represents 255 as an unsigned byte and −1 in two's complement. The library comparator exposes the choice on a pin. Its ordering changes between the two vectors even though the bytes stay the same.
+
+```ruby
+require 'circt/components'
+require 'circt/test'
+
+cmp = CIRCT::HDL::Comparator.new('cmp')
+p CIRCT::Test.check(cmp, [
+  { inputs: { a: 255, b: 1, signed_cmp: 0 }, outputs: { gt: 1, lt: 0 } },
+  { inputs: { a: 255, b: 1, signed_cmp: 1 }, outputs: { gt: 0, lt: 1 } }
+])
+```
+
+Use `CIRCT::HDL::SignExtend` to copy the high bit into the upper positions, or `ZeroExtend` to fill them with zeros. Pick boundary vectors around `0x7F`, `0x80` and `0xFF`. A signed overflow and an unsigned carry describe different failures, as the [ALU example](../components/combinational-logic) shows.
+
+## Shift or divide a negative number
+
+For equal-width operands use `slt`, `sle`, `sgt` and `sge` for signed comparisons. The results are one-bit signals. Signed arithmetic still returns fixed-width bit patterns. Compare two ways to halve −5, stored as the byte `0xfb`.
+
+```ruby
+require 'circt/dsl'
+require 'circt/test'
+
+class Scale < CIRCT::Component
+  input :a, width: 8
+  output :shifted, width: 8
+  output :quotient, width: 8
+  output :remainder, width: 8
+  output :negative
+
+  behavior do
+    two = lit(2, width: 8)
+    shifted <= a.shrs(lit(1, width: 8))
+    quotient <= a.divs(two)
+    remainder <= a.mods(two)
+    negative <= a.slt(lit(0, width: 8))
+  end
+end
+
+CIRCT::Test.check(Scale.new('scaler'), [
+  { inputs: { a: 5 },
+    outputs: { shifted: 2, quotient: 2, remainder: 1, negative: 0 } },
+  { inputs: { a: 0xfb },
+    outputs: { shifted: 0xfd, quotient: 0xfe, remainder: 0xff, negative: 1 } }
+])
+```
+
+An arithmetic right shift copies the sign bit, giving −3 (`0xfd`). Signed division truncates toward zero, giving −2 (`0xfe`) with remainder −1 (`0xff`). This also differs from Ruby integer division, which rounds down. Include a negative odd operand in your tests to catch that difference.

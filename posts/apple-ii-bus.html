@@ -1,0 +1,38 @@
+<p>Suppose you want to print one character on an Apple II without calling a firmware routine. The program fits in ten bytes. The hardware underneath it includes a processor, a clock generator and a video circuit that competes for the same RAM.</p>
+
+<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/apple2.rb#L109-L116">Ruby board</a> instantiates its own <code>Apple2::CPU6502</code>. It uses a table-driven design, separate from the <a href="/blog/mos-6502/">standalone MOS6502</a>. Let’s follow one store all the way through this implementation.</p>
+
+<figure>
+  <circt-widget id="machine" demo="apple2" view="inspect"></circt-widget>
+  <figcaption>A Verilator build of the Apple II board runs in WebAssembly. The program starts at $0200 and stops here on the first text-page write. The monitor draws the sampled bytes with a browser font and marks the latest destination in yellow.</figcaption>
+</figure>
+
+<p>Click any cell or choose <button type="button" data-target="machine" data-control="address" data-value="1040">address $0410</button>. The widget edits the program’s operands and restarts it with the existing screen intact. Choose <button type="button" data-target="machine" data-control="byte" data-value="193">the letter A</button> to change the data without moving the destination.</p>
+
+<p>The CPU has opcode <output data-target="machine" data-pin="opcode" data-format="hex">$9D</output> and X = <output data-target="machine" data-pin="x" data-format="hex">$27</output>. The bus carries a write to <output data-target="machine" data-pin="addr" data-format="hex">$0427</output>. RAM at that address reads back <output data-target="machine" data-pin="ram" data-format="hex">$AA</output>. Changing the character should affect just the last of those values.</p>
+
+<h2>Decode the instruction at $0207</h2>
+
+<p><button type="button" data-target="machine" data-action="reset">Restore the star</button>. The program’s first instruction reads <code>$C051</code>. The board decodes an access in the <code>$C05x</code> range as a <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/apple2.rb#L278-L287">soft switch</a>. Bits 3 through 1 select a latch and bit 0 supplies its value. At <code>$C051</code> that sets latch zero, which <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/apple2.rb#L313-L318">selects text mode</a>.</p>
+
+<p>The next two instructions load X with 39 and A with <code>$AA</code>, an asterisk in the normal text alphabet. The final three bytes of our ten-byte prefix are <code>$9D</code>, <code>$00</code> and <code>$04</code>. The CPU reads the address low byte first. The opcode tells it to add X to <code>$0400</code> and write A.</p>
+
+<pre><code>table[0x9D] = encode.call(
+  0, 0, ADDR_WRITE_ABSX, ALU_IN_A, ALU1_INP, ALU2_PSS
+)</code></pre>
+
+<p>That <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/cpu6502.rb#L427-L431">one Ruby expression</a> produces a word for the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/cpu6502.rb#L545-L548">256-entry, 48-bit decode ROM</a>. The first two zeroes disable register and flag updates. The address field requests an indexed write and the ALU fields pass the current accumulator through. At fetch, the processor latches the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/cpu6502.rb#L623-L635">selected word</a> alongside the opcode.</p>
+
+<h2>Separate the instruction, the PC and the write</h2>
+
+<p>During the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/cpu6502.rb#L832-L842">address calculation</a>, the low byte saved in <code>t_reg</code> is zero. Adding X gives <code>$27</code>. The high byte on the input bus is <code>$04</code>. The write goes to <code>$0427</code>. At this point the PC is <code>$020A</code>, pointing past the instruction that began at <code>$0207</code>.</p>
+
+<p>The CPU drives its <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/cpu6502.rb#L753-L770">write enable</a> when entering the write state. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/apple2.rb#L307-L311">board</a> then qualifies this request with the CPU phase and row strobe. One write can span several master clocks. The widget only stops on a new assertion, which keeps a single transaction from showing up as several stores.</p>
+
+<h2>Test the CPU on a small memory model</h2>
+
+<p>We can test the same ten-byte prefix using the board’s processor in isolation. A Ruby array supplies the reset vector and program bytes. In this test <code>$C051</code> reads as zero because we left the peripheral off the bus. The real board above handles its side effect.</p>
+
+{{lab}}
+
+<p>Move the initial value of X from <code>0x27</code> to <code>0xff</code>. The assertion now needs to expect <code>$04FF</code>. On the full board, <button type="button" data-target="machine" data-control="address" data-value="1279">start at $04FF</button>. <button type="button" data-target="machine" data-action="step">Advance one store</button>. X wraps to zero, yet the destination advances into the next page. The high byte of the instruction is now <output data-target="machine" data-pin="baseHigh" data-format="hex">$04</output>. The <a href="/blog/apple-ii/">text-page experiment</a> follows the rest of the program to find out what changed it.</p>
