@@ -21,6 +21,31 @@ export async function testSearch(browser, baseURL) {
     const bar = page.locator('.search-bar');
     const card = path => page.locator(`a.result-card[href="${baseURL + path}"]`);
 
+    // Hold an older request until the next result has already been drawn.
+    // A slow response must not replace the current article preview.
+    const first = baseURL + '/blog/gates/';
+    const { promise: delay, resolve: release } = Promise.withResolvers();
+    await page.route(first, async route => {
+      await delay;
+      await route.continue();
+    }, { times: 1 });
+    const requested = page.waitForRequest(first);
+    const latest = articles.find(article => article.slug === 'counter').title;
+    const heading = page.locator('.preview-inner h1');
+    try {
+      await bar.fill(articles.find(article => article.slug === 'gates').title);
+      await requested;
+      await bar.fill(latest);
+      await heading.filter({ hasText: latest }).waitFor();
+      const finished = page.waitForEvent('requestfinished', r => r.url() === first);
+      release();
+      await finished;
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      assert.equal(await heading.innerText(), latest, 'An earlier response replaced the selected preview');
+    } finally {
+      release();
+    }
+
     await bar.fill('Getting started');
     await card(docs).waitFor();
     for (const { id, name } of series) {

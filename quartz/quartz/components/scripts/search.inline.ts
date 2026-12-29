@@ -215,7 +215,10 @@ async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: 
 
   const enablePreview = searchLayout.dataset.preview === "true"
   let preview: HTMLDivElement | undefined = undefined
-  let previewInner: HTMLDivElement | undefined = undefined
+  // Search and preview requests can both finish out of order. Moving
+  // between results also changes the preview without changing the query.
+  let queryVersion = 0
+  let previewVersion = 0
   const results = document.createElement("div")
   results.className = "results-container"
   appendLayout(results)
@@ -227,6 +230,9 @@ async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: 
   }
 
   function hideSearch() {
+    queryVersion++
+    previewVersion++
+    currentHover = null
     container.classList.remove("active")
     searchBar.value = "" // clear the input when we dismiss the search
     if (sidebar) sidebar.style.zIndex = ""
@@ -275,12 +281,10 @@ async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: 
       if (results.contains(document.activeElement)) {
         const active = document.activeElement as HTMLInputElement
         if (active.classList.contains("no-match")) return
-        await displayPreview(active)
         active.click()
       } else {
         const anchor = document.getElementsByClassName("result-card")[0] as HTMLInputElement | null
         if (!anchor || anchor.classList.contains("no-match")) return
-        await displayPreview(anchor)
         anchor.click()
       }
     } else if (e.key === "ArrowUp" || (e.shiftKey && e.key === "Tab")) {
@@ -355,11 +359,6 @@ async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: 
       ${htmlTags}
       <p class="card-description">${content}</p>
     `
-    itemTile.addEventListener("click", (event) => {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-      hideSearch()
-    })
-
     const handler = (event: MouseEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
       hideSearch()
@@ -425,11 +424,14 @@ async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: 
 
   async function displayPreview(el: HTMLElement | null) {
     if (!searchLayout || !enablePreview || !el || !preview) return
+    const version = ++previewVersion
     const slug = el.id as FullSlug
-    const innerDiv = await fetchContent(slug).then((contents) =>
-      contents.flatMap((el) => [...highlightHTML(currentSearchTerm, el as HTMLElement).children]),
+    const contents = await fetchContent(slug).catch(() => [])
+    if (version !== previewVersion || !results.contains(el)) return
+    const innerDiv = contents.flatMap((item) =>
+      [...highlightHTML(currentSearchTerm, item as HTMLElement).children],
     )
-    previewInner = document.createElement("div")
+    const previewInner = document.createElement("div")
     previewInner.classList.add("preview-inner")
     previewInner.append(...innerDiv)
     preview.replaceChildren(previewInner)
@@ -443,6 +445,9 @@ async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: 
 
   async function onType(e: HTMLElementEventMap["input"]) {
     if (!searchLayout || !index) return
+    const version = ++queryVersion
+    previewVersion++
+    currentHover = null
     currentSearchTerm = (e.target as HTMLInputElement).value
     searchLayout.classList.toggle("display-results", currentSearchTerm !== "")
     searchType = currentSearchTerm.startsWith("#") ? "tags" : "basic"
@@ -462,6 +467,7 @@ async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: 
           index: ["title", "content"],
           tag: { tags: tag },
         })
+        if (version !== queryVersion) return
         for (let searchResult of searchResults) {
           searchResult.result = searchResult.result.slice(0, numSearchResults)
         }
@@ -484,6 +490,7 @@ async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: 
       })
     }
 
+    if (version !== queryVersion) return
     const getByField = (field: string): number[] => {
       const results = searchResults.filter((x) => x.field === field)
       return results.length === 0 ? [] : ([...results[0].result] as number[])
