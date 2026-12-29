@@ -12,8 +12,9 @@ Front ends are swappable. Ruby is the first one featured on the site.
 JavaScript, Python and Rust appear only as upcoming front ends.
 
 Choose a model, program, checkpoint, inputs and view in the
-[embed builder](https://circt.io/#embed). The articles use the same public
-widgets. This example traces signed overflow with adjustable operands.
+[embed builder](https://circt.io/docs/tools/embedding#configure-an-embed).
+The articles use the same public widgets. This example traces signed
+overflow with adjustable operands.
 
 ```html
 <script type="module" src="https://circt.io/embed/v1/embed.js"></script>

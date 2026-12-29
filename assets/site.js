@@ -1,4 +1,4 @@
-import './labs.js';
+import './copy.js';
 
 const menu = document.querySelector('.hamburger');
 const nav = document.querySelector('#navigation');
@@ -27,7 +27,9 @@ document.addEventListener('keydown', event => {
 });
 
 // Keep deep links to individual experiments and to the previous site working.
-const redirects = { features: 'examples', components: 'examples', code: 'embed' };
+const redirects = { features: 'examples', components: 'examples' };
+const embedGuide = '/docs/tools/embedding#configure-an-embed';
+const guides = { agent: '/docs/tools/coding-agents', embed: embedGuide, code: embedGuide };
 const groups = [...document.querySelectorAll('[data-tabs]')];
 
 function switchPanel(group, link) {
@@ -44,8 +46,8 @@ function switchPanel(group, link) {
 
 function followHash() {
   const id = location.hash.slice(1);
-  if (id === 'agent' && document.body.classList.contains('home')) {
-    location.replace('/docs/tools/coding-agents');
+  if (Object.hasOwn(guides, id) && document.body.classList.contains('home')) {
+    location.replace(guides[id]);
     return;
   }
   if (Object.hasOwn(redirects, id)) document.getElementById(redirects[id])?.scrollIntoView();

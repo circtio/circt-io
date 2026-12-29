@@ -49,6 +49,9 @@ export async function testSearch(browser, baseURL) {
     await card(docs).waitFor();
     await bar.fill('Agent instructions');
     await card('/docs/tools/coding-agents').waitFor();
+    await bar.fill('Embedding');
+    await card('/docs/tools/embedding').waitFor();
+    assert.equal(await page.locator('a.result-card').first().getAttribute('href'), baseURL + '/docs/tools/embedding');
     for (const { id, name } of series) {
       await bar.fill(name + ' · Architecture and contents');
       await card('/blog/series/' + id + '/').waitFor();

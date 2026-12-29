@@ -1,3 +1,4 @@
+import { copier } from './copy.js';
 import { catalog, embedCode, frameHeight, validOptions } from '/embed/v1/options.js';
 
 const root = document.querySelector('main') ?? document;
@@ -19,47 +20,6 @@ function widget(demo, options) {
   el.setAttribute('loading', 'eager');
   for (const [key,value] of Object.entries(options)) if (value) el.setAttribute(key, value);
   return el;
-}
-
-// Clipboard permissions may resolve out of order or be unavailable on an
-// embedded host. In that case leave the correct text selected for manual copy.
-function copier(control, source, feedback) {
-  const label = control.querySelector('span') ?? control;
-  const initial = label.textContent;
-  let timer, generation = 0;
-  function reset() {
-    generation++;
-    clearTimeout(timer);
-    label.textContent = initial;
-    if (feedback) feedback.textContent = '';
-  }
-  control.addEventListener('click', async () => {
-    reset();
-    const current = generation;
-    const code = source.textContent;
-    if (!code) return;
-    try {
-      await navigator.clipboard.writeText(code);
-      if (generation !== current) return;
-      label.textContent = 'Copied';
-      if (feedback) feedback.textContent = 'Embed code copied';
-    } catch {
-      if (generation !== current) return;
-      const range = document.createRange();
-      range.selectNodeContents(source);
-      getSelection().removeAllRanges();
-      getSelection().addRange(range);
-      label.textContent = 'Text selected';
-      if (feedback) feedback.textContent = 'Embed code selected for copying';
-    }
-    timer = setTimeout(reset, 2400);
-  });
-  return reset;
-}
-
-for (const control of root.querySelectorAll('[data-copy-text]')) {
-  const source = control.closest('.install, .lab-command, .lab-source, .source-excerpt, [data-stage]')?.querySelector('code');
-  if (source) copier(control, source);
 }
 
 // Reference pages deliberately defer loading Wasm until the reader opens a lab.
@@ -128,12 +88,13 @@ function configure(slot) {
   const notice = make('p', '', 'embed-note');
   const resetPins = button('Reset inputs', 'reset-pins');
   notice.textContent = 'Initial values apply when the simulator starts. Inputs remain editable during simulation.';
-  if (slot.closest('#quartz-body')) { pick.value = 'alu'; view.value = 'inspect'; }
+  pick.value = 'alu';
+  view.value = 'inspect';
   controls.append(previewTitle, feedback, copy);
   text.append(code);
   output.append(controls, text);
   form.append(settings, notice, pins, resetPins, show);
-  slot.append(form,output,preview);
+  slot.append(form, preview, output);
   form.addEventListener('submit', e => e.preventDefault());
   show.setAttribute('aria-expanded','false');
   let visible = false;
@@ -271,10 +232,12 @@ function configure(slot) {
     update();
   }
   show.addEventListener('click', () => {
+    if (!visible && !form.reportValidity()) return;
     visible = !visible;
     show.setAttribute('aria-expanded', String(visible));
     show.textContent = visible ? 'Close preview' : 'Preview circuit';
     update();
+    if (visible) show.scrollIntoView({ block: 'start', behavior: 'instant' });
   });
   resetPins.addEventListener('click', () => { refreshPins(); update(); show.focus(); });
   pick.addEventListener('change',refresh);

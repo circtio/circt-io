@@ -1,4 +1,4 @@
-/* Shared by the article templates, reference pages and Quartz guides. */
+/* Live circuits and the embedding guide in the documentation. */
 :is([data-lab], [data-embed-config]) {
   --lab-ink:var(--dark, #121929);
   --lab-copy:var(--darkgray, #50596c);
@@ -59,8 +59,4 @@
   .embed-markup pre { padding:14px }
   .embed-markup #code-sample { font-size:12px }
   .embed-markup .lab-bar { padding:10px 12px }
-}
-@media (min-width:900px) {
-  .embed-section [data-embed-config] { grid-template-columns:.96fr 1.04fr; column-gap:clamp(30px,6vw,105px) }
-  .embed-section .embed-markup #code-sample { font-size:15px }
 }

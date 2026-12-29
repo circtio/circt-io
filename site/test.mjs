@@ -102,8 +102,10 @@ async function home() {
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /class HalfAdder/);
   await page.getByRole('heading', { name: 'Hardware design for developers and agents', exact: true }).waitFor();
   assert.deepEqual(await page.locator('.section-bar .cap').allTextContents(), [
-    '01 / Toolchain', '02 / Simulation', '03 / System simulation', '04 / Engineering blog', '05 / Integration'
+    '01 / Toolchain', '02 / Simulation', '03 / System simulation', '04 / Engineering blog'
   ]);
+  assert.equal(await page.locator('#embed, [data-embed-config], a[href="/#embed"]').count(), 0);
+  assert.equal(await page.getByRole('link', { name: 'Embedding', exact: true }).getAttribute('href'), '/docs/tools/embedding');
   await page.locator('#tab-adder').click();
   const adder = await ready(page, 'adder');
   await pin(adder, 'sum', '0');
@@ -204,6 +206,16 @@ async function home() {
   await page.locator('#riscv [data-value="0"]').click();
   await pin(branch, 'uart', 'Y');
 
+  await page.getByRole('link', { name: 'Agent instructions', exact: true }).click();
+  await page.waitForURL(base + '/docs/tools/coding-agents');
+  await page.getByRole('heading', { name: 'Agent instructions', level: 1 }).waitFor();
+  await fits(page);
+  await page.close();
+}
+
+async function copiedEmbed() {
+  const page = await open('/docs/tools/embedding');
+  assert.equal(await page.locator('[data-embed-config]').count(), 1);
   const picker = page.locator('#pick-code');
   assert.equal(await picker.locator('option').count(), 12);
   await picker.selectOption('counter');
@@ -223,9 +235,6 @@ async function home() {
   await picker.selectOption('gates');
   await page.evaluate(() => window.finishCopy());
   assert.equal(await page.locator('#copy-feedback').textContent(), '');
-  await page.getByRole('link', { name: 'Agent instructions', exact: true }).click();
-  await page.waitForURL(base + '/docs/tools/coding-agents');
-  await page.getByRole('heading', { name: 'Agent instructions', level: 1 }).waitFor();
   await fits(page);
   await page.close();
   return snippet;
@@ -299,6 +308,12 @@ async function navigation() {
   await phone.waitForURL(base + '/docs/tools/coding-agents');
   await phone.getByRole('heading', { name: 'Agent instructions', level: 1 }).waitFor();
   await fits(phone);
+  for (const hash of ['embed', 'code']) {
+    await phone.goto(base + '/#' + hash, { waitUntil: 'commit' });
+    await phone.waitForURL(base + '/docs/tools/embedding#configure-an-embed');
+    await phone.locator('[data-embed-config] #pick-code').waitFor();
+    await fits(phone);
+  }
   await phone.close();
   const page = await open('/#counter', 320, 565);
   await page.locator('#tab-counter[aria-selected=true]').waitFor();
@@ -407,7 +422,10 @@ async function guides() {
   await page.locator('#pick-view').selectOption('inspect');
   assert.equal(await page.locator('.embed-pins input[name=a]').inputValue(), '255');
   await page.getByRole('button', { name:'Preview circuit' }).click();
-  const alu = await ready(page, 'alu');
+  // A preview below the viewport would pause until the reader scrolls to it.
+  const alu = widget(page, 'alu');
+  await alu.locator('.waves').waitFor();
+  assert.ok(await alu.owner().evaluate(el => el.getBoundingClientRect().top < innerHeight - 200));
   await pin(alu, 'cout', '1');
   await alu.getByRole('button', { name: 'Edit probes' }).click();
   await alu.getByRole('checkbox', { name: 'negative' }).check();
@@ -577,9 +595,9 @@ try {
     await secureLinks();
   }
   await checkGuideRedirects(browser, base);
-  const snippet = await home();
+  await home();
   console.log('Cutaway, workflow, live circuits, tabs and clipboard passed.');
-  await external(snippet);
+  await external(await copiedEmbed());
   console.log('All twelve widgets responded to commands from a second origin.');
   await navigation();
   await testArticles(browser, base);

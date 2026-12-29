@@ -492,7 +492,7 @@ async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: 
       searchResults = await index.searchAsync({
         query: currentSearchTerm,
         limit: numSearchResults,
-        index: ["title", "content"],
+        index: ["title", "tags", "content"],
       })
     }
 
@@ -502,11 +502,11 @@ async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: 
       return results.length === 0 ? [] : ([...results[0].result] as number[])
     }
 
-    // order titles ahead of content
+    // Match titles and assigned topics before incidental mentions in the text.
     const allIds: Set<number> = new Set([
       ...getByField("title"),
-      ...getByField("content"),
       ...getByField("tags"),
+      ...getByField("content"),
     ])
     const finalResults = [...allIds].map((id) => formatForDisplay(currentSearchTerm, id))
     await displayResults(finalResults)
