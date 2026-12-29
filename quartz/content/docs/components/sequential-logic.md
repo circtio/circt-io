@@ -6,9 +6,9 @@ tags:
   - ruby
 ---
 
-A register remembers its previous output. Each active clock edge computes its next value from inputs and the **old** state. That distinction is the reason a pair of registers can form a delay line.
+At an active clock edge, each register computes its next value from the current inputs and the state before the edge. Two registers in series form a two-stage delay line.
 
-## A byte takes two edges
+## Two-stage register delay
 
 Save this as `delay.rb` and use the [direct Ruby interpreter](../installation/getting-started). The first register sees the input. The second sees the first register's value from the previous edge.
 
@@ -83,7 +83,7 @@ To test the difference between resets, first store a nonzero byte. Hold the cloc
 
 ## Gate an update
 
-A mux on the input implements enable. `q <= mux(en, d, q)` takes new data only when enabled. Holding the previous value avoids modifying the clock. Try disabling the register after a write and presenting another value.
+A mux on the input implements enable. `q <= mux(en, d, q)` takes new data only when enabled. Holding the previous value avoids modifying the clock. After a write, set `en = 0` and change `d`. At the next edge `q` should retain the previous byte.
 
 <div data-lab="register"></div>
 
@@ -107,7 +107,7 @@ end
 CIRCT::Test.check(counter, vectors)
 ```
 
-The [four-bit teaching counter](https://circt.io/blog/counter/) wraps after 15. For a processor address, `ProgramCounter` has a 16-bit load input and a 16-bit increment. When counting depends on multiple named phases, move the control into a [state machine](./state-machines).
+The [four-bit counter](https://circt.io/blog/counter/) wraps after 15. For a processor address, `ProgramCounter` has a 16-bit load input and a 16-bit increment. When counting depends on multiple named phases, move the control into a [state machine](./state-machines).
 
 ## Give a redirect priority over a stall
 

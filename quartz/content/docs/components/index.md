@@ -6,9 +6,9 @@ tags:
   - ruby
 ---
 
-Start with `require 'circt/components'`. Each of the 57 concrete components lives under `CIRCT::HDL`. Construct one directly in a test or declare it as an [instance of a larger circuit](../basics/ports-and-interfaces).
+`require 'circt/components'` loads 57 components under `CIRCT::HDL`. Instantiate a component in a Ruby testbench or connect it as a [child module](../basics/ports-and-interfaces).
 
-## Find a part
+## Component groups and pin notation
 
 Each table shows the default pins. A bare name such as `clk` is one bit. The suffix in `a:8` means the pin named `a` carries eight bits. In Ruby use `:a` as the pin name.
 
@@ -113,7 +113,7 @@ A RAM stores 256 bytes. The register file addresses eight registers, each one by
 | `FIFO` | `clk` `rst` `wr_en` `rd_en` `din:8` | `dout:8` `empty` `full` `count:5` `wr_ptr:4` `rd_ptr:4` |
 | `Stack` | `clk` `rst` `push` `pop` `din:8` | `dout:8` `empty` `full` `sp:5` |
 
-## Look up the exact pins
+## Inspect port metadata in Ruby
 
 Default widths differ. For example, the full adder takes three individual bits while the ripple adder takes two bytes and a one-bit carry. From the [workspace](../installation/getting-started), save this as `ports.rb` and run `RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib ports.rb`. Change the list to inspect any part above.
 

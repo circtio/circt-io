@@ -1,19 +1,19 @@
-<p>What happens when you add 1 and 1 on a wire that can only carry 0 or 1? The <a href="/blog/gates/">disagreement alarm</a> gives us the low bit of the answer. We need a second output to keep track of the rest.</p>
+<p>Adding <code>0111</code> and <code>0001</code> produces <code>1000</code>. The carry starts in bit 0 and reaches bit 3, even though both operands have a zero in that position. A four-bit ripple-carry adder implements this dependency by connecting the carry output of each stage to the next stage’s input.</p>
 
-<h2>Give the extra bit somewhere to go</h2>
-<p>With <code>a = b = 1</code> the sum is binary <code>10</code>. One output wire can hold the low zero. A second wire must carry the high one. A <strong>half adder</strong> computes both with two gates. Inside its <code>behavior</code> block, the connections look like this.</p>
+<h2>From a half adder to a full adder</h2>
+<p>Adding two one-bit values requires two output bits. For <code>a = b = 1</code>, the result is binary <code>10</code>. The <a href="/blog/gates/">XOR gate</a> computes the low bit, 0. An AND gate computes the carry, 1. Together these gates form a <strong>half adder</strong>.</p>
 <pre><code>sum   &lt;= a ^ b
 carry &lt;= a &amp; b</code></pre>
-<p>To add a whole word, the next position must accept the carry from its neighbor. Call this third input <code>cin</code>. Use another half adder to add it to the first sum, then OR the two possible sources of carry.</p>
-<p>Set <button type="button" data-target="bits" data-control="a" data-value="1">A to 1</button>, <button type="button" data-target="bits" data-control="b" data-value="0">B to 0</button> and <button type="button" data-target="bits" data-control="cin" data-value="1">Cin to 1</button>. Follow the lit wires from the inputs to the two outputs.</p>
+<p>A <strong>full adder</strong> also accepts a carry input, <code>cin</code>. A second half adder adds <code>cin</code> to the first sum. An OR gate combines the two carry outputs into <code>cout</code>.</p>
+<p>Set <button type="button" data-target="bits" data-control="a" data-value="1">A to 1</button>, <button type="button" data-target="bits" data-control="b" data-value="0">B to 0</button> and <button type="button" data-target="bits" data-control="cin" data-value="1">Cin to 1</button>. In this case the incoming carry determines both outputs.</p>
 <figure>
-  <circt-widget demo="adder" id="bits" view="inspect"></circt-widget>
-  <figcaption>Select a gate to highlight its inputs and see its Ruby definition. Switch to Truth table to try a complete input vector in one click. Choose Circuit to return to the gates.</figcaption>
+  <circt-widget demo="adder" id="bits" view="inspect" probe="cout"></circt-widget>
+  <figcaption>The selected OR gate combines the two carry paths into <code>cout</code>. Select either AND gate to inspect its inputs and Ruby expression. <strong>Truth table</strong> lists all eight input vectors. Select a row to drive those inputs, then <strong>Circuit</strong> to inspect the gates.</figcaption>
 </figure>
-<p>The current sum is <output data-target="bits" data-pin="sum">0</output> and carry is <output data-target="bits" data-pin="cout">1</output>. Reconstruct the ordinary integer result with <code>2 * cout + sum</code>. For the starting inputs, it must equal 2.</p>
+<p>The current sum bit is <output data-target="bits" data-pin="sum">0</output> and the carry output is <output data-target="bits" data-pin="cout">1</output>. Reconstruct the integer result with <code>2 * cout + sum</code>. For the initial inputs, <code>1 + 0 + 1</code> must produce 2.</p>
 
-<h2>Separate generating from propagating</h2>
-<p>In the circuit view, the first half adder can <button type="button" data-target="bits" data-control="probe" data-value="generate_bit">generate a carry</button> on its own when both inputs are high. When they differ, it can <button type="button" data-target="bits" data-control="probe" data-value="propagate_bit">pass an incoming carry</button> to the next position. Naming both intermediate signals makes the circuit easier to debug.</p>
+<h2>Carry generation and propagation</h2>
+<p>Probe <button type="button" data-target="bits" data-control="probe" data-value="generate_bit">generate_bit</button> to detect a carry produced by A and B alone. It is high when both inputs are 1. Probe <button type="button" data-target="bits" data-control="probe" data-value="propagate_bit">propagate_bit</button> to detect when A and B differ. In that case, <code>cout</code> takes the value of <code>cin</code>.</p>
 <pre><code>behavior do
   propagate_bit &lt;= a ^ b
   generate_bit  &lt;= a &amp; b
@@ -21,26 +21,26 @@ carry &lt;= a &amp; b</code></pre>
   sum           &lt;= propagate_bit ^ cin
   cout          &lt;= generate_bit | carry_in_bit
 end</code></pre>
-<p>These equations define a network. In the <a href="https://github.com/circtio/circt-web/blob/main/widgets/rtl/adder.rb">complete circuit</a> the intermediate values are also outputs so a probe can read them. They currently contribute <output data-target="bits" data-pin="generate_bit">0</output> from the first AND and <output data-target="bits" data-pin="carry_in_bit">1</output> from the second.</p>
+<p>The <a href="https://github.com/circtio/circt-web/blob/main/widgets/rtl/adder.rb">Ruby model</a> exposes the intermediate signals as outputs. The two inputs to the final OR gate are <code>generate_bit</code> = <output data-target="bits" data-pin="generate_bit">0</output> and <code>carry_in_bit</code> = <output data-target="bits" data-pin="carry_in_bit">1</output>. In <strong>Trace</strong>, probe <code>carry_in_bit</code> to compare it with <code>cin</code> and <code>cout</code> for each input vector.</p>
 
-<h2>Make a mistake a test can catch</h2>
-<p>Suppose we wired <code>cout</code> directly to <code>generate_bit</code>. A test that never drives <code>cin</code> high would pass every time. In the initial case, that implementation would lose the carry and report zero for 1 + 0 + 1. Keep A and Cin high and try <button type="button" data-target="bits" data-control="b" data-value="1">raising B</button>. Both implementations now report a carry. The first AND gate supplies it because the first XOR produces zero.</p>
-<p>Use all eight combinations. In Ruby, integer division by two gives the expected carry and the remainder gives the expected low bit. Checking these independently also catches an accidental swap of the two output ports.</p>
+<h2>Detecting a dropped carry</h2>
+<p>Connecting <code>cout</code> directly to <code>generate_bit</code> would pass every case with <code>cin = 0</code>. It would fail for <code>1 + 0 + 1</code>, where the second AND gate supplies the carry. Keep A and Cin high and set <button type="button" data-target="bits" data-control="b" data-value="1">B to 1</button>. The first AND gate now supplies the carry, so the faulty implementation would pass this case.</p>
+<p>Open <strong>Tests</strong> and select <strong>Run tests</strong>. The simulator checks two outputs for each of the eight input combinations. For an integer total of <code>a + b + cin</code>, the expected carry is <code>total / 2</code> using integer division and the expected sum bit is <code>total % 2</code>.</p>
 
-<p>The lab passes those rows to <a href="/docs/basics/testing-with-rspec"><code>CIRCT::Test.check</code></a>. Each row supplies input pins and the outputs to compare after the circuit settles. To reproduce the fault, change the last equation to <code>cout &lt;= generate_bit</code>. The first failing row has A = 0, B = 1 and Cin = 1. It catches the same error with the operands reversed.</p>
+<p>The Ruby example passes the same vectors to <a href="/docs/basics/testing-with-rspec"><code>CIRCT::Test.check</code></a>. To reproduce the failure, change the last equation in <code>FullAdder</code> to <code>cout &lt;= generate_bit</code>. The first failing vector has A = 0, B = 1 and Cin = 1. Restore the OR gate before testing the four-bit circuit.</p>
 
-<h2>Chain four stages</h2>
-<p>Write 7 + 1 as <code>0111 + 0001</code>. At bit zero, 1 + 1 creates a carry. Bits one and two pass it along. Bit three adds it to two zeros, giving <code>1000</code>. We need four copies of the same circuit and three connections between them.</p>
+<h2>Connecting four full-adder stages</h2>
+<p>For <code>0111 + 0001</code> with <code>cin = 0</code>, bit 0 generates a carry. Bits 1 and 2 propagate it. Bit 3 receives that carry and adds it to two zeros, producing the high bit of <code>1000</code>. Each stage uses the same <code>FullAdder</code> component.</p>
 
 <pre><code>instance :bit0, FullAdder
 instance :bit1, FullAdder
 port :cin =&gt; [:bit0, :cin]
 port [:bit0, :cout] =&gt; [:bit1, :cin]</code></pre>
 
-<p>Read a <a href="/docs/basics/ports-and-interfaces"><code>port</code> connection</a> from left to right. A symbol names a signal on the parent. A pair names a child and one of its ports. In the last line the carry output of bit zero drives the carry input of bit one.</p>
+<p>A <a href="/docs/basics/ports-and-interfaces"><code>port</code> connection</a> specifies a source on the left and a destination on the right. A symbol names a parent signal. A pair identifies a child instance and a port. The final line connects bit 0’s carry output to bit 1’s carry input.</p>
 
-<p>In the download, the first <code>4.times</code> loop builds all four stages when Ruby defines <code>Ripple4</code>. The test creates this circuit once and drives all 512 choices of two four-bit words and a carry input. Each combination takes one call to <code>propagate</code>. On a physical chip a long chain of carries takes time to settle. This simulation checks the settled value without measuring that delay.</p>
+<p>Ruby executes <code>4.times</code> once when defining <code>Ripple4</code> to instantiate all four stages. The test drives 16 values of A, 16 values of B and two carry inputs, for 512 combinations. After each <code>propagate</code>, it checks <code>sum + 16 * cout</code> against integer addition. This verifies the settled result. Measuring the physical delay through the carry chain requires timing analysis.</p>
 
 {{lab}}
 
-<p>Try <code>1111 + 0000</code> with the carry input high. All four sum bits clear and the last carry becomes 1, so the answer is 16. If we keep just the low four bits and store them on every clock edge, we have the rollover we need for <a href="/blog/counter/">a counter</a>.</p>
+<p>For <code>1111 + 0000</code> with the carry input high, the four sum bits clear and the final carry becomes 1. The result is 16. A <a href="/blog/counter/">four-bit counter</a> stores only the low four bits on each rising edge, so an increment from 15 wraps to zero.</p>

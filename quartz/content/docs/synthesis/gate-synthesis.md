@@ -6,7 +6,7 @@ tags:
   - ruby
 ---
 
-Synthesis decomposes word-level operations into Boolean logic, wires and state. That is a useful place to ask how many bits of storage an implementation creates, what drives a carry and which ports reach each gate.
+Synthesis lowers word-level operations to gates, nets and state cells. Inspect the resulting netlist to count storage bits, identify the logic that drives a carry and trace connections from ports to gates.
 
 ## Lower a full adder
 
@@ -32,11 +32,11 @@ end
 File.write('adder.netlist.json', ir.to_json)
 ```
 
-In the pinned build the full adder has eight nets and five gates. Each value in `inputs` and `outputs` lists the net numbers for one port. Find `Add.cout` and follow its net back through the scheduled operations. The same carry is visible in the teaching circuit.
+In the pinned build the full adder has eight nets and five gates. Each value in `inputs` and `outputs` lists the net numbers for one port. Find `Add.cout` and follow its net back through the scheduled operations. Select `cout` in the full adder to inspect the carry.
 
 <div data-lab="adder"></div>
 
-## What gets lowered?
+## Lowering rules and netlist fields
 
 The [synthesis adapter](https://github.com/circtio/circt-rb/blob/main/gems/circt-synth/lib/rhdl/codegen/netlist/synthesis.rb) prepares the verified module hierarchy for CIRCT Synth. It can preserve simple logic primitives. Arithmetic and comparisons may lower to AND-inverter networks. State cells, array access and feedback require their own handling. A schedule orders the resulting combinational gates.
 

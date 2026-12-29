@@ -8,7 +8,7 @@ tags:
 
 Gate simulation runs a [lowered network](../synthesis/gate-synthesis). Its simulator can pack independent test cases into lanes. A one-bit port with eight lanes can represent all eight combinations of a full adder's inputs in one evaluation.
 
-## Put one truth table into three integers
+## Pack full-adder vectors into bit masks
 
 Label a lane with the binary number `abc`, where `c` is carry-in. Lane 0 holds `000` and lane 7 holds `111`. Read each column from the bottom of the table to the top to obtain a bit mask.
 

@@ -5,30 +5,23 @@ tags:
   - quickstart
 ---
 
-You can test a circuit with Ruby 3.1 or newer and a Git checkout. The first example uses the dependency-free Ruby interpreter. The compiler and native simulation engines can wait until you want to export a design or compare backends.
+Use Ruby 3.1 or later to describe a circuit and check its output. The reference interpreter can run the test without a hardware compiler. Use a [workspace checkout](#get-the-workspace) for local SDK development or the full system runners.
 
-## Get the workspace
+## Install the interpreter
 
-Start with Git configured to preserve symbolic links. On Windows, work inside a Linux filesystem under WSL so the workspace links behave as they do in CI.
+Install the [Ruby DSL](https://rubygems.org/gems/circt-dsl) from RubyGems. If you already installed the [full Ruby SDK](./ruby-sdk), it includes the interpreter.
 
 ```sh
-git clone https://github.com/circtio/circt-workspace.git
-cd circt-workspace
-git submodule update --init --recursive -- packages
-ruby packages/circt-workspace/verify.rb
+gem install circt-dsl --pre
 ```
 
-The last command checks that the 14 component projects and their links match the workspace revision. Board references, operating system trees and ROMs are separate inputs used by specific [system guides](../showcase/).
+## Test a one-bit inverter
 
-Use the local packages here. The `rhdl` gem on RubyGems belongs to another project and the published `circt` gem is a verifier preview. If a collaborator has a different setup, compare `git rev-parse HEAD` in the workspace and repeat the submodule command after selecting the same revision.
-
-## Invert one bit
-
-Select NOT and toggle input A. Its output is high only when A is low.
+Select NOT in the simulator and toggle input A. The output is high only when A is low.
 
 <div data-lab="gates"></div>
 
-Save this file as `inverter.rb` at the workspace root. The hardware has a single one-bit input and a single one-bit output.
+Save this file as `inverter.rb` in a new directory. The hardware has a single one-bit input and a single one-bit output.
 
 ```ruby
 require 'circt/dsl'
@@ -50,10 +43,8 @@ gate = Inverter.new('demo')
 end
 ```
 
-Run it from that directory.
-
 ```sh
-RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib inverter.rb
+ruby inverter.rb
 ```
 
 ```text
@@ -61,12 +52,35 @@ RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib inverter.rb
 1 -> 0
 ```
 
+Inside `behavior`, `<=` connects a destination to an expression. The test drives a pin with `set_input`, settles the circuit with `propagate` and reads the result with `get_output`. Replacing `~a` with `a` makes the first assertion fail because the output is 0 for a low input.
+
+Open `irb -rcirct/dsl` to test other inputs interactively.
+
+## Get the workspace
+
+Start with Git configured to preserve symbolic links. On Windows, work inside a Linux filesystem under WSL so the workspace links behave as they do in CI.
+
+```sh
+git clone https://github.com/circtio/circt-workspace.git
+cd circt-workspace
+git submodule update --init --recursive -- packages
+ruby packages/circt-workspace/verify.rb
+```
+
+The last command checks that the 14 component projects and their links match the workspace revision. Board references, operating system trees and ROMs are separate inputs used by specific [system guides](../showcase/).
+
+To test the source revision, save the same `inverter.rb` at the workspace root and run it with the local packages.
+
+```sh
+RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib inverter.rb
+```
+
 `-Ilib` adds the checkout's entry points to Ruby's load path. The environment variable selects the small interpreter. `--disable-gems` makes this test independent of installed gems.
 
-Inside `behavior`, `<=` connects a destination to an expression. The test changes a pin with `set_input`, allows the circuit to settle with `propagate` and reads a value with `get_output`. Try replacing `~a` with `a`. The first assertion should now catch the wiring error.
+After switching revisions, repeat the submodule command and package check. See [Development environment](./dev-environment) for Verilog export and cross-backend tests.
 
-## Keep experimenting
+## Verification workflows
 
-For a REPL, start `RHDL_MINIMAL_RUNTIME=1 irb -Ilib -rcirct/dsl` and paste the Ruby block. If the require fails, check that you're in the workspace root and that the package verification above passed.
-
-Next, [build a register](./first-circuit) to see why the same inputs can lead to different outputs at different times. The [gates walkthrough](https://circt.io/blog/gates/) puts several logic functions side by side.
+- [Verify a coding agent’s patch](../tools/coding-agents) against all four input pairs of a half adder.
+- [Test register timing](./first-circuit) across reset, write and hold cycles.
+- [Compare six logic gates](https://circt.io/blog/gates/) against a shared set of inputs.

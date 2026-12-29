@@ -1,4 +1,8 @@
 import './labs.js';
+import { wireAgentExample } from './agent.js';
+
+const exercise = document.querySelector('[data-verification]');
+if (exercise) wireAgentExample(exercise, document.getElementById('truth'));
 
 const menu = document.querySelector('.hamburger');
 const nav = document.querySelector('#navigation');
@@ -84,6 +88,14 @@ for (const group of groups) {
 window.addEventListener('hashchange', followHash);
 if (groups.length) followHash();
 
+// Let the CPU execute the opening instructions in its worker. A command
+// queued by the reader during startup takes precedence over this seek.
+for (const circuit of document.querySelectorAll('circt-widget[data-start-clock]')) {
+  circuit.addEventListener('ready', () => {
+    if (circuit.dataset.startClock) circuit.control('seek', Number(circuit.dataset.startClock));
+  }, { once: true });
+}
+
 for (const element of document.querySelectorAll('[data-target]')) {
   const { target, action, control, pin, format } = element.dataset;
   const widget = document.getElementById(target);
@@ -109,7 +121,10 @@ for (const element of document.querySelectorAll('[data-target]')) {
   element.setAttribute('aria-controls', target);
   element.addEventListener(element.matches('input') ? 'input' : 'click', async () => {
     await customElements.whenDefined('circt-widget');
-    if (action) {
+    delete widget.dataset.startClock;
+    if (element.dataset.until) {
+      widget.runUntil(element.dataset.until, Number(element.dataset.value));
+    } else if (action) {
       widget.action(action);
       if (action === 'run' || action === 'step') {
         const rect = widget.getBoundingClientRect();
@@ -128,7 +143,7 @@ for (const element of document.querySelectorAll('[data-target]')) {
 
 const outline = document.querySelector('.essay-toc details');
 if (outline) {
-  const desktop = matchMedia('(min-width:1290px)');
+  const desktop = matchMedia('(min-width:1510px)');
   outline.open = desktop.matches;
   desktop.addEventListener('change', () => { outline.open = desktop.matches; });
   const sections = [...outline.querySelectorAll('a')].map(link => [link, document.querySelector(link.hash)]);

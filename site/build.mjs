@@ -29,7 +29,7 @@ const tree = execFileSync('git', ['-C', resolve(web, '../..'), 'ls-tree', revisi
 const pins = new Map([['circt-workspace', revision]]);
 for (const [, hash, repo] of tree.matchAll(/^160000 commit ([0-9a-f]{40})\t([\w-]+)$/gm)) pins.set(repo, hash);
 function pinSources(html) {
-  // Keep visits to the journal and simulator on the current build. Preserve
+  // Keep visits to the blog and simulator on the current build. Preserve
   // absolute canonical URLs and the embeddable markup intended for other sites.
   html = html.replace(/(<a\b[^>]*?\shref=")https:\/\/circt\.io\//gi, '$1/');
   return html.replace(/(https:\/\/github\.com\/circtio\/([\w-]+)\/(?:blob|tree)\/)main\//g, (_, prefix, repo) => {
@@ -89,6 +89,9 @@ async function rubySource(name) {
       `<button data-target="truth" data-control="gate" data-value="${gate}" aria-pressed="false">  <span>${gate}_out</span>${rhs}</button>`);
 }
 await write('labs/half_adder.rb', halfAdder);
+for (const file of ['half_adder.rb', 'check.rb']) {
+  await write('labs/agent/' + file, await read('labs/agent/' + file));
+}
 const content = (await read('index.html'))
   .replace(/{{icon:(\w+)}}/g, (_, name) => icon(name))
   .replace('{{stories}}', series.map(seriesCard).join(''))
@@ -100,13 +103,13 @@ const content = (await read('index.html'))
   .replace('{{adder-source}}', await rubySource('adder'))
   .replace('{{gates-source}}', await rubySource('gates'))
   .replace('{{counter-source}}', await rubySource('counter'));
-await page('home', '/', 'CIRCT — Build hardware with code.',
-  'Design and simulate digital circuits in code. Try live logic gates, step an 8-bit CPU and run a Game Boy in your browser.', content);
+await page('home', '/', 'CIRCT — Hardware design for developers and agents',
+  'Describe hardware in Ruby, simulate compiled models, test changes with coding agents and export Verilog through LLVM CIRCT.', content);
 
-await page('blog', '/blog/', 'Engineering journal · CIRCT',
-  'Learn to build hardware with Ruby in six interactive series, from logic gates to a RISC-V computer.', journalIndex());
+await page('blog', '/blog/', 'Engineering blog · CIRCT',
+  'Implementation guides with executable Ruby examples, live hardware simulations and regression tests for logic circuits, CPUs and complete systems.', journalIndex());
 for (const group of series) {
-  await page('blog', seriesURL(group), group.name + ' · CIRCT journal', group.description, seriesPage(group));
+  await page('blog', seriesURL(group), group.name + ' · CIRCT engineering blog', group.description, seriesPage(group));
 }
 
 for (const [i, article] of articles.entries()) {
@@ -132,7 +135,7 @@ const links = articles.map(a => ({ ...a, url: 'https://circt.io/blog/' + a.slug 
 await write('blog/feed.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>CIRCT</title><link>https://circt.io/blog/</link>
 <atom:link href="https://circt.io/blog/feed.xml" rel="self" type="application/rss+xml"/>
-<description>Interactive hardware articles</description><language>en</language>
+<description>Hardware design, simulation and verification with CIRCT</description><language>en</language>
 ${links.map(a => `<item><title>${escape(a.title)}</title><link>${a.url}</link>
 <guid>${a.url}</guid><category>${escape(a.topic)}</category><pubDate>${new Date(a.date).toUTCString()}</pubDate>
 <description>${escape(a.description)}</description></item>`).join('\n')}

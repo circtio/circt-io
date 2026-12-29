@@ -7,7 +7,7 @@ const action = (name, label, stop = false) => {
 }
 document.querySelector('#machine').addEventListener('sample', ({ detail: { pins } }) => {
   const { stall, flush_if_id: redirect, flush_id_ex: bubble } = pins
-  action('reason', redirect ? 'Wrong path' : stall ? 'Waiting for data' : 'Normal flow')
+  action('reason', redirect ? 'Control redirect' : stall ? 'Load-use stall' : 'No stall or flush')
   action('pc', redirect ? 'Redirect' : stall ? 'Hold' : 'Advance', redirect || stall)
   action('if', redirect ? 'Flush' : stall ? 'Hold' : 'Load', redirect || stall)
   action('id', bubble ? 'Bubble' : 'Load', bubble)

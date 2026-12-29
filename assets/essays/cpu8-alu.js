@@ -1,6 +1,6 @@
 const machine = document.getElementById('machine');
 const note = document.querySelector('[data-alu-note]');
-let operands = { lhs: 5, rhs: 3 };
+let operands = { lhs: 127, rhs: 1 };
 
 const rows = Array.from(document.querySelectorAll('[data-alu-bits]'), row => {
   const pin = row.dataset.aluBits;
@@ -35,7 +35,7 @@ function render(pins, ticks) {
   note.textContent = ticks === 15 ?
     'Unsigned ' + pins.alu__result + ' · Signed ' + ((pins.alu__result << 24) >> 24) +
     ' · Carry ' + pins.alu__cout + ' · Overflow ' + pins.alu__overflow :
-    'At clock ' + ticks + '. Toggle a bit or replay to clock 15 to sample the sum.';
+    'Clock ' + ticks + ' · Toggle an input bit or seek to clock 15 to sample the ALU.';
 }
 
 render(operands, 0);

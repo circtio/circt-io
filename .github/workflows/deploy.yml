@@ -61,16 +61,34 @@ jobs:
           bundle exec rake deps:circt
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           echo "LD_LIBRARY_PATH=$HOME/.local/lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+      - name: Check out the Emscripten SDK installer
+        uses: actions/checkout@v4
+        with:
+          repository: emscripten-core/emsdk
+          ref: 8a318c8b9a41a21936328f0fdff3498d46b7b518
+          path: .vendor/emsdk
+          persist-credentials: false
+      - name: Build the Ruby editor and terminal runtime
+        working-directory: .vendor/circt-workspace
+        run: |
+          ../emsdk/emsdk install 3.1.74
+          ../emsdk/emsdk activate 3.1.74
+          source ../emsdk/emsdk_env.sh
+          bundle exec rake web:mruby
       - name: Compile designs and verify the simulator binaries and widget models
         working-directory: .vendor/circt-workspace
         run: |
           bundle exec rake web:check
           bundle exec ruby web/tools/compile_widgets.rb --check
           cd packages/circt-web
-          bun run verify:bundle
+          bun run verify:bundle --desktop
           bun run build:widgets --roms ../../examples/gameboy/software/roms
           bunx playwright install --with-deps chromium --only-shell
           bun run test:widgets
+          RHDL_REQUIRE_CHROMIUM=1 RHDL_TEST_DIST_ONLY=1 bun test \
+            test/integration/simulator_workspace.test.ts test/integration/schematic_probe.test.ts \
+            test/integration/terminal_mirb.test.ts test/integration/editor_tab.test.ts \
+            test/integration/editor_half_adder.test.ts test/integration/editor_verification_panel.test.ts
       - name: Build documentation
         working-directory: quartz
         run: |

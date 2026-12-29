@@ -1,17 +1,17 @@
 ---
-title: "Export and synthesis"
+title: "HDL integration and synthesis"
 tags:
   - synthesis
   - compiler
 ---
 
-There are two useful outputs from a verified design. **Verilog** carries a module into a larger HDL project or device toolchain. A **gate netlist** exposes the Boolean network and state cells for inspection and simulation. Pick the output according to who consumes it.
+Export Verilog to integrate a module into an HDL project or FPGA toolchain. Lower a design to a gate netlist to inspect and simulate Boolean logic and state cells. The import path accepts existing HDL for compilation and optional Ruby generation.
 
-| Goal | Path |
+| Task | Guide |
 | --- | --- |
-| Hand a module to another team | [Verilog export](./verilog-export) and a pin-level test |
+| Generate a Verilog module and check its ports | [Verilog export](./verilog-export) |
 | Reuse an HDL block or generate editable Ruby | [Import and regeneration](./legacy-ip-integration) |
 | Inspect gates, nets and flip-flops | [Gate synthesis](./gate-synthesis) and [parallel simulation](../simulation/gate-level-simulation) |
-| Put a design on a board | [FPGA workflow](./fpga-workflows), constraints and timing analysis |
+| Synthesize for a target device and check timing | [FPGA workflow](./fpga-workflows) |
 
-All four paths begin with the [pinned compiler](../installation/dev-environment). Check [test vectors](../basics/testing-with-rspec) before changing representations. A compiler accepting a module establishes that the input is well formed. A passing test establishes how it behaves for the applied inputs.
+All four workflows use the [pinned compiler](../installation/dev-environment). Compiler verification checks that the design is well formed. Replay the same [test vectors](../basics/testing-with-rspec) before and after conversion to check behavior.

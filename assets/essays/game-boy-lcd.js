@@ -12,23 +12,27 @@ const cells = Array.from({ length: 8 }, (_, i) => {
   })
   const index = document.createElement('span')
   const shade = document.createElement('span')
+  const measured = document.createElement('span')
   planes('bits').append(bit)
   planes('index').append(index)
   planes('shade').append(shade)
-  return { bit, index, shade }
+  planes('measured').append(measured)
+  return { bit, index, shade, measured }
 })
 
 // Both bytes of every row come from the same LD A,n in the test firmware.
-// Predict the palette lookup here. The widget displays the actual PPU output.
-function display(byte, palette) {
+// Compare the expected palette result with eight packed framebuffer samples.
+function display(byte, palette, firstShades) {
   tile = byte
-  cells.forEach(({ bit, index, shade }, i) => {
+  cells.forEach(({ bit, index, shade, measured }, i) => {
     const high = (byte >> (7 - i)) & 1
     bit.textContent = high
     bit.setAttribute('aria-pressed', String(!!high))
     index.textContent = high * 3
     shade.dataset.shade = shade.textContent = (palette >> (high * 6)) & 3
+    if (firstShades === undefined) measured.textContent = '—'
+    else measured.dataset.shade = measured.textContent = (firstShades >> (14 - 2 * i)) & 3
   })
 }
 display(tile, 0xe6)
-board.addEventListener('sample', ({ detail: { pins } }) => display(pins.tileByte, pins.bgpByte))
+board.addEventListener('sample', ({ detail: { pins } }) => display(pins.tileByte, pins.bgpByte, pins.firstShades))

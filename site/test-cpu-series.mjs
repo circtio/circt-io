@@ -11,6 +11,10 @@ const edit = (page, name, value) => click(page, '[data-control="' + name + '"][d
 
 const experiments = {
   async 'cpu8-alu'(page, frame) {
+    await frame.getByText('Live · clock 15', { exact: true }).waitFor();
+    assert.equal(await frame.getByLabel('Probe signal').inputValue(), 'alu__overflow');
+    assert.equal(await frame.locator('.net-info output').innerText(), '1');
+    assert.equal(await frame.locator('.waves [data-probe=active]').getAttribute('data-signal'), 'alu__overflow');
     await edit(page, 'lhs', 127);
     await edit(page, 'rhs', 1);
     await edit(page, 'seek', 15);

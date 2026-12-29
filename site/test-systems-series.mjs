@@ -33,6 +33,14 @@ const experiments = {
     await show(page, '[data-hex]', '$DF');
     await activate(page, '[data-bit="4"]');
     await show(page, '[data-hex]', '$DE');
+    // The mask selects actions in the diagram. The STOP firmware samples
+    // both rows, so the physical Right + A switches reach the board.
+    await activate(page, '[data-gb-replay]');
+    await show(page, '[data-wake-check]', 'Pass at dot 176. Joystick $EE, PC $000A, A $5A.');
+    await activate(page, '[data-bit="4"]');
+    await activate(page, '[data-bit="0"]');
+    await activate(page, '[data-gb-replay]');
+    await show(page, '[data-wake-check]', 'Pass at dot 176. Joystick $FF, PC $0008, A $FF.');
     await edit(page, 'seek', 168);
     await pin(page, 'ticks', '168');
     await pin(page, 'pc', '$0008');
@@ -47,18 +55,27 @@ const experiments = {
     await pin(page, 'debug_acc', '$5A');
   },
   async 'game-boy-lcd'(page, board) {
+    const checkRow = async (expected, measured) => {
+      await page.locator('[data-planes="measured"]').filter({ hasText: measured }).waitFor();
+      assert.equal(await page.locator('[data-planes="shade"]').textContent(), expected);
+      assert.equal((await board.locator('[data-shade]').allTextContents()).join(''), measured);
+    };
     await pin(board, 'frame', '1');
+    await checkRow('23232323', '23232323');
     await edit(page, 'seek', 537);
     // Both the initial frame and dot 537 read Idle. Wait for the iframe
     // to finish the seek before stepping the clock inside it.
     await show(board, '[data-gb=dot]', 'Dot 537');
     await show(board, '[data-gb=shade]', 'Idle');
+    await checkRow('23232323', '00000000');
     await press(board, '+1 dot');
     await show(board, '[data-gb=dot]', 'Dot 538');
     await show(board, '[data-gb=shade]', 'Shade 2');
+    await checkRow('23232323', '20000000');
     await press(board, '+1 dot');
     await show(board, '[data-gb=dot]', 'Dot 539');
     await show(board, '[data-gb=shade]', 'Shade 3');
+    await checkRow('23232323', '23000000');
     await edit(page, 'seek', 697);
     await show(board, '[data-gb=dot]', 'Dot 697');
     await pin(page, 'lcd_mode', '0');
@@ -67,7 +84,9 @@ const experiments = {
     await pin(page, 'tileByte', '$AA');
     await edit(page, 'palette', 228);
     await pin(page, 'bgpByte', '$E4');
-    assert.deepEqual(await board.locator('[data-shade]').allTextContents(), ['3', '0', '3', '0', '3', '0', '3', '0']);
+    await checkRow('30303030', '30303030');
+    await press(page, 'Toggle tile bit 7');
+    await checkRow('00303030', '00303030');
     await press(board, 'Reset');
     await pin(page, 'tileByte', '$55');
     await edit(page, 'dots', 70224);
@@ -88,10 +107,13 @@ const experiments = {
     await press(page, 'Toggle immediate bit 11');
     await show(core, '[data-rv=writeback]', 'x10 ← 0x000007ff');
     await show(page, '[data-reg=lhs]', '2047');
+    assert.equal(await page.locator('.rv-sign-grid [data-high]').count(), 11);
     await press(core, 'Step');
     await show(core, '[data-register=x10]', '000007ff');
     await edit(page, 'lhs', -2048);
     await show(core, '[data-register=x10]', 'fffff800');
+    await show(page, '[data-reg=stored]', '0xfffff800');
+    assert.equal(await page.locator('.rv-sign-grid [data-high]').count(), 21);
     await edit(page, 'seek', 7);
     await show(core, '[data-rv=writeback]', 'Discard write to x0');
   },
@@ -161,9 +183,12 @@ export async function testSystemsSeries(browser, baseURL, { width = 320, series 
       await exercise(page, frame);
       const path = '/labs/' + slug + '/example.rb';
       assert.ok(await page.locator('a[href="' + path + '"]').count(), slug + ' download');
-      const lab = await page.request.get(new URL(path, baseURL).href);
-      assert.equal(lab.status(), 200, path);
-      assert.match(await lab.text(), /require 'circt\/examples\/(riscv|gameboy)'/, path);
+      const lab = await page.evaluate(async path => {
+        const response = await fetch(path);
+        return { status: response.status, text: await response.text() };
+      }, path);
+      assert.equal(lab.status, 200, path);
+      assert.match(lab.text, /require 'circt\/examples\/(riscv|gameboy)'/, path);
       for (const root of [page, frame]) {
         const extra = await root.locator('html').evaluate(async html => {
           await document.fonts.ready;

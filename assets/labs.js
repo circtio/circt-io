@@ -1,4 +1,4 @@
-import { catalog, embedCode, frameHeight } from '/embed/v1/options.js';
+import { catalog, embedCode, frameHeight, validOptions } from '/embed/v1/options.js';
 
 const root = document.querySelector('main') ?? document;
 const lookup = name => catalog.find(item => item.demo === name);
@@ -58,7 +58,7 @@ function copier(control, source, feedback) {
 }
 
 for (const control of root.querySelectorAll('[data-copy-text]')) {
-  const source = control.parentElement.parentElement.querySelector('code');
+  const source = control.closest('.install, .lab-command, .agent-task, .lab-source, [data-stage]')?.querySelector('code');
   if (source) copier(control, source);
 }
 
@@ -110,7 +110,7 @@ function configure(slot) {
     return select;
   };
   const pick = option('Circuit', 'pick-code', Object.fromEntries(catalog.map(c => [c.demo, c.title])));
-  const view = option('View', 'pick-view', { compact: 'Compact', inspect: 'Inspect', cutaway: 'Cutaway' });
+  const view = option('View', 'pick-view', { inspect: 'Inspect · schematic and waveforms', compact: 'Compact', cutaway: 'Cutaway' });
   const preset = option('Program', 'pick-preset', {});
   const format = option('HTML format', 'pick-format', { element: 'Custom element', iframe: 'iframe' });
   const height = make('input');
@@ -126,7 +126,7 @@ function configure(slot) {
   const reset = copier(copy, code, feedback);
   const notice = make('p', '', 'embed-note');
   const resetPins = button('Reset inputs', 'reset-pins');
-  notice.textContent = 'Adjust the starting inputs. Your reader can change them in the running circuit.';
+  notice.textContent = 'Initial values apply when the simulator starts. Inputs remain editable during simulation.';
   if (slot.closest('#quartz-body')) { pick.value = 'alu'; view.value = 'inspect'; }
   controls.append(previewTitle, feedback, copy);
   text.append(code);
@@ -138,11 +138,13 @@ function configure(slot) {
   let visible = false;
   let revision = 0;
   let previous = '';
+  let selection = {};
+  let listening;
   function update() {
     reset();
     const request = ++revision;
     const demo = pick.value;
-    const options = { view: view.value, preset: preset.value };
+    const options = { view: view.value, preset: preset.value, ...selection };
     const fields = [...pins.querySelectorAll('input')];
     const custom = fields.filter(el => el.value !== el.defaultValue);
     resetPins.hidden = !custom.length;
@@ -152,28 +154,56 @@ function configure(slot) {
     const valid = form.checkValidity();
     copy.disabled = !valid;
     if (!valid) {
+      listening?.abort();
       code.textContent = 'Check the input ranges before copying.';
       preview.replaceChildren();
       previous = '';
       return;
     }
     const base = 'https://circt.io/embed/v1/';
-    const html = embedCode(base, demo, options, format.value);
-    code.textContent = iframe ? html.replace(/height="\d+"/, 'height="' + height.value + '"') : html;
-    if (!visible) { preview.replaceChildren(); previous = ''; return; }
+    const markup = () => {
+      const html = embedCode(base, demo, options, format.value);
+      code.textContent = iframe ? html.replace(/height="\d+"/, 'height="' + height.value + '"') : html;
+    };
+    markup();
+    if (!visible) { listening?.abort(); preview.replaceChildren(); previous = ''; return; }
     if (code.textContent === previous) return;
+    listening?.abort();
+    listening = new AbortController();
+    // Update the copy target in place. Replacing a preview on a wire click
+    // would discard the sample history that the reader is inspecting.
+    function selected({ signal, probes }) {
+      if (signal === selection.probe && probes === selection.probes) return;
+      const next = { probe: signal, probes };
+      if (!validOptions(demo, { ...options, ...next })) return;
+      selection = next;
+      Object.assign(options, next);
+      reset();
+      markup();
+      previous = code.textContent;
+    }
     if (iframe) {
       const frame = make('iframe');
       frame.title = lookup(demo).title + ' simulator preview';
       frame.height = height.value;
-      const search = new URLSearchParams({ demo, ...options });
+      const search = new URLSearchParams({ demo, host: location.origin });
+      for (const [key, value] of Object.entries(options)) if (value) search.set(key, value);
       frame.src = '/embed/v1/index.html?' + search;
+      window.addEventListener('message', event => {
+        if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
+        if (event.data?.type === 'circt:listening') {
+          frame.contentWindow.postMessage({ type: 'circt:visibility', visible: true }, location.origin);
+        }
+        if (event.data?.type === 'circt:inspect') selected(event.data);
+      }, { signal: listening.signal });
       preview.replaceChildren(frame);
       previous = code.textContent;
     } else {
       import('/embed/v1/embed.js').then(() => {
         if (revision !== request) return;
-        preview.replaceChildren(widget(demo, options));
+        const circuit = widget(demo, options);
+        circuit.addEventListener('inspect', event => selected(event.detail));
+        preview.replaceChildren(circuit);
         previous = code.textContent;
       });
     }
@@ -193,6 +223,7 @@ function configure(slot) {
     }
   }
   function refresh() {
+    selection = {};
     const model = lookup(pick.value);
     const game = model.demo === 'gameboy';
     if (view.value === 'cutaway' && !game) view.value = 'compact';

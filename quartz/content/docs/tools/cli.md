@@ -5,9 +5,9 @@ tags:
   - cli
 ---
 
-Run `bundle exec circt` at the [workspace root](../installation/dev-environment). Start with `bundle exec circt --help` or add `--help` to a command. A **component reference** can be a library class such as `CIRCT::HDL::Counter` or a component path returned by `tui --list`.
+Run `bundle exec circt --help` from the [workspace root](../installation/dev-environment) to list commands. Use `bundle exec circt <command> --help` for flags. A **component reference** can be a library class such as `CIRCT::HDL::Counter` or a path returned by `tui --list`.
 
-## Inspect and generate
+## Component inspection and code generation
 
 Each command below follows `bundle exec circt`.
 
@@ -25,9 +25,9 @@ Each command below follows `bundle exec circt`.
 
 For native plugins, `bundle exec circt-native build rust interpreter` builds the RTL interpreter and `bundle exec circt-native build gates interpreter` builds the gate interpreter. Replace `interpreter` with `jit`, `compiler` or `all` to choose more engines. Build before opening a Ruby process that loads the plugin.
 
-## Run a system
+## System runners
 
-Use `bundle exec circt examples <name> --help` for runner-specific options. A runner can provide several implementation paths with different tool dependencies. Check which path a command selects before comparing its output with HDL.
+Use `bundle exec circt examples <name> --help` for runner-specific options. Check the selected execution mode before comparing traces. For example, the default 6502 demo runs an instruction-level emulator. Add `--mode ruby` to run the Ruby hardware model.
 
 | Example command | Starting point |
 | --- | --- |

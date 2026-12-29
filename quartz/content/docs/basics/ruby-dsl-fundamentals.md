@@ -6,11 +6,11 @@ tags:
   - dsl
 ---
 
-A domain-specific language (DSL) gives Ruby methods a hardware meaning. Declaring a class describes a family of circuits. Instantiating one gives you a set of pins. Driving those pins and observing outputs is the testbench.
+The CIRCT domain-specific language (DSL) uses Ruby classes to define components. Parameters determine the circuit structure during elaboration. The testbench drives each instance’s input pins and checks its outputs during simulation.
 
 ## Build a masked write
 
-A cache might update just the low bits of a byte. The mask specifies which new bits to keep. Save this as `merge.rb` and run it from the [workspace](../installation/getting-started) with `RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib merge.rb`.
+A write mask selects which bits of the current value to replace. Each set bit selects the corresponding input bit. Save this as `merge.rb` and run it from the [workspace](../installation/getting-started) with `RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib merge.rb`.
 
 ```ruby
 require 'circt/dsl'
@@ -39,13 +39,13 @@ end
 end
 ```
 
-For the first row, the high nibble of `0xf0` survives. The low nibble of `0x31` contributes a single one. For the second row, the same class builds a four-bit datapath.
+In the first row, the mask preserves the high nibble of `0xf0` and replaces the low nibble with `0x1` from `0x31`. The merged byte is `0xf1`. The second row configures the same class for a four-bit datapath.
 
-## What each line controls
+## Ports, parameters and expressions
 
 | Construct | Meaning |
 | --- | --- |
-| `parameter :bits, default: 8` | Pick a size before simulation. The instance can override it. |
+| `parameter :bits, default: 8` | Set a default width that each instance can override. |
 | `input` and `output` | Name the pins. An omitted width means one bit. |
 | `wire :pending, width: 4` | Declare a named internal signal available to the block or a connection. |
 | `behavior do … end` | Describe combinational expressions. All paths should drive a value. |
@@ -55,9 +55,9 @@ For the first row, the high nibble of `0xf0` survives. The low nibble of `0x31` 
 
 Use `local(:name, expr, width: n)` when a named intermediate expression needs an explicit width. Use `lit(number, width: n)` to give a constant its hardware width. Parenthesize expressions when Ruby operator precedence could change their meaning.
 
-## Choosing a conditional
+## Ruby conditions and hardware multiplexers
 
-A Ruby `if` is useful for a fixed option such as building a debug port. A selector pin can change on every cycle. Use `mux(select, when_high, when_low)` or `case_select` for that decision. In Ruby even the integer zero is truthy. A condition like `if enable` can silently wire the same branch forever.
+A Ruby `if` is useful for a fixed option such as building a debug port. A selector pin can change on every cycle. Use `mux(select, when_high, when_low)` or `case_select` for that decision. In Ruby even the integer zero is truthy. For a signal object, `if enable` selects the same branch at elaboration regardless of the simulated pin value.
 
 The mask above uses four bitwise operations. Toggle the inputs below to isolate what each gate contributes, then follow [an adder built from gates](https://circt.io/blog/full-adder/).
 

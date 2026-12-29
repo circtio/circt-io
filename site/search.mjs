@@ -19,7 +19,7 @@ export async function indexArticles(out, articles, series, references) {
     const description = html.match(/<meta name="description" content="([^"]+)"/)?.[1];
     if (!description) throw new Error('Missing page description for ' + slug);
     index[slug].content = description;
-    index[slug].title = slug === 'index' ? 'CIRCT · Build hardware with code' : 'Engineering journal';
+    index[slug].title = slug === 'index' ? 'CIRCT · Hardware design for developers and agents' : 'Engineering blog';
   }
   index['blog/index'].links = [...series.map(s => 'blog/series/' + s.id + '/'), 'blog/introducing-rhdl'];
 

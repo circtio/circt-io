@@ -1,13 +1,13 @@
 ---
-title: "Ruby and traditional HDLs"
+title: "Ruby and Verilog interoperability"
 tags:
   - introduction
   - comparison
 ---
 
-A multiplexer selects one of two data inputs. The question when moving it between languages is whether the control bit still selects the same input. We can check every case for a one-bit selector in eight tests.
+A one-bit multiplexer has two data inputs and one select input. Run all eight input combinations before and after converting the Ruby design to Verilog and back. A reversed data port or inverted select bit fails this test.
 
-## A selector in Ruby
+## Define and test the multiplexer
 
 Save this as `choose.rb` at the [workspace root](../installation/getting-started). The same method tests either the original component or a component raised from imported hardware.
 
@@ -40,7 +40,7 @@ check_selector(Choose)
 
 Inside `behavior`, `mux` builds logic with two data paths. In the testbench, the Ruby conditional selects the expected value for one concrete input. A Ruby conditional over a signal object would test the object's truthiness during elaboration.
 
-## A Verilog module
+## Export Verilog and regenerate Ruby
 
 After [installing the compiler](../installation/dev-environment), save this second program as `round_trip.rb` beside `choose.rb`. Run `bundle exec ruby round_trip.rb`. It writes `choice.v` in the working directory. Use a fresh directory if you already have a file with that name.
 
@@ -59,7 +59,7 @@ check_selector(raised.components.fetch('Choose'))
 puts '8 input combinations passed'
 ```
 
-## Import the Verilog and inspect the result
+## Check the regenerated component
 
 The exported file contains a module, ports and selection logic. `circt-verilog` reads it back into hardware MLIR. **Raising** converts supported operations into Ruby classes you can edit. The test checks the regenerated class against the same eight decisions, independent of the compiler's temporary wire names.
 

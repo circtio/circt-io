@@ -2,52 +2,52 @@ import { cover } from './plates.mjs';
 
 // This order is the suggested reading path. A project can also be read on its own.
 export const series = [
-  { id: 'foundations', name: 'Circuit foundations', demo: 'gates', level: 'Logic',
-    description: 'Start with two wires. Combine gates into an adder, give it a clock and test every transition.' },
+  { id: 'foundations', name: 'Digital logic', demo: 'gates', level: 'Circuits',
+    description: 'Implement combinational logic and clocked registers in Ruby. Verify each circuit against a truth table or a sequence of clock edges.' },
   { id: 'cpu8', name: 'CPU8', demo: 'cpu', level: 'Processor',
-    description: 'Build an accumulator, run a six-instruction program and draw a character through memory.' },
+    description: 'Implement an eight-bit accumulator, trace instruction execution and test the memory interface with a text display.' },
   { id: 'mos-6502', name: 'MOS 6502', demo: 'mos6502', level: 'Processor',
-    description: 'Trace a single jump from the decoder to the bus and reproduce a quirk of the original silicon.' },
+    description: 'Decode both forms of JMP and trace each operand read to reproduce the original 6502’s page-wrap behavior.' },
   { id: 'apple-ii', name: 'Apple II', demo: 'apple2', level: 'Computer',
-    description: 'Follow a store onto the board, map text memory and wire the keyboard to the screen.' },
+    description: 'Connect the 6502 to text RAM and a PS/2 keyboard controller. Verify display writes on the board’s address and data buses.' },
   { id: 'game-boy', name: 'Game Boy', demo: 'gameboy', level: 'Handheld',
-    description: 'Follow the SM83, wake a stopped CPU, draw a frame and replay a button press from a checkpoint.' },
+    description: 'Trace the SM83 instruction cycle, test joypad wake-up and verify LCD output by replaying input from a saved machine state.' },
   { id: 'risc-v', name: 'RISC-V', demo: 'riscv', level: 'System',
-    description: 'Build up from the register file to a pipelined core, virtual memory and an xv6 shell.' }
+    description: 'Test RV32 instruction execution and pipeline hazards, then inspect address translation and serial I/O on a system that boots xv6.' }
 ];
 
 const chapters = {
   foundations: [
-    ['gates', 'One bit, six gates', 'Write a truth table as a test. Then build the gates that make a one-bit equality check work.', 'gates'],
-    ['full-adder', 'Where the carry goes', 'Wire two half adders together and use eight input combinations to catch a missing carry.', 'adder'],
-    ['counter', 'Teach a circuit to count', 'Give a four-bit word a clock. Trace its first rollover and see what reset does between edges.', 'counter']
+    ['gates', 'Truth tables for combinational logic', 'Drive every input pair through six logic gates and use the results to verify a one-bit equality comparator.', 'gates'],
+    ['full-adder', 'Carry propagation in a four-bit adder', 'Build a full adder from two half adders, test all eight input vectors and connect four stages in series.', 'adder'],
+    ['counter', 'Clock edges and asynchronous reset', 'Implement a four-bit counter and check rollover, register updates and reset between rising edges.', 'counter']
   ],
   cpu8: [
-    ['cpu8-alu', 'When 127 + 1 becomes −128', 'Build an eight-bit adder and probe the CPU8 arithmetic unit to separate carry from signed overflow.'],
-    ['cpu8', 'The 21 clocks behind 5 + 3', 'Wire the accumulator to memory, then catch a write that leaves its destination unchanged.'],
-    ['cpu8-display', 'Put an X at row 10', 'Assemble a 16-bit pointer from two scratch bytes and step through the store that lights a display cell.']
+    ['cpu8-alu', 'Carry and signed overflow in the CPU8 ALU', 'Test the arithmetic flags independently, then trace the ALU output through the accumulator’s write enable.'],
+    ['cpu8', 'Tracing CPU8 memory writes over 21 clocks', 'Step through a six-instruction program and verify a store even when the destination byte stays at zero.'],
+    ['cpu8-display', 'Memory-mapped text output on CPU8', 'Construct a 16-bit display address from two bytes and verify the indirect store at a selected row and column.']
   ],
   'mos-6502': [
-    ['mos-6502-decoder', 'Two opcodes, one jump', 'Build a decoder for $4C and $6C and watch its choice change the bus traffic.'],
-    ['mos-6502-fetch', 'Why read $8001 twice?', 'Clock two operand registers and find the one edge that captures each byte.'],
-    ['mos-6502', 'A jump across the page boundary', 'Reproduce the 6502’s indirect jump quirk and distinguish a lucky answer from a correct bus trace.']
+    ['mos-6502-decoder', 'Decoding JMP opcodes on the MOS 6502', 'Compare the control signals and bus cycles for absolute ($4C) and indirect ($6C) jumps.'],
+    ['mos-6502-fetch', 'Operand fetch timing on the MOS 6502', 'Use the address bus and register enables to distinguish repeated reads of $8001 from the edge that latches the operand.'],
+    ['mos-6502', 'Page wrap in 6502 indirect jumps', 'Compare the measured bus reads for pointers at $12FE and $12FF. Check the source of the high byte and the final program counter.']
   ],
   'apple-ii': [
-    ['apple-ii-bus', 'One instruction on the Apple II bus', 'Decode an indexed store and follow the board’s own 6502 from register X to a RAM write.'],
-    ['apple-ii', 'The 64 bytes you can’t see', 'Map the Apple II text page and find the program that rewrites its own store instruction.'],
-    ['apple-ii-keyboard', 'Eleven bits from key to screen', 'Send a PS/2 frame through the keyboard controller, then use the 6502 to capture a disappearing strobe.']
+    ['apple-ii-bus', 'Indexed stores on the Apple II bus', 'Trace STA absolute,X from the 6502 instruction decoder to the address, data and write enable pins on the board.'],
+    ['apple-ii', 'Mapping Apple II text memory', 'Derive the address of each character cell and account for the 64 bytes outside the visible text rows.'],
+    ['apple-ii-keyboard', 'PS/2 keyboard input on the Apple II', 'Send an eleven-bit frame through the keyboard controller and verify that the 6502 reads the key before clearing the strobe.']
   ],
   'game-boy': [
-    ['game-boy-cpu', 'Fetch a byte on the SM83', 'Step through the four clock phases of a Game Boy read and catch the exact moment the CPU samples a changing register.'],
-    ['game-boy-joypad', 'Wake a sleeping CPU', 'Wire the active-low joypad matrix, stop the CPU clock and use one switch to resume a tiny boot program.'],
-    ['game-boy-lcd', 'Paint a frame in 70,224 dots', 'Follow a byte from video RAM through two bitplanes and a palette, then verify every pixel across two frames.'],
-    ['game-boy', 'Replay a button press', 'Fork a running Game Boy from a saved state and trace a single input until two screens disagree.']
+    ['game-boy-cpu', 'Instruction fetch on the Game Boy SM83', 'Step the CPU one dot at a time and identify the clock phase that loads the instruction register from the boot ROM.'],
+    ['game-boy-joypad', 'Game Boy joypad input and STOP wake-up', 'Decode the active-low switch matrix and verify that a button press restarts the CPU clock and resumes execution.'],
+    ['game-boy-lcd', 'Game Boy LCD scanout and pixel timing', 'Decode tile bitplanes, apply the palette and compare the expected shades with pixels emitted by the display controller.'],
+    ['game-boy', 'Deterministic input replay on the Game Boy', 'Restore two boards from one checkpoint. Hold Right on one board and compare all 23,040 pixels after each frame.']
   ],
   'risc-v': [
-    ['risc-v-registers', 'Give x0 a write port', 'Build the RV32 register file, discard a write to zero and trace a signed immediate from decode to writeback.'],
-    ['risc-v', 'Change one bit in a branch', 'Flip bit 13 of a RISC-V instruction and follow the new program counter all the way to a different UART byte.'],
-    ['risc-v-pipeline', 'Forward a result or stall', 'Wire a five-stage CPU to resolve competing writes, wait for a load and discard a wrong-path instruction.', 'pipeline'],
-    ['risc-v-xv6', 'Boot xv6 to a shell', 'Trace a serial store, translate a supervisor address and connect a RISC-V core to the devices xv6 needs to boot.']
+    ['risc-v-registers', 'RISC-V register writeback and x0', 'Implement the RV32 register file, verify that x0 ignores writes and trace a sign-extended immediate through writeback.'],
+    ['risc-v', 'Signed and unsigned branches in RISC-V', 'Run BLT and BLTU with identical operands and compare the branch decision, next program counter and UART output.'],
+    ['risc-v-pipeline', 'Forwarding and stalls in a RISC-V pipeline', 'Resolve competing register writes, stall on a load-use hazard and flush instructions after a branch.', 'pipeline'],
+    ['risc-v-xv6', 'Booting xv6 on RISC-V with Sv32 paging', 'Trace a UART store through two page table reads, test a write permission fault and verify shell I/O after boot.']
   ]
 };
 
@@ -77,9 +77,9 @@ export function seriesCard(group) {
 
 export function journalIndex() {
   return `<section class="wrap blog-index">
-    <header class="popover-hint"><div class="cap">Engineering journal</div>
-      <h1>Inside the hardware<span>.</span></h1>
-      <p>Build your way from a logic gate to an operating system. Each chapter pairs a live experiment with Ruby you can run and test locally.</p>
+    <header class="popover-hint"><div class="cap">Engineering blog</div>
+      <h1>Hardware design and simulation</h1>
+      <p>Six implementation series cover digital logic, processors and complete systems. Each article includes a simulator, a Ruby implementation and tests you can run locally.</p>
     </header>
     <nav class="series-links" aria-label="Jump to series">${series.map(g =>
       `<a href="#${g.id}">${g.name}</a>`).join('')}</nav>
@@ -98,12 +98,12 @@ export function seriesPage(group) {
   const chapters = listing(group);
   const next = series[series.indexOf(group) + 1];
   return `<article class="wrap series-page">
-    <header class="popover-hint"><div><div class="crumb"><a href="/blog/">Journal</a> / Series ${pad(series.indexOf(group)+1)}</div>
+    <header class="popover-hint"><div><div class="crumb"><a href="/blog/">Blog</a> / Series ${pad(series.indexOf(group)+1)}</div>
       <h1>${group.name}</h1><p>${group.description}</p>
       <a href="/blog/${chapters[0].slug}/" class="btn solid">Start the series ${icon('arrow')}</a>
     </div>${cover(group.demo)}</header>
     <div class="series-body"><h2>${chapters.length} chapters</h2>${chapters.map(a => storyCard(a)).join('')}
-    <footer class="next-story"><span class="cap">${next ? 'Next series' : 'Explore further'}</span>
+    <footer class="next-story"><span class="cap">${next ? 'Next series' : 'Reference'}</span>
     <a href="${next ? seriesURL(next) : '/docs/'}">${next ? next.name : 'Documentation'} ${icon('arrow')}</a></footer></div>
   </article>`;
 }
@@ -111,6 +111,8 @@ export function seriesPage(group) {
 export function articlePage(article, body, next) {
   const group = series.find(g => g.id === article.series);
   const prev = articles[articles.indexOf(article) - 1];
+  const runner = ['cpu','mos6502','apple2','gameboy','riscv'].includes(article.demo) ? article.demo : '';
+  const fullSimulator = runner ? `<a href="/simulator/?runner=${runner}">Open ${article.topic} simulator ${icon('diagonal')}</a>` : '';
   const sections = [];
   const experiment = body.match(/<circt-widget[^>]+id="([^"]+)"/)?.[1];
   body = body.replace(/<h2>(.*?)<\/h2>/g, (_, text) => {
@@ -120,18 +122,18 @@ export function articlePage(article, body, next) {
   });
   return `<article class="essay">
     <header class="essay-head popover-hint">
-      <div class="crumb"><a href="/blog/">Journal</a><span>/</span><a href="${seriesURL(group)}">${article.topic}</a>
+      <div class="crumb"><a href="/blog/">Blog</a><span>/</span><a href="${seriesURL(group)}">${article.topic}</a>
         <span>/</span> Part ${article.number} of ${article.total}</div>
       <h1>${article.title}</h1><p>${article.description}</p>
       <div class="essay-meta"><span>${Math.max(2, Math.ceil(body.replace(/<[^>]+>/g,' ').split(/\s+/).length / 190))} min read</span>
-        <a href="#${experiment}">Live circuit</a><a href="#lab">Ruby lab</a><time datetime="${article.date}">${new Date(article.date).toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: 'UTC' })}</time></div>
+        <a href="#${experiment}">Live model</a><a href="#lab">Ruby tests</a>${fullSimulator}<time datetime="${article.date}">${new Date(article.date).toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: 'UTC' })}</time></div>
     </header>
     <div class="essay-toc">
       <details><summary>In this chapter</summary><nav aria-label="In this chapter">${sections.join('')}</nav></details>
     </div>
     <div class="essay-body">${body}</div>
     <footer class="next-story">
-      <span class="cap">${!next ? 'Continue exploring' : next.series === article.series ? 'Next chapter' : 'Up next · ' + next.topic}</span>
+      <span class="cap">${!next ? 'Reference' : next.series === article.series ? 'Next chapter' : 'Next series · ' + next.topic}</span>
       <a href="${next ? '/blog/' + next.slug + '/' : '/docs/'}">${next ? next.title : 'Documentation'} ${icon('arrow')}</a>
       <nav aria-label="Chapter navigation">${prev ? `<a href="/blog/${prev.slug}/">← ${prev.title}</a>` : ''}
         <a href="${seriesURL(group)}">All ${article.topic} chapters</a></nav>

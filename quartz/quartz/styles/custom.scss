@@ -456,3 +456,125 @@ body[data-slug="docs/index"] .page-listing {
     transition: none;
   }
 }
+
+// Keep the simulator in the article's reading column until expanded. The
+// same iframe enters the top layer, where its two instruments share a row.
+#quartz-body {
+  .docs-circuit-holder {
+    grid-column: 1 / -1;
+    min-width: 0;
+
+    &:has(:is(.lab-panel, .embed-preview):empty) {
+      display: none;
+    }
+  }
+  [data-lab]:has(.lab-panel:empty) .docs-circuit-expand {
+    display: none;
+  }
+  .docs-circuit-expand,
+  [data-lab] .lab-launch[aria-expanded="true"],
+  .docs-circuit-bar button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--lightgray);
+    padding: 8px 11px;
+    background: var(--panel);
+    color: var(--secondary);
+
+    &:hover {
+      border-color: var(--secondary);
+      background: var(--highlight);
+    }
+    svg {
+      stroke: currentColor;
+      stroke-width: 1.65;
+      fill: none;
+    }
+  }
+  [data-lab] .lab-launch {
+    margin-left: auto;
+  }
+  [data-lab] .docs-circuit-expand {
+    color: white;
+    background: #1748d9;
+    border-color: transparent;
+
+    &:hover {
+      background: #0f34ae;
+    }
+  }
+  [data-embed-config] .docs-circuit-expand {
+    display: flex;
+    margin-left: auto;
+    margin-bottom: 12px;
+  }
+  .docs-circuit {
+    position: static;
+    width: 100%;
+    box-sizing: border-box;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    background: none;
+    color: var(--dark);
+    overflow: visible;
+
+    &:modal {
+      position: fixed;
+      width: min(1114px, 100% - 32px);
+      max-width: none;
+      max-height: calc(100dvh - 32px);
+      margin: auto;
+      padding: 0 16px 16px;
+      border: 1px solid var(--lightgray);
+      border-radius: 16px;
+      background: var(--light);
+      overflow: auto;
+      overscroll-behavior: contain;
+
+      .lab-panel {
+        margin: 0;
+      }
+      .docs-circuit-bar {
+        display: flex;
+      }
+    }
+    &::backdrop {
+      background: rgb(7 15 31 / 65%);
+    }
+  }
+  .docs-circuit-bar {
+    display: none;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    background: var(--light);
+    padding-block: 12px;
+    font-size: 1rem;
+  }
+}
+:root:has(.docs-circuit:modal) {
+  overflow: hidden;
+}
+@container (max-width: 490px) {
+  #quartz-body .lab-bar:has(+ .docs-circuit-holder .lab-panel:not(:empty)) strong {
+    flex-basis: 100%;
+  }
+  #quartz-body .lab-bar .lab-launch[aria-expanded="true"] {
+    margin-left: 0;
+  }
+}
+@media (max-width: 870px) {
+  #quartz-body .docs-circuit:modal {
+    width: 100%;
+    max-height: 100dvh;
+    padding: 0 8px 8px;
+    border: 0;
+    border-radius: 0;
+  }
+}

@@ -6,7 +6,7 @@ tags:
   - signals
 ---
 
-Ruby integers grow as needed. Hardware has a fixed number of bits. When an unsigned eight-bit adder produces 256, an eight-bit destination sees zero. Save the ninth bit if the distinction matters.
+Ruby integers grow as needed. A hardware signal has a fixed width. When an addition produces 256, an eight-bit destination stores zero. Capture the ninth bit to retain the carry.
 
 ## Split a carry from the result
 
@@ -53,7 +53,7 @@ For unsigned behavior expressions, let `a` and `b` have widths `m` and `n`. Thes
 | `a == b`, `a != b`, `a < b`, `a > b`, `a.ule(b)`, `a.uge(b)` | A one-bit comparison. Use `ule` to avoid the assignment meaning of `<=` on an output. |
 | `mux(sel, a, b)` | Select `a` when the one-bit selector is high. Use equal-width arms. |
 
-## Interpret the same bits two ways
+## Signed and unsigned interpretation
 
 `0xFF` represents 255 as an unsigned byte and −1 in two's complement. The library comparator exposes the choice on a pin. Its ordering changes between the two vectors even though the bytes stay the same.
 

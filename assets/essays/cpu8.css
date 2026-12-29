@@ -18,6 +18,12 @@
   flex-wrap: wrap;
 }
 
+.cpu8-trace .cpu8-top [role="group"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .cpu8-trace .cpu8-scope button {
   box-sizing: border-box;
   min-width: 36px;
@@ -40,6 +46,11 @@
 .cpu8-trace .cpu8-scope button:disabled {
   opacity: .45;
   cursor: default;
+}
+
+.cpu8-trace .cpu8-top button {
+  padding-inline: clamp(6px, 2vw, 10px);
+  font-size: clamp(11px, 3.3vw, 14px);
 }
 
 .cpu8-trace .cpu8-plot {

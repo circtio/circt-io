@@ -1,15 +1,17 @@
 ---
-title: "What is CIRCT?"
+title: "CIRCT overview"
 tags:
   - introduction
   - circt
 ---
 
-Write a component in Ruby, drive it with a test, and inspect the exact clock edge where its output diverges. The [circtio toolkit](https://github.com/circtio/circt-workspace) brings that workflow to digital hardware. It uses [LLVM CIRCT](https://circt.llvm.org/) for hardware compilation.
+The [CIRCT toolkit](https://github.com/circtio/circt-workspace) combines a Ruby hardware DSL, a test API and simulation backends. The Ruby interpreter evaluates components directly. The compiler uses [LLVM CIRCT](https://circt.llvm.org/) to verify and transform hardware designs for simulation and Verilog export.
 
-## Two inputs, one output
+Ruby is the first language frontend for defining hardware. [Frontends](../architecture/frontends-and-backends) translate source into a common design representation, so the backend can run the design independently of its source language.
 
-Pick XOR, set both inputs to 1, then select OR. The input values stay put. XOR outputs 0 because both inputs agree. OR outputs 1 because at least one input is high.
+## A combinational testbench
+
+Set A and B to 1 and compare XOR with OR. XOR produces 0 because the inputs agree. OR produces 1 because at least one input is high.
 
 <div data-lab="gates"></div>
 
@@ -34,7 +36,7 @@ raise unless gate.get_output(:y) == 0
 
 `behavior` describes the dependency between wires. The last five lines are the **testbench**. They instantiate the circuit, drive its pins, settle the logic and assert the answer. Change `^` to `|` and the assertion fails for the same two inputs.
 
-## What connects the tools?
+## Components, testbenches and compiler inputs
 
 The Ruby DSL builds the hardware description. Parameters fix dimensions such as the number of bits in a register. Running the Ruby that constructs this description is called **elaboration**. Later, changing a pin changes the values flowing through the circuit.
 
@@ -48,8 +50,8 @@ The Ruby DSL builds the hardware description. Parameters fix dimensions such as 
 
 The compiler accepts hardware MLIR, an intermediate representation with operations for modules, combinational logic and state. [Importing HDL](../synthesis/legacy-ip-integration) gives existing Verilog, SystemVerilog and staged VHDL designs a route into the same tools.
 
-## What runs a simulation?
+## Simulation backends
 
 Use the Ruby interpreter while changing a component. Run the same [pin vectors](../basics/testing-with-rspec) through a compiled model when you want an independent check. The [backend guide](../architecture/frontends-and-backends) explains the different engines, startup costs and debugging controls.
 
-The browser demos load precompiled models into WebAssembly workers. Change inputs here, or edit the Ruby source in a checkout and rebuild locally. Try [a register that remembers a byte](../installation/first-circuit) to see where the clock enters the picture.
+Browser experiments execute precompiled models in WebAssembly workers. Edit the Ruby source locally to change the circuit itself. The [register test](../installation/first-circuit) adds clock, enable and reset signals. The [agent workflow](../tools/coding-agents) uses a fixed truth table to verify a proposed logic change.

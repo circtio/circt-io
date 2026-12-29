@@ -4,14 +4,14 @@ tags:
   - simulation
 ---
 
-Choose the fastest way to answer the question in front of you. Finding an incorrect truth table rarely needs a complete board. A boot failure often does.
+Use the Ruby interpreter to test a component directly. Compile the design to compare signal values across engines, inspect a gate netlist or run a complete board.
 
-| Question | Starting point |
+| Task | Method |
 | --- | --- |
-| Does the Ruby component implement its contract? | [Run test vectors](../basics/testing-with-rspec) with the reference interpreter |
-| Do the registers update on the right edge? | [RTL sessions](./rtl-simulation) with a reset, steps and a waveform |
-| Does the lowered network still agree? | [Gate simulation](./gate-level-simulation) over several inputs at once |
-| Where did this byte come from? | [Browser simulation](./browser-simulation), breakpoints and [debugging](../tools/debugging) |
-| Where does simulation time go? | [Performance tuning](./performance-tuning) |
+| Verify combinational logic | Run [input vectors](../basics/testing-with-rspec) against the Ruby component |
+| Check register timing | [Evaluate and commit](./rtl-simulation) each clock transition |
+| Compare a synthesized netlist with RTL | Run [gate-level simulation](./gate-level-simulation) over multiple vectors in parallel |
+| Locate a bus transaction | Inspect [browser traces](./browser-simulation) or set a [breakpoint](../tools/debugging) |
+| Measure execution time | Separate setup costs from [steady-state simulation](./performance-tuning) |
 
-For an end-to-end experiment, [step CPU8](../showcase/8bit-cpu) to see one instruction take several clocks. Then open [a fresh CPU8 board](https://circt.io/simulator/?runner=cpu) and inspect its signals.
+The [CPU8 regression](../showcase/8bit-cpu) checks a six-instruction program. Use the [CPU8 simulator](https://circt.io/simulator/?runner=cpu) to inspect the individual bus cycles.

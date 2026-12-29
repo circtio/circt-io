@@ -1,5 +1,5 @@
 ---
-title: 8-bit CPU tutorial
+title: CPU8 instruction timing
 date: 2025-04-20
 tags:
   - showcase
@@ -7,9 +7,9 @@ tags:
   - tutorial
 ---
 
-Run six instructions on the handwritten CPU8 and watch it add two bytes. You can [step through the program in your browser](https://circt.io/blog/series/cpu8/) or run the same program with the Ruby interpreter below.
+CPU8 executes a six-instruction addition program in 21 clocks. The accumulator changes at clock 16, three clocks before the store completes. Compare the [instruction trace](https://circt.io/blog/series/cpu8/) with the Ruby harness to distinguish arithmetic from memory writeback.
 
-## Read the program
+## Instruction encoding and memory layout
 
 CPU8 has an 8-bit accumulator (ACC) and a 16-bit program counter (PC). Its 16-bit address bus selects one of 65,536 bytes of memory. This program starts at `$20` and uses two scratch locations, `$0E` and `$0F`. The dollar sign marks a hexadecimal number.
 
@@ -22,13 +22,13 @@ CPU8 has an 8-bit accumulator (ACC) and a 16-bit program counter (PC). Its 16-bi
 | `$26` | `2F` | `STA $0F` | Store the sum at `$0F` |
 | `$27` | `F0` | `HLT` | Halt |
 
-Why does the first instruction need two bytes while the second fits in one? The [instruction decoder](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/instruction_decoder.rb#L38-L61) uses the upper four bits to identify the operation. For `$A0`, the next byte supplies a value to load. In `$2E`, the lower four bits already give the store address, `$0E`.
+The [instruction decoder](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/instruction_decoder.rb#L38-L61) uses the upper four bits to identify the operation. For `$A0`, the next byte supplies a value to load. In `$2E`, the lower four bits already give the store address, `$0E`.
 
-Select the addition program and advance one instruction at a time. On which instruction does the accumulator first match the final result?
+Step through the addition program. Compare `acc_out` after `ADD` with `mem_addr`, `mem_data_out` and `mem_write_en` during `STA`. Open **Tests** to check the arithmetic, store and halt on a separate CPU8 instance.
 
 <div data-lab="cpu"></div>
 
-## Run it from the checkout
+## Run the CPU8 harness in Ruby
 
 Follow [Getting started](../installation/getting-started) to initialize the workspace packages. Save the following program as `sum.rb` in the workspace root. Run it with `RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib sum.rb`. You can run it without installing the CIRCT tools.
 
@@ -64,15 +64,15 @@ Clocks   PC   ACC   $0E   $0F
     21  $27     8     5     8
 ```
 
-Each row follows one instruction. The clock count is cumulative. The [control unit](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/control_unit.rb#L134-L142) takes four clocks to fetch and decode `ADD`, read the saved byte and execute the addition. At clock 16 the accumulator holds 8. Memory at `$0F` stays at zero until the store finishes at clock 19.
+Each row follows one instruction. The clock count is cumulative. The [control unit](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/control_unit.rb#L134-L142) takes four clocks to fetch and decode `ADD`, read the saved byte and execute the addition. At clock 16 the accumulator holds 8. The bus trace shows the write to `$0F` at clock 18. The instruction-level harness first reports the updated byte at clock 19.
 
-## Try an overflow
+## Verify eight-bit wraparound
 
 Change `a, b = 5, 3` to `a, b = 253, 3` and run the block again. The sum is 256, or `$0100`. The 8-bit accumulator keeps the low byte, so both ACC and the result in memory end at zero. The check in the last line applies the same eight-bit mask to the Ruby sum.
 
-In the [interactive trace](https://circt.io/blog/series/cpu8/), look for the write to `$0F` even when the stored value stays zero. For another view of how a processor reads memory, try [an indirect jump on the MOS 6502](https://circt.io/blog/series/mos-6502/).
+In the [interactive trace](https://circt.io/blog/series/cpu8/), memory at `$0F` stays zero. The built-in test checks `mem_write_en = 1` at clock 18 to distinguish a zero-value write from an idle bus.
 
-## Write through a pointer
+## Indirect stores to display memory
 
 In the drawing programs, `$0E` and `$0F` hold the high and low bytes of a display address. The **hash** preset stores `$23` at `$0800` and the **X** preset stores `$58` at `$0B2A`. Inspect the accumulator and the write address when the processor executes its indirect store.
 

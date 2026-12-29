@@ -38,7 +38,7 @@ Follow the value from input `a` to output `y`. The notation `i5` means a five-bi
 
 Names beginning with `%` identify individual values. Use the defining operation to follow a value backwards. The order of the printed lines expresses data dependencies. A new line doesn't consume a clock cycle.
 
-## Select a view
+## Design inspection API
 
 | Design method | Use it for |
 | --- | --- |

@@ -1,9 +1,11 @@
 # circt.io
 
-[Try a circuit](https://circt.io/#examples), [read the engineering journal](https://circt.io/blog/)
+[Simulate a circuit](https://circt.io/#examples), [read the engineering blog](https://circt.io/blog/)
 or [open the simulator](https://circt.io/simulator/). Six interactive series
 start with gates and follow the handwritten CPU8, MOS 6502, Apple II, Game
-Boy and RISC-V projects. All 20 chapters have downloadable Ruby labs.
+Boy and RISC-V projects. Each of the 20 articles includes a running hardware model, a
+downloadable Ruby test and a [coding agent task](https://circt.io/docs/tools/coding-agents)
+that reproduces a specific failure.
 Front ends are swappable. Ruby is the first one featured on the site.
 JavaScript, Python and Rust appear only as upcoming front ends.
 
@@ -38,7 +40,8 @@ git -C ../circt-workspace checkout --detach "$(cat site/workspace.rev)"
 git -C ../circt-workspace submodule update --init --depth 1 -- packages
 ```
 
-Prepare the compiler, browser and simulation artifacts. The complete site
+Activate [Emscripten](https://emscripten.org/docs/getting_started/downloads.html)
+3.1.74 in your shell for the Ruby runtime. The complete site
 uses the workspace's matching cartridge, boot ROM and checkpoints. The web
 repository also supports a standalone build without Game Boy media.
 
@@ -52,13 +55,17 @@ repository also supports a standalone build without Game Boy media.
   bundle exec rake deps:circt
   export PATH="$HOME/.local/bin:$PATH"
   export LD_LIBRARY_PATH="$HOME/.local/lib:${LD_LIBRARY_PATH:-}"
-  bundle exec rake web:check
+  bundle exec rake web:mruby web:check
   bundle exec ruby web/tools/compile_widgets.rb --check
   cd packages/circt-web
-  bun run verify:bundle
+  bun run verify:bundle --desktop
   bun run build:widgets --roms ../../examples/gameboy/software/roms
   bunx playwright install chromium --only-shell
   bun run test:widgets
+  RHDL_REQUIRE_CHROMIUM=1 RHDL_TEST_DIST_ONLY=1 bun test \
+    test/integration/simulator_workspace.test.ts test/integration/schematic_probe.test.ts \
+    test/integration/terminal_mirb.test.ts test/integration/editor_tab.test.ts \
+    test/integration/editor_half_adder.test.ts test/integration/editor_verification_panel.test.ts
 )
 ```
 
@@ -83,8 +90,11 @@ Repeat the full build after changing the widget assets, documentation or
 artwork used for social previews.
 
 `node site/test-labs.mjs` runs the downloaded labs against a checkout and
-checks all four half-adder inputs. `--compiled` also exports and verifies
-Verilog. `ruby site/test-docs.rb` checks component pins and runs lightweight
+checks all four half-adder inputs. To repeat the exercises against RubyGems,
+install `circt` and `circt-examples` at `0.1.0.pre.1` and run
+`node site/test-labs.mjs --installed`. Both modes verify the baseline
+and the failing assertion for each of the 20 agent tasks.
+`--compiled` also exports and verifies Verilog. `ruby site/test-docs.rb` checks component pins and runs lightweight
 examples without building a native backend. Add `--compiled` with a compiler
 installed or `--native` to run every example with the interpreter extensions
 built. These checks use the same `CIRCT_WEB` setting as the build.
@@ -94,7 +104,7 @@ built. These checks use the same `CIRCT_WEB` setting as the build.
 1. Add the slug, title, description and optional demo override to the
    correct series in [site/articles.mjs](site/articles.mjs). Order sets
    chapter numbers and previous/next links. The same metadata supplies the
-   homepage, journal, link previews, RSS, sitemap and search results.
+   homepage, blog, link previews, RSS, sitemap and search results.
 2. Write the article body in `posts/<slug>.html`. Insert `{{lab}}`
    exactly once and place the runnable example at `labs/<slug>/example.rb`.
    The build highlights and distributes that exact source. Add companion
@@ -105,16 +115,27 @@ built. These checks use the same `CIRCT_WEB` setting as the build.
    those links to the exact workspace and component revisions, and
    the link checker verifies the referenced files and line ranges.
 3. Add a reader interaction to [site/test-articles.mjs](site/test-articles.mjs).
-   State which figures use recordings, and check those measurements against
-   the same Wasm models in [site/test-recordings.ts](site/test-recordings.ts).
+   Use the model’s sample or trace events for interactive output. Reference
+   measurements in `site/fixtures/` are only for regression tests.
+4. Add a focused failure case in `site/processor-cases.mjs` or
+   `site/system-cases.mjs`. The lab test checks that the edit applies once
+   to a copy of the example and triggers the intended assertion.
 
 ```html
 <p>Take <button data-target="machine" data-action="step">one step</button>.
    The accumulator now holds <output data-target="machine" data-pin="acc_out">…</output>.</p>
-<circt-widget id="machine" demo="cpu"></circt-widget>
+<circt-widget id="machine" demo="cpu" view="inspect" data-start-clock="15"
+  probes="acc_out,mem_addr,mem_write_en" probe="acc_out"></circt-widget>
 ```
 
-The recordings check replays two CPU8 programs one clock at a time and
+In a processor article, `data-start-clock` tells the site's host script to
+seek to a clock after the worker starts. Use it on models that support
+`seek`. The public `probes` attribute sets the order of the schematic wires
+and waveform lanes. `probe` selects the initial signal. See the
+[embedding guide](https://circt.io/docs/tools/embedding) for fixed circuits,
+available signals and time units.
+
+The fixture check replays two CPU8 programs one clock at a time and
 compares two Game Boy runs with and without input. The browser suite
 checks local links, source paths, mobile layout, live prose controls,
 all twelve widgets on another origin, documentation search and the full

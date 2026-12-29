@@ -8,7 +8,7 @@ tags:
 
 A RAM has separate contracts for reading and writing. A synchronous write changes storage on an edge. An asynchronous read follows the current address as the inputs settle. A synchronous read adds a clock boundary to the response. Your processor must know which contract it is using.
 
-## Store a byte and revisit its address
+## Synchronous writes and asynchronous reads
 
 The library RAM stores 256 bytes. In this test, address 7 starts at `0x12` and address 8 at `0x34`. The write takes effect at the rising edge. Changing the read address afterwards needs no new edge.
 

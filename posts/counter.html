@@ -1,7 +1,7 @@
-<p>Take the <a href="/blog/full-adder/">four-bit adder</a>, add one to its input and feed the low four bits straight back. The equation becomes <code>q = (q + 1) % 16</code>. No four-bit value satisfies it. Even 15 becomes 0. We need to separate the current value from its successor.</p>
+<p>A four-bit counter increments once per rising clock edge and wraps from 15 to 0. The <a href="/blog/full-adder/">adder</a> computes the next value. A register holds the current value between edges. To verify both pieces, the test must also check that the count stays constant while the clock is high and when it falls.</p>
 
-<h2>Introduce a clock edge</h2>
-<p>A register holds the current word. Its output feeds the adder, which computes the next word. On a <strong>rising edge</strong>, the transition of the clock from 0 to 1, the register captures that word. With reset inactive, the stored value then stays put until the next rising edge.</p>
+<h2>Register feedback and rising-edge updates</h2>
+<p>Connecting the adder output directly to its input would require <code>q = (q + 1) % 16</code> to hold continuously. No four-bit value satisfies that equation. A register separates the two values in time. With reset inactive, each transition of <code>clk</code> from 0 to 1 captures the next value.</p>
 <pre><code>require 'circt/dsl'
 
 class Counter4 &lt; CIRCT::SequentialComponent
@@ -16,42 +16,42 @@ class Counter4 &lt; CIRCT::SequentialComponent
     count &lt;= count + 1
   end
 end</code></pre>
-<p>Inside <code>sequential</code>, the right side reads the stored value from before the edge. The left side names the register that receives the result. The four-bit output drops the carry. If the register holds <code>1111</code>, the adder produces <code>10000</code> and the register captures <code>0000</code>.</p>
+<p>In the <code>sequential</code> block, the right side reads the register value from before the edge. The left side names the register that captures the result. Only the low four bits fit. When <code>count</code> holds <code>1111</code>, the increment produces <code>10000</code> and the register captures <code>0000</code>.</p>
 
-<h2>Catch a rollover</h2>
-<p>The trace opens after nine counting edges. <button type="button" data-target="timer" data-action="step">Step once</button> to reach 10. Use Step in the panel to reach 15. Look at Q3 through Q0, then take one more step to capture zero.</p>
+<h2>Inspect the transition from 15 to 0</h2>
+<p>The simulation starts after nine rising edges. <button type="button" data-target="timer" data-action="step">Step once</button> to reach 10. With <code>count</code> selected in <strong>Waveforms</strong>, enter 15 as the expected value and select <strong>Run until</strong>. The simulator stops at edge 15. Select <strong>Step</strong> to capture zero at edge 16.</p>
 <figure>
-  <circt-widget demo="counter" id="timer" view="inspect"></circt-widget>
-  <figcaption>Column zero is the reset state. Each later column shows the register after one counting edge. Q0 is the least significant bit. It flips on every increment. Q3 stays high from 8 through 15.</figcaption>
+  <circt-widget demo="counter" id="timer" view="inspect" probe="count"></circt-widget>
+  <figcaption>Sample 0 records the reset state. Each later sample records the count after a rising edge. Q0 is the least significant bit and toggles on every increment. Q3 remains high for counts 8 through 15.</figcaption>
 </figure>
-<p>The live register contains <output data-target="timer" data-pin="count">9</output> after <output data-target="timer" data-pin="ticks">9</output> counting edges. Compare that with the selected sample in the panel.</p>
+<p>The live register holds <output data-target="timer" data-pin="count">9</output> after <output data-target="timer" data-pin="ticks">9</output> counting edges. The inspector can display an earlier sample while the live machine retains its state.</p>
 <ol>
-  <li>With the live counter at edge 16, choose <strong>Timing</strong> and probe <code>count</code>. Move the lower slider one position left to edge 15. You can use the left arrow key.</li>
-  <li>Choose <strong>Mark</strong>. Move the slider one position right to edge 16. Look for <code>15 @ 15 → 0</code>. The first number is the marked value, the second is its edge number.</li>
-  <li>Move back to edge 15, then press <strong>Step</strong>. The live machine advances from edge 16 to edge 17, so the new value is 1. Browsing history changes what you see without rewinding the register.</li>
+  <li>At edge 16, select <strong>Trace</strong> and keep the probe on <code>count</code>. Move the <strong>Inspect sampled history</strong> slider one position left to edge 15. Enter 15 and select <strong>Check</strong> to verify the selected sample.</li>
+  <li>Select <strong>Mark</strong>, then move the slider right to edge 16. The comparison <code>15 @ 15 → 0</code> shows the marked count and edge followed by the selected count.</li>
+  <li>Move back to edge 15 and select <strong>Step</strong>. The live machine advances from edge 16 to edge 17, so the count becomes 1. Selecting a history sample leaves the register unchanged.</li>
 </ol>
 
-<h2>Test what happens between edges</h2>
-<p>One sample per edge could miss a broken counter. A circuit that increments whenever the clock is high might pass if the test evaluates it only once at that level. Start low, drive high, evaluate high again, then return low. The last two evaluations should leave the word unchanged.</p>
+<h2>Verify held levels and falling edges</h2>
+<p>Under <strong>Tests</strong>, select <strong>Run tests</strong> to check the initial reset, the counts around rollover and a second reset on a separate counter. Sampling once per rising edge can miss an implementation that increments on every evaluation while the clock is high. The Ruby test below evaluates the same high level twice, then lowers the clock.</p>
 <pre><code>drive.call(1, 0, expected) # rising edge
 drive.call(1, 0, expected) # still high
 drive.call(0, 0, expected) # falling edge</code></pre>
-<p>The lab’s <code>drive</code> helper takes the clock level, reset level and expected value. It sets the two inputs, calls <code>propagate</code> once and checks the register. The test repeats this sequence for 18 rising edges. The expected count after edge <code>n</code> is <code>n % 16</code>.</p>
+<p>The <code>drive</code> helper accepts the clock level, reset level and expected count. It drives both pins, calls <code>propagate</code> and checks the register. Only the first call in each group should increment the count. The test repeats the sequence for 18 rising edges, expecting <code>n % 16</code> after edge <code>n</code>.</p>
 
-<h2>Reset has a timing contract too</h2>
-<p>Try <button type="button" data-target="timer" data-action="reset">Reset</button>. The widget drives <code>rst</code> high, clocks the circuit once, releases reset and starts a new history at zero. Probe <code>rst</code> and you’ll see zero because the widget samples after release. A synchronous and an asynchronous reset can both pass this experiment.</p>
+<h2>Asynchronous reset between clock edges</h2>
+<p>Select <button type="button" data-target="timer" data-action="reset">Reset</button>. The simulator asserts <code>rst</code>, clocks the circuit once, releases reset and starts a new history at zero. In <strong>Waveforms</strong>, the <code>rst</code> probe reads zero because the simulator samples after release. Both synchronous and asynchronous resets clear the register in this sequence.</p>
 
-<p>To tell them apart, stop the clock low with a nonzero count. After edge 18 the register holds 2. Here’s the final test in the download.</p>
+<p>To distinguish the two behaviors, assert reset while the clock is low and the counter is nonzero. After edge 18 the Ruby test has a count of 2. Its final five calls check assertion, priority over counting, release and the first increment after reset.</p>
 <pre><code>drive.call(0, 1, 0) # assert while low
 drive.call(1, 1, 0) # clock with reset held
 drive.call(1, 0, 0) # release while high
 drive.call(0, 0, 0)
 drive.call(1, 0, 1) # first new increment</code></pre>
 
-<p>The <a href="https://github.com/circtio/circt-web/blob/main/widgets/rtl/counter.rb">counter</a> uses the DSL’s <a href="https://github.com/circtio/circt-rb/blob/main/gems/circt-dsl/lib/rhdl/dsl/sequential.rb#L390-L402">default asynchronous reset</a>. The first call clears the register as soon as the model evaluates the asserted reset. The second confirms reset takes priority over counting. Releasing reset while the clock is high leaves the count at zero.</p>
+<p>The <a href="https://github.com/circtio/circt-web/blob/main/widgets/rtl/counter.rb">counter model</a> uses the DSL’s <a href="https://github.com/circtio/circt-rb/blob/main/gems/circt-dsl/lib/rhdl/dsl/sequential.rb#L390-L402">default asynchronous reset</a>. The first call clears the register as soon as the model evaluates the asserted reset. The second confirms that reset still takes priority at a rising edge. Releasing reset while the clock is high leaves the count at zero.</p>
 
 {{lab}}
 
-<p>Run again with <code>reset_kind: :sync,</code> after <code>reset: :rst,</code>. The first call in the final test now reports <code>count=2, expected 0</code>. Change just that call to <code>drive.call(0, 1, 2)</code>. The next rising edge still sees reset high, so every remaining expectation should pass. The <a href="/docs/installation/first-circuit">register tutorial</a> adds a second control that can hold a value for many edges.</p>
+<p>Insert <code>reset_kind: :sync,</code> after <code>reset: :rst,</code> and rerun the test. The first call in the final sequence now reports <code>count=2, expected 0</code>. Change that call to <code>drive.call(0, 1, 2)</code>. The next rising edge samples the asserted reset, so all remaining checks should pass. The <a href="/docs/installation/first-circuit">register tutorial</a> adds a write enable that can hold a value across multiple edges.</p>
 
-<p>We’ve built a register that always adds one. What happens if the other operand comes from memory? In the next series we’ll build <a href="/blog/cpu8-alu/">CPU8’s arithmetic path</a> and catch an addition whose carry and signed overflow disagree.</p>
+<p>The counter always adds one. In <a href="/blog/cpu8-alu/">CPU8’s arithmetic unit</a>, the second operand comes from memory. The processor also exposes carry and signed overflow so a test can distinguish two different ways an eight-bit addition can exceed its range.</p>

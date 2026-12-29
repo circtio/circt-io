@@ -6,7 +6,7 @@ tags:
   - ruby
 ---
 
-Separate the time to elaborate, compile and open a model from the time to run it. An engine that prepares quickly can win a five-vector test. A long boot changes the tradeoff.
+Measure elaboration, compilation and session startup separately from execution. Setup latency can dominate a short vector test. For a guest boot, measure sustained cycles per second as well.
 
 ## Measure a repeatable workload
 
@@ -43,16 +43,16 @@ p backend: backend, model: model.model_id, build_s: build_s,
 
 A repeated build can reuse cached files. Record whether the cache was cold. Use a fresh temporary directory for an uncached run. Keep the top, width, inputs, number of cycles, host and tracing state constant when comparing `:interpreter`, `:jit` and `:compiler`. Include both model preparation and runtime figures.
 
-## Find the expensive boundary
+## Identify simulation bottlenecks
 
 | Observation | Experiment |
 | --- | --- |
 | Most time goes into startup | Reopen a [saved model](../architecture/artifacts) and time the same workload. |
 | The test reads every pin on every edge | Compare the final value and a small watch list. Measure again with full tracing. |
 | Many independent inputs use identical combinational logic | Use [packed gate lanes](./gate-level-simulation) and report the number of vectors per evaluation. |
-| The browser is busy repainting | Close the waveform and memory panels. Increase `UI Every` to request fewer refreshes. |
-| A board seems unresponsive to pause | Reduce `Cycles/Frame` so the last in-flight batch finishes sooner. |
+| The browser is busy repainting | Close the waveform and memory panels. Increase **UI interval (cycles)** to request fewer refreshes. |
+| A board seems unresponsive to pause | Reduce **Cycles per frame** so the last in-flight batch finishes sooner. |
 
-Report the unit you actually measured. An instruction can take several clocks. A Game Boy LCD frame spans many processor and display updates. The browser's [teaching widgets](../tools/embedding) can step at instruction, memory transaction or frame boundaries, so their step counts are unsuitable as raw clock benchmarks.
+Report the unit you actually measured. An instruction can take several clocks. A Game Boy LCD frame spans many processor and display updates. [Embedded circuits](../tools/embedding) can step at instruction, memory transaction or frame boundaries, so their step counts are unsuitable as raw clock benchmarks.
 
 If a faster engine fails a check, reduce the workload to the first divergent edge. Preserve the vectors, model IDs and a short [trace](../tools/debugging) before changing the design.

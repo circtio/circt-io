@@ -135,11 +135,25 @@ circt-widget:not(:defined) { height:var(--circt-height,410px) }
 .hero-note { display:flex; gap:17px; align-items:center; margin-top:28px; color:var(--muted); font-size:14px; font-weight:490 }
 .hero-note a { display:inline-flex; align-items:center; gap:7px }
 .hero-note .ico { width:16px; height:16px }
-.hero-note span { display:block; height:14px; width:1px; background:#c9ccd1 }
+.hero-note .install {
+  display:inline-flex; align-items:center; gap:10px; color:var(--ink); background:#f2f2ef;
+  padding:8px 12px; border:1px solid #dededa; border-radius:6px; white-space:nowrap
+}
+.hero-note .install code { font-size:13px }
+.hero-note .install code::before { content:"$ "; color:var(--muted) }
+.hero-note .install:hover { border-color:var(--blue); color:var(--blue) }
+.hero-note .install span:empty, .hero-note .install:has(span:not(:empty)) .ico { display:none }
+.hero-note .install span { color:var(--blue); font-size:12px }
+.hero-note a { white-space:nowrap }
+@media(max-width:1050px) {
+  .hero-note { gap:12px }
+  .hero-note .install code { font-size:12px }
+  .hero-note .install { padding-inline:8px }
+}
 .hero-demo { position:relative; min-width:0; width:100% }
 .hero-demo circt-widget { --circt-height:calc(min(45vw,676px) * .7743 + 89px); border-radius:0 }
 .hero-demo figcaption { display:flex; align-items:center; gap:11px; color:#535c6e; font-size:13px; width:87%; margin:8px auto 0; line-height:1.45 }
-.hero-demo figcaption .figure-id { color:var(--blue); font:550 12px var(--mono); text-transform:uppercase }
+.hero-demo figcaption .debug-link { margin-left:0 }
 .hero-demo figcaption .divider { color:#8c96a4 }
 .hero-demo figcaption a { color:var(--blue); margin-left:auto; font-weight:550 }
 .hero-demo figcaption .ico { width:15px; height:15px }
@@ -153,12 +167,16 @@ circt-widget:not(:defined) { height:var(--circt-height,410px) }
 .section-bar { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; margin-bottom:clamp(38px,3.6vw,60px) }
 .section-bar h2 { margin-top:12px; font-weight:600; letter-spacing:-.055em }
 .section-bar .text-link { margin-bottom:4px }
-.work,.lab,.reading,.systems,.embed-section { padding-block:var(--space); scroll-margin-top:0 }
+.work,.agent,.lab,.reading,.systems,.embed-section { padding-block:var(--space); scroll-margin-top:0 }
 .tabs { display:inline-flex; flex-wrap:wrap; gap:clamp(14px,2.3vw,38px); border-bottom:1px solid var(--line) }
 .tabs a { display:inline-flex; min-height:42px; color:var(--muted); padding:4px 0 10px; align-items:center; justify-content:center; gap:8px; font-size:16px; line-height:1.3; font-weight:520; letter-spacing:-.025em; border-bottom:2px solid transparent; margin-bottom:-1px; white-space:nowrap }
 .tabs a:hover, .tabs a[aria-selected=true] { color:var(--blue); border-color:var(--blue) }
-.workflow,.experiment { display:grid; gap:clamp(44px,7vw,124px); align-items:center; grid-template-columns:.87fr 1.13fr }
+.workflow { display:grid; gap:clamp(44px,7vw,124px); align-items:center; grid-template-columns:.87fr 1.13fr }
 .workflow > *, .experiment > * { min-width:0 }
+.experiment { display:grid; grid-template-columns:minmax(0,1fr); gap:30px; max-width:1080px; margin-inline:auto }
+.experiment .guide { min-width:0 }
+.experiment circt-widget { box-shadow:0 20px 40px -28px #18254245 }
+.experiment .guide code { font-size:.86em; font-weight:500; color:var(--ink) }
 .workflow-text { align-self:center }
 .workflow-source { background:#171e2a; border-radius:12px; overflow:hidden; color:white }
 .workflow-source pre,.local-lab pre { font:430 14px/1.62 var(--mono); padding:22px; overflow:auto; tab-size:2; background:#171e2a!important }
@@ -185,10 +203,19 @@ circt-widget:not(:defined) { height:var(--circt-height,410px) }
 .languages .ico { color:#bb2842 }
 .languages a:hover { text-decoration:underline }
 .lab,.reading { background:#f1f2f3; border-block:1px solid var(--line) }
-.lab .experiment { grid-template-columns:1.08fr .92fr }
-.lab .experiment circt-widget { grid-area:1/1; box-shadow:0 22px 40px -28px #18254245 }
-.systems .experiment { min-height:520px }
-.systems .guide h3 { margin-top:14px; font-size:clamp(32px,2.85vw,45px) }
+@media (min-width:880px) {
+  .experiment .guide { display:grid; grid-template-columns:minmax(0,.87fr) minmax(0,1.37fr); column-gap:6%; align-items:start; align-content:start }
+  .experiment .guide > * { min-width:0; grid-column:1 }
+  .experiment .guide:has(.source) { grid-template-columns:1.06fr 1fr; align-content:center }
+  .experiment .guide .source { grid-area:1/2/span 4/3; margin:0; padding-block:8px; border-block:none; padding-left:24px; border-left:1px solid #cfd5df }
+  .experiment .guide:not(:has(.source)) p { grid-column:2; line-height:1.6; margin:0 }
+  .experiment .guide:not(:has(.source)) p:first-of-type { grid-row:1/span 2 }
+  .experiment .guide:not(:has(.source)) p + p { grid-row:3/span 2; margin-top:10px }
+  .experiment .guide .text-link { align-self:start; width:fit-content }
+  .experiment .guide:not(:has(.source)) .text-link { margin-top:14px }
+  .experiment .guide .sim-open { margin-top:8px }
+  .experiment .guide h3 { font-size:clamp(26px,2.35vw,35px) }
+}
 .sim-open { display:flex; align-items:center; gap:6px; font-size:15px; margin-top:16px; width:fit-content; font-weight:500 }
 .sim-open .ico { width:16px; height:16px }
 @media (max-width:1180px) {
@@ -198,7 +225,7 @@ circt-widget:not(:defined) { height:var(--circt-height,410px) }
   .hero-copy p { margin-top:20px }
   .actions { margin-top:25px; gap:9px }
   .hero-copy { padding-bottom:10px }
-  .experiment,.workflow { gap:5vw }
+  .workflow { gap:5vw }
   .languages small { font-size:11px }
   .frontends { gap:3vw; grid-template-columns:.78fr 1.22fr }
   .builds .wrap { min-height:100px }
@@ -226,7 +253,7 @@ circt-widget:not(:defined) { height:var(--circt-height,410px) }
   .languages > span { padding-left:24px }
   .tabs { gap:16px }
   .tabs a { font-size:15px }
-  .experiment,.workflow { grid-template-columns:1fr 1.08fr; gap:32px }
+  .workflow { grid-template-columns:1fr 1.08fr; gap:32px }
   .source pre { font-size:13px }
   .workflow-source pre { font-size:13px; min-height:320px }
 }
@@ -256,9 +283,7 @@ circt-widget:not(:defined) { height:var(--circt-height,410px) }
   .hero-demo figcaption { width:98% }
   .section-bar { flex-direction:column; align-items:flex-start; gap:18px; margin-bottom:32px }
   .section-bar h2 { font-size:39px }
-  .experiment,.lab .experiment,.workflow { grid-template-columns:minmax(0,1fr); gap:30px }
-  .lab .experiment circt-widget { grid-area:auto }
-  .systems .experiment { min-height:0 }
+  .workflow { grid-template-columns:minmax(0,1fr); gap:30px }
   .guide h3,.systems .guide h3,.stage h3 { font-size:29px; max-width:100% }
   .stage { padding-top:26px; min-height:0 }
   .lab .source { margin-bottom:8px }
@@ -281,7 +306,7 @@ circt-widget:not(:defined) { height:var(--circt-height,410px) }
   .hero .btn { flex:1; font-size:clamp(12.5px,3.46vw,15px); padding-inline:8px; min-height:44px; gap:5px; border-radius:6px }
   .hero .btn .ico { width:15px }
   .hero-demo figcaption { font-size:11px; gap:7px }
-  .hero-demo figcaption .figure-id { font-size:10px }
+
   .builds .wrap { display:grid; grid-template-columns:repeat(2,1fr); gap:15px; padding-block:23px }
   .builds p { text-align:left; font-size:10px }
   .builds a { font-size:15px }
@@ -309,3 +334,48 @@ circt-widget:not(:defined) { height:var(--circt-height,410px) }
 @media (prefers-reduced-motion:reduce) {
   *, *::before, *::after { transition:none!important; scroll-behavior:auto!important }
 }
+
+/* The half-adder task and verification results share the same input order. */
+.agent { border-top:1px solid var(--line) }
+.agent-grid { display:grid; grid-template-columns:1fr 1.03fr; gap:clamp(36px,6vw,96px); align-items:center }
+.agent-grid > * { min-width:0 }
+.agent-grid p a { color:var(--blue); text-decoration:underline; text-underline-offset:.16em }
+.agent-task,.agent-run { border:1px solid var(--line); border-radius:12px; overflow:hidden }
+.agent-task { background:#f1f2f5 }
+.agent-task .code-header { background:transparent; color:var(--muted); border-color:var(--line); padding:8px 17px }
+.agent-task .code-header button { color:var(--blue) }
+.agent-task pre { font:460 13px/1.55 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere; padding:16px }
+.agent-task code,.agent-run code { font:inherit }
+.agent-run { background:#fff; box-shadow:0 15px 40px -30px #1d30444d }
+.agent-head,.agent-status { padding:12px 22px; display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:14px; font-weight:550; flex-wrap:wrap }
+.agent-head { background:#121b2b; color:#c2cce0; font:500 14px var(--mono); border-bottom:1px solid #34435d }
+.agent-run button { font:530 14px/1.2 Geist,sans-serif; color:var(--blue); border-radius:6px; border:1px solid #c1cee2; min-height:36px; padding:6px 12px }
+.agent-run button:hover { background:#edf2fc }
+.agent-head button,.agent-head button:hover { color:white; border-color:#4e76ec; background:var(--blue) }
+.agent-head button:hover { background:#2355e8 }
+.agent-run button:disabled { opacity:.7; cursor:wait }
+.agent-run pre { background:#121b2b; color:#e6ecfc; padding:20px 24px; font:470 16px/1.8 var(--mono) }
+.agent-run pre b { color:#99baff; font-weight:510 }
+.agent-run mark { background:#ffbbad; color:#351408; padding:1px 4px; border-radius:3px }
+.agent-run[data-verification=pass] mark { background:#9ff0cb; color:#053623 }
+.agent-run table { border-collapse:collapse; width:100%; text-align:center; font:490 14px/1.45 var(--mono); min-height:204px }
+.agent-run th,.agent-run td { padding:10px 5px; border-block:1px solid #e0e4eb }
+.agent-run th { font:510 14px Geist,sans-serif; background:#f5f7fa; color:var(--muted) }
+.agent-run td:last-child { color:#106146; font-size:.9em }
+.agent-run tr[data-check=fail] { background:#fff0ea }
+.agent-run tr[data-check=fail] td:nth-last-child(-n+2) { color:#a83111; font-weight:620 }
+.agent-run p { padding:15px 22px; font-size:14px; line-height:1.5 }
+.embed-intro { max-width:47em; margin-top:-18px; margin-bottom:28px }
+@media (max-width:850px) {
+  .agent-grid { grid-template-columns:minmax(0,1fr); gap:28px }
+}
+@media (max-width:540px) {
+  .agent-head,.agent-status,.agent-run p { padding:12px; font-size:13px }
+  .agent-run button { font-size:13px; padding-inline:9px }
+  .agent-run pre { padding:14px; font-size:14px }
+  .agent-run th,.agent-run td { padding-inline:2px; font-size:12px }
+  .agent-run { border-radius:9px }
+  .agent-task pre { padding:13px; font-size:12px }
+}
+.agent-run .edit-lab { display:flex; width:fit-content; align-items:center; gap:7px; margin-top:8px; font-weight:550 }
+.agent-run .edit-lab svg { width:16px;height:16px }

@@ -1,40 +1,34 @@
-<p>Press Right in <em>Prince of Persia</em>. How long does the Game Boy take to respond? Count the first pixel that changes and you get one frame. Watch the prince and you’ll wait longer.</p>
+<p>To measure how long a Game Boy takes to display a button press, compare two executions of the same cartridge from the same machine state. Comparing consecutive frames also counts changes from idle animation. In <em>Prince of Persia</em>, that distinction affects which frame registers the first movement.</p>
 
-<p>Start in Level 1. Hold the right arrow on the pad, or press Play and use the arrow keys. On the keyboard, Z and X are A and B.</p>
+<p>Select Level 1 and hold Right on the directional pad. For keyboard input, press Play and focus the display. The arrow keys drive the pad, Z presses A and X presses B.</p>
 
 <figure>
-  <circt-widget id="machine" demo="gameboy" view="inspect"></circt-widget>
-  <figcaption>A live simulation of the handwritten Ruby Game Boy design, compiled with Verilator to WebAssembly. The three scene buttons restore saved machine states. After that the cartridge code runs on the simulated CPU.</figcaption>
+  <circt-widget id="machine" demo="gameboy" view="inspect" probes="joystick,debug_clken,debug_pc,lcd_on,lcd_vsync" probe="joystick"></circt-widget>
+  <figcaption>Each scene restores a saved board state. Hold Right and inspect <code>joystick</code> in <strong>Trace</strong>. Bit 0 goes low while the switch is pressed. Use the dot timestamps to identify the samples taken during the press.</figcaption>
 </figure>
 
-<p><button type="button" data-target="machine" data-action="pause">Pause</button> and use Frame to advance to the next vertical blank, the interval between pictures. You can <button type="button" data-target="machine" data-control="scene" data-value="level1">rewind to Level 1</button> as often as you like.</p>
+<p>Press <button type="button" data-target="machine" data-action="pause">Pause</button>, then Frame to advance to the next vertical blank, the interval between displayed frames. To reproduce the starting state, <button type="button" data-target="machine" data-control="scene" data-value="level1">rewind to Level 1</button>.</p>
 
-<h2>Run the same half-second twice</h2>
+<h2>Compare framebuffers at vertical blank</h2>
 
-<p>There’s a catch. A torch can flicker even if you never touch the controls. To find the effect of Right, we need to know what the picture would have looked like without it.</p>
+<p>The comparison below runs two independent copies of the board in a worker. Both restore Level 1 at frame 801. One leaves all switches open. The other holds Right from the first clock. The comparison runs independently of the controls above.</p>
 
-<p>We restored the Level 1 checkpoint in two copies of this machine. We left one alone and held Right in the other before either advanced a single clock. At each new frame we compared all 23,040 pixel values at matching coordinates. Anything that animated identically in both runs disappeared from the count.</p>
+<p>At each vertical blank, the worker returns both 160 × 144 framebuffers. The difference map marks every coordinate where the two shade indices disagree. Splitting the screen at row 120 separates the player’s movement from changes in the status area.</p>
 
 <figure class="gb-difference">
   <div class="gb-panel">
-    <div class="gb-heading"><strong data-frame>Frame 808</strong><span data-total>458 different pixels</span></div>
+    <div class="gb-heading"><strong data-frame>Level 1</strong><span data-total>Awaiting simulation</span></div>
     <div class="gb-measurements">
-      <svg class="gb-bounds" viewBox="0 0 160 144" role="img" aria-label="Bounds of the pixel differences on a 160 by 144 LCD">
-        <defs><pattern id="gb-grid" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M8 0H0V8" fill="none"></path></pattern></defs>
-        <rect width="160" height="144" fill="url(#gb-grid)"></rect>
-        <path d="M0 120H160" class="gb-cut"></path>
-        <rect class="gb-upper" x="20" y="48" width="9" height="31"></rect>
-        <rect class="gb-lower" x="9" y="127" width="101" height="11"></rect>
-      </svg>
-      <div class="gb-chart">
-        <div class="gb-legend">
-          <span>Rows 0–119 · <b data-upper>120</b> px</span>
-          <span>120–143 · <b data-lower>338</b> px</span>
-        </div>
-        <svg width="100%" height="126" class="gb-bars" aria-hidden="true"></svg>
-        <div class="gb-axis"><span>+0</span><span>+10</span><span>+20</span><span>+30</span></div>
-      </div>
+      <div>No input<canvas width="160" height="144" data-lcd="neutral" role="img" aria-label="LCD with no buttons pressed"></canvas></div>
+      <div>Right held<canvas width="160" height="144" data-lcd="right" role="img" aria-label="LCD with Right held"></canvas></div>
+      <div>Difference<canvas width="160" height="144" data-lcd="diff" role="img" aria-label="Pixels that differ between the two LCDs" aria-describedby="gb-regions gb-result"></canvas></div>
     </div>
+    <div class="gb-legend" id="gb-regions">
+      <span>Rows 0–119 · <b data-upper>—</b> px</span>
+      <span>Rows 120–143 · <b data-lower>—</b> px</span>
+    </div>
+    <svg width="100%" height="96" class="gb-bars" aria-hidden="true"></svg>
+    <div class="gb-axis"><span>+0</span><span>+10</span><span>+20</span><span>+30</span></div>
     <label class="gb-scrub">Frames since restore
       <input type="range" min="0" max="30" value="7">
       <output data-offset>+7</output>
@@ -46,26 +40,27 @@
       <button type="button" data-jump="7" aria-pressed="true">+7</button>
       <button type="button" data-jump="17">+17</button>
     </div>
-    <p aria-live="polite" data-comparison>120 pixels now differ in the upper region. The two pictures have begun to diverge around the prince.</p>
+    <p aria-live="polite" id="gb-result" data-comparison>Waiting for both boards to restore Level 1.</p>
+    <div class="gb-progress"><span data-progress>0 of 31 frame pairs</span><button type="button" data-run>Run comparison</button></div>
   </div>
-  <figcaption>Recorded comparison of two Verilator runs. Drag the slider to inspect a frame. Each bar counts different pixels across both regions. The rectangles outline the smallest box around the differences in each region. Pixels inside a box can still match.</figcaption>
+  <figcaption>Each bar counts differing pixels at one frame offset. Blue marks rows 0–119 and orange marks rows 120–143. Select a bar or use the slider to inspect both LCDs at the same clock count.</figcaption>
 </figure>
 
-<p>The checkpoint opens on frame 801. Compare it with frame 802. Even with no input, 88 pixels change. Hold Right and 426 change. Now compare the two versions of frame 802 with each other. All 338 differences fall between rows 127 and 137, in the strip with the health icons and the <em>LEVEL 1</em> label.</p>
+<p>Select +1. At frame 802, all 338 differences fall in rows 127–137, the strip containing the health icons and the <em>LEVEL 1</em> label. At +6, rows 0–119 still match. At +7, frame 808, 120 pixels also differ around the player, in columns 20–28 and rows 48–78.</p>
 
-<p>At frame 807, the top 120 rows still match perfectly. Then on frame 808, a cluster of 120 differences appears between columns 20 and 28 and rows 48 and 78.</p>
+<h2>Verify the checkpoint and clock count</h2>
 
-<h2>Make the first frame reproducible</h2>
+<p>For a separate check on the live board, select Level 1. First <button type="button" data-target="machine" data-control="trial" data-value="0">run one frame with no input</button>, then <button type="button" data-target="machine" data-control="trial" data-value="1">run one frame holding Right</button>. Each trial restores the selected checkpoint, drives the switches until vertical blank and releases them.</p>
 
-<p>Try the shorter experiment live. Select Level 1, then <button type="button" data-target="machine" data-control="trial" data-value="0">run one frame with no input</button> or <button type="button" data-target="machine" data-control="trial" data-value="1">run one frame holding Right</button>. Each trial restores the selected checkpoint, drives the switches until the next vertical blank and releases them. You can repeat the test with the menu and title checkpoints too.</p>
+<p>The current LCD differs from the checkpoint at <strong><output data-target="machine" data-pin="changed">0</output> pixels</strong>. The board is at frame <output data-target="machine" data-pin="frame">801</output> with program counter <output data-target="machine" data-pin="pc" data-format="hex">$108A</output>.</p>
 
-<p>The current image differs from the selected checkpoint at <strong><output data-target="machine" data-pin="changed">0</output> pixels</strong>. The board is at frame <output data-target="machine" data-pin="frame">801</output>, PC <output data-target="machine" data-pin="pc" data-format="hex">$108A</output>. The graph compares two runs at the same frame. This live count compares one run against its starting image. Those are distinct measurements. In general, subtracting the two counts won’t tell you where the two runs differ.</p>
+<p>For Level 1, the expected counts are 88 pixels with no input and 426 with Right held. Subtracting these counts gives 338 in this case. In general a pixel can change in both runs and end up at two different shades. Only a coordinate-by-coordinate comparison detects that case.</p>
 
-<p>A saved screen alone can’t reproduce that first step. At Level 1 the machine is already <strong>57,332,728 dots</strong> into execution. The display’s line counter reads 148. The first advance to vertical blank costs 68,387 dots. Every subsequent advance in our recording costs 70,224. Starting either run at a different point on the line would compare two different moments in the game.</p>
+<p>Check the display phase if the counts disagree. The Level 1 checkpoint restores the display at line 148, <strong>57,332,728 dots</strong> into execution. A dot is one board clock step. The first vertical blank arrives 68,387 dots after restore. Subsequent frames take 70,224 dots each.</p>
 
-<h2>Connect the clock, buttons and display</h2>
+<h2>Trace a joypad read to a video RAM write</h2>
 
-<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gameboy.rb#L113-L146">top-level Ruby component</a> instantiates a clock controller and the GB core. Here are the connections that let the board distribute a single system clock and independently decide which parts advance.</p>
+<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gameboy.rb#L113-L146">top-level Ruby component</a> connects the clock controller and the GB core to the same system clock. The controller drives <code>ce</code>, the clock enable that determines when the core advances.</p>
 
 <pre><code>instance :speed_ctrl, SpeedControl
 instance :gb_core, GB
@@ -75,26 +70,26 @@ port [:speed_ctrl, :ce] =&gt; :ce
 port :clk_sys =&gt; [:gb_core, :clk_sys]
 port :ce =&gt; [:gb_core, :ce]</code></pre>
 
-<p>Inside the core, the <a href="/blog/game-boy-cpu/">SM83</a> fetches instructions from the cartridge and reads <a href="/blog/game-boy-joypad/">the selected switches</a> through <code>$FF00</code>. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L599-L604">video RAM write path</a> combines address selection, a write request, CPU enable and a grant from the PPU. A CPU write during the wrong part of a line can miss that grant. The <a href="/blog/game-boy-lcd/">pixel pipeline</a> later turns the contents of RAM into the two-bit shades we compare.</p>
+<p>The <a href="/blog/game-boy-cpu/">SM83</a> executes the cartridge program. A read at <code>$FF00</code> returns <a href="/blog/game-boy-joypad/">the selected joypad switches</a>. To trace a subsequent graphics update, inspect the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L599-L604">video RAM write enable</a> before following the tile through the <a href="/blog/game-boy-lcd/">pixel pipeline</a>.</p>
 
 <pre><code>vram_write = sel_vram &amp; ~cpu_mreq_n &amp; ~cpu_wr_n &amp;
              vram_cpu_allow &amp; ce_cpu &amp; ~dma_vram
 vram_wren_cpu &lt;= vram_write &amp; ~bank1</code></pre>
 
-<p>Several clocks can separate a key press, a poll, an update to game state and a visible change. Here the bottom strip changes early. The first cluster around the prince takes seven frames. The picture alone can locate that change, but it can’t tell us which instruction polled the pad.</p>
+<p>For a CPU write to bank 0, the address must select video RAM, both active-low request pins must be low and the CPU clock must be enabled. The picture processing unit must grant access through <code>vram_cpu_allow</code>. A direct memory access transfer can block the write through <code>dma_vram</code>. The first differing frame locates the visible effect. To identify the instruction that sampled Right, capture the program counter during a read of <code>$FF00</code>.</p>
 
-<h2>Keep input timing independent of the browser</h2>
+<h2>Schedule input in simulated time</h2>
 
-<p>A quick tap can end before a game polls the joypad. During live play the controller keeps short taps active for at least two frames and one line, or <code>456 × 309</code> simulated dots. The one-frame trials bypass that extension. They apply the input before the first clock, which gives the same stimulus on a phone and on a fast workstation.</p>
+<p>During live play a short tap can end between joypad polls. The controller extends short taps to at least two frames plus one scanline, or <code>456 × 309</code> simulated dots. The one-frame trials drive the input directly from the first clock to vertical blank, independent of browser event timing.</p>
 
-<p>The <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/gameboy/import/gameplay_spec.rb#L99-L132">gameplay regression</a> also schedules inputs by simulated time. A hardware test can check the cycle count, register state and a digest of an entire framebuffer. When a digest changes, comparing pixels by region helps narrow the investigation to a particular tile row or sprite.</p>
+<p>The <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/gameboy/import/gameplay_spec.rb#L99-L132">gameplay regression</a> schedules input in simulated time and checks board state and framebuffer digests. If a digest changes, compare the first differing frame by region to identify the tile rows or sprites to inspect.</p>
 
-<h2>Write a program with a known reaction time</h2>
+<h2>Test input latency with a nine-byte boot ROM</h2>
 
-<p>We can shorten the experiment to 141 dots by controlling the software. This nine-byte boot program reads P1, writes that byte straight to the background palette, then turns on the LCD. It uses the cleared tile at index zero. The first two bits of the palette therefore determine the first shade.</p>
+<p>A smaller regression isolates the board from the cartridge program. The boot ROM reads the joypad register P1, copies that byte to the background palette and enables the LCD. The cleared tile produces color index zero, so the low two bits of P1 determine the first shade.</p>
 
-<p>With both rows selected, P1 reads <code>$CF</code> when idle and <code>$CE</code> with Right held. Expect shade 3 in the first run and 2 in the second. The test below starts two fresh boards from the same reset state and checks that their first eight valid pixels arrive on identical dots. It needs no external game data.</p>
+<p>With both rows selected, P1 reads <code>$CF</code> when idle and <code>$CE</code> with Right held. The expected shades are 3 and 2. The Ruby test starts two boards from reset and compares the arrival times and values of the first eight valid pixels.</p>
 
 {{lab}}
 
-<p>Both machines emit their first pixel at dot 134. Try the same experiment with Left, input <code>0xFD</code>. Which two bits of P1 reach the palette? The timing invariant should still hold, even though the expected shade has changed.</p>
+<p>Both boards should emit the first pixel at dot 134 and the eighth at dot 141. To test Left, change the second joystick input to <code>0xFD</code> and its expected shade to 1. P1 now reads <code>$CD</code>. Keep the timing assertion unchanged.</p>

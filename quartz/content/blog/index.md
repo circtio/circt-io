@@ -1,14 +1,16 @@
 ---
-title: "Engineering journal"
+title: "Blog"
 ---
 
-Explore hardware through interactive implementation notes. Change a pin, follow a memory transaction or step a CPU instruction. Each series connects a visible result to the Ruby source that produced it.
+The implementation series trace signals through handwritten Ruby hardware designs. Each article pairs a compiled circuit in the browser with a local Ruby test.
 
-- [Foundations](https://circt.io/blog/series/foundations/) covers Boolean logic, arithmetic and clocked state.
-- [CPU8](https://circt.io/blog/series/cpu8/) connects a decoder, ALU and accumulator to memory.
-- [MOS 6502](https://circt.io/blog/series/mos-6502/) traces the bus cycles in a jump.
-- [Apple II](https://circt.io/blog/series/apple-ii/) follows a byte from keyboard to text memory.
-- [Game Boy](https://circt.io/blog/series/game-boy/) connects a processor, graphics and input.
-- [RISC-V](https://circt.io/blog/series/risc-v/) follows a program through execution, translation and I/O.
+| Series | Implementation |
+| --- | --- |
+| [Digital logic](https://circt.io/blog/series/foundations/) | Boolean logic, full-adder truth tables and counter timing |
+| [CPU8](https://circt.io/blog/series/cpu8/) | ALU flags, accumulator writeback and indirect display stores |
+| [MOS 6502](https://circt.io/blog/series/mos-6502/) | JMP decoding, operand fetch and page-boundary behavior |
+| [Apple II](https://circt.io/blog/series/apple-ii/) | Indexed stores, text memory layout and keyboard I/O |
+| [Game Boy](https://circt.io/blog/series/game-boy/) | SM83 instruction fetch, joypad wake-up and LCD timing |
+| [RISC-V](https://circt.io/blog/series/risc-v/) | Register writeback, pipeline hazards, Sv32 translation and xv6 boot |
 
-Use the [documentation](https://circt.io/docs/) for the current API and setup instructions. The original [RHDL announcement](./introducing-rhdl) remains available for historical context.
+See the [documentation](https://circt.io/docs/) for the Ruby SDK and simulator APIs. The [original RHDL announcement](./introducing-rhdl) describes the earlier project name.

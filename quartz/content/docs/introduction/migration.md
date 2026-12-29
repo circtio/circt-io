@@ -5,11 +5,11 @@ tags:
   - ruby
 ---
 
-If a previously working script calls `to_ir` and then tries to walk a Ruby object, start here. That method now returns hardware MLIR text. Changing the module prefix alone leaves this difference in place.
+The Ruby SDK changes both the namespace and the representation of compiled hardware. For example, `to_ir` now returns hardware MLIR text. Code that needs a typed Ruby module should call `to_circt_nodes`.
 
-## Move the project first
+## Workspace and package compatibility
 
-Use [the pinned workspace](../installation/getting-started) and its local Gemfile. The public `rhdl` gem belongs to another project. The public `circt` verifier preview exposes a smaller interface. Keep examples and all SDK gems on the revisions selected together by the workspace.
+If you used the `0.0.1.pre.1` verifier, update your Gemfile to the [full SDK](../installation/ruby-sdk) at `0.1.0.pre.1` and install matching board gems. The public `rhdl` gem belongs to a different project. For source builds, use the [pinned workspace](../installation/getting-started#get-the-workspace) and its local Gemfile to keep all packages on compatible revisions.
 
 The SDK retains `require 'rhdl'` for existing consumers. New designs can load `circt/dsl`, reusable library parts can load `circt/components` and board programs can require an individual board. The [package guide](../installation/ruby-sdk) lists each entry point.
 
@@ -25,7 +25,7 @@ raise unless [adder.get_output(:cout), adder.get_output(:sum)] == [1, 0]
 
 Run this smoke test with the Ruby interpreter before changing compilation. It checks both output bits, so a reversed carry and sum will fail.
 
-## Choose the representation you need
+## API migration table
 
 | Earlier use | Current API |
 | --- | --- |
@@ -40,7 +40,7 @@ Run this smoke test with the Ruby interpreter before changing compilation. It ch
 
 New compilation, netlist lowering and export require [the compiler installation](../installation/dev-environment). Apply an explicit top when a library has multiple roots. For a ROM initialized in Ruby, compile the loaded instance to capture its memory image.
 
-## Recover an older run
+## Replay existing simulation artifacts
 
 Existing runtime JSON has a compatibility reader. The native IR simulator accepts `input_format: :circt` for that data and `:plan` for a binary execution plan. For new work, save the whole [model directory](../architecture/artifacts) with its manifest. Use a matching runtime and target, and rebuild if validation fails.
 

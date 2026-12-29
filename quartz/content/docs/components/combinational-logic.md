@@ -6,9 +6,9 @@ tags:
   - ruby
 ---
 
-A combinational block has no memory of the last call. Set its inputs, propagate once and read the settled outputs. A full adder makes a useful test because a carry has two independent causes.
+A combinational block computes its outputs from the current inputs. Set the inputs, propagate once and read the settled outputs. In a full adder, the operands can generate a carry or propagate an incoming carry.
 
-## Follow one carry
+## Full-adder carry generation and propagation
 
 **Generate** is high when both operands are one. **Propagate** is high when exactly one operand is one. A carry enters the next column if this column generates one, or if it propagates a carry from the previous column.
 
@@ -92,7 +92,7 @@ p CIRCT::Test.check(alu, [
 ])
 ```
 
-The first answer fits an unsigned byte but crosses the signed limit of 127. The second wraps an unsigned byte. Repeat the additions below and track the flag that distinguishes the two results.
+The first addition exceeds the signed limit of 127 and sets `overflow`. The second exceeds the unsigned limit of 255 and sets `cout`. Compare the two flags in **Trace**.
 
 <div data-lab="alu"></div>
 

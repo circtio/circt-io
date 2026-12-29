@@ -5,9 +5,9 @@ tags:
   - diagrams
 ---
 
-Pick a view based on what you are tracing. A port diagram answers which pins cross the boundary. A hierarchy answers which instance owns them. A netlist answers what connects them. A gate diagram follows the logic one bit at a time.
+A component diagram shows the ports of a module. A hierarchy identifies the instance that owns a signal. A netlist shows connections between instances. A gate diagram expands the logic into primitive operations.
 
-## Generate a diagram
+## Generate SVG and DOT diagrams
 
 Use [the CLI](./cli) from a configured workspace. The command prints each output path. For Graphviz-backed formats install the `dot` executable.
 
@@ -18,7 +18,7 @@ bundle exec circt diagram CIRCT::HDL::FullAdder --level gate --bit-blasted --for
 
 Available single-component levels are `component`, `hierarchy`, `netlist` and `gate`. Use `--depth 2` or `--depth all` for nested components. `--bit-blasted` separates individual gate-level wires. Choose SVG for a scalable illustration, DOT for further graph processing or PNG for a raster image. The batch spelling differs slightly. `--all --mode hierarchical` requests the hierarchy for each component.
 
-## Use the Ruby API
+## Generate a schematic bundle in Ruby
 
 Save this as `draw.rb` and run `bundle exec ruby draw.rb`. The object methods generate local views. The schematic bundle supplies hierarchy and signal metadata to an interactive viewer.
 
@@ -40,14 +40,16 @@ raise 'empty hierarchy' if schematic.fetch(:components).empty?
 
 `CIRCT::Diagram.component`, `hierarchy` and `netlist` build graph views from instances. `CIRCT::Diagram.gate_level` takes a [lowered gate netlist](../synthesis/gate-synthesis). A class's `to_schematic` produces structured data. Use the instance methods for quick inspection and file output.
 
-## Trace a path in the visualizer
+## Compare carry generation and propagation
 
-Select the carry output in the adder. A carry can pass through from `cin` or arise from the two operands. Set `a` and `b` high and change `cin`. Then clear one input. Compare **Path** with **Timing** to see which term drives `cout` in each case.
+Select `cout` under **Probe** in the full adder. Set `a = b = 1` and toggle `cin`. The operands generate a carry, so `cout` stays high in **Waveforms**. Clear `b` and toggle `cin` again. Now `cout` follows `cin`. Compare the measured values in **Trace**.
 
 <div data-lab="adder"></div>
 
-The visualizer draws circuits, block connections and sampled waveforms. A probe highlights the selected signal and connected logic. A marked sample lets you compare a previous state with another point. A bus groups consecutive equal values. A missing sample remains unknown. It should never be interpreted as a numeric zero.
+The waveform viewer groups consecutive equal bus values. Use **Mark** to compare two samples and **Ruby** to inspect the implementation. A missing sample indicates an unknown value.
+
+## Simulator schematic
 
 The [full simulator](../simulation/browser-simulation) uses a schematic model with layout, viewport navigation, hit testing and live values. Canvas 2D and WebGL 2 share the drawing primitives. A drawing worker can update activity without rebuilding the hardware model. Match the schematic's `live_name` to the [source map](../architecture/artifacts) before looking up a nested signal.
 
-For an article or technical review, [share an interactive view](./embedding) with the probe and history controls available.
+Use a [circuit embed](./embedding) to include waveforms, traces and tests in a design review.

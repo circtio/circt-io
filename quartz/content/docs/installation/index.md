@@ -2,14 +2,16 @@
 title: "Installation"
 ---
 
-Choose a setup by what you want to run.
+Install the Ruby interpreter from RubyGems or run it from a source checkout. Verilog export requires the compiler. A compiled simulation also requires an engine for the target platform.
 
-| Goal | What you need | Guide |
+| Task | Dependencies | Guide |
 | --- | --- | --- |
-| Inspect inputs in the browser | A browser with WebAssembly | [Run an example](../simulation/browser-simulation) |
-| Run and change a local circuit | Git with symlinks and Ruby 3.1 or later | [Getting started](./getting-started) |
-| Write a regression test | The same interpreter and a register | [Your first circuit](./first-circuit) |
-| Add a board, debugger or compiler | The workspace Gemfile and Bundler | [Ruby SDK](./ruby-sdk) |
-| Generate HDL or simulate compiled hardware | The pinned compiler and the selected engine | [Development environment](./dev-environment) |
+| Inspect a precompiled model | A browser with WebAssembly | [Browser simulator](../simulation/browser-simulation) |
+| Run a component test | Ruby 3.1 or later and `circt-dsl` | [Getting started](./getting-started) |
+| Verify register timing | Ruby and `circt-dsl` | [Register enable and reset](./first-circuit) |
+| Reproduce a failing test with an agent | Ruby, `circt-dsl` and a local coding agent | [Circuit verification with coding agents](../tools/coding-agents) |
+| Load a board, debugger or compiler API | The `circt` SDK and any required board gems | [Ruby SDK](./ruby-sdk) |
+| Develop the SDK from source | Git with symlinks and Ruby | [Source checkout](./getting-started#get-the-workspace) |
+| Generate Verilog or simulate compiled hardware | The pinned compiler and any required engine | [Development environment](./dev-environment) |
 
-If you're updating an existing project, check [the RHDL migration guide](../introduction/migration) before switching versions.
+For existing RHDL projects, check [API changes and artifact compatibility](../introduction/migration) before upgrading.

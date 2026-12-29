@@ -2,35 +2,35 @@
 title: "Documentation"
 ---
 
-[Run your first Ruby circuit](./installation/getting-started), [try a live adder](https://circt.io/blog/full-adder/) or [open a running board](https://circt.io/simulator/). The guides use the [pinned workspace](https://github.com/circtio/circt-workspace) so the same design can be tested, compiled, inspected and exported.
+CIRCT provides a Ruby DSL for hardware design, a test API and a compiler for simulation and Verilog export. [Install the Ruby interpreter](./installation/getting-started), [verify a patch from a coding agent](./tools/coding-agents) or [inspect a processor in the browser](./simulation/browser-simulation).
 
 <div class="topics-grid">
 
 <div class="topic-card">
-<h2><a href="./installation/">Start here</a></h2>
-<p class="topic-desc">Set up a workspace and run one circuit.</p>
+<h2><a href="./installation/">Installation</a></h2>
+<p class="topic-desc">Install the Ruby SDK, CLI and simulation engines.</p>
 <ul>
 <li><a href="./installation/getting-started">Getting started</a></li>
-<li><a href="./installation/first-circuit">Your first circuit</a></li>
+<li><a href="./installation/first-circuit">Register enable and reset</a></li>
 <li><a href="./installation/dev-environment">Development environment</a></li>
 <li><a href="./installation/ruby-sdk">Ruby SDK entry points</a></li>
 </ul>
 </div>
 
 <div class="topic-card">
-<h2><a href="./introduction/">Concepts</a></h2>
-<p class="topic-desc">Connect familiar software patterns to hardware.</p>
+<h2><a href="./introduction/">Hardware development model</a></h2>
+<p class="topic-desc">Distinguish elaboration, compilation and simulation.</p>
 <ul>
-<li><a href="./introduction/what-is-circt">What is CIRCT?</a></li>
-<li><a href="./introduction/why-ruby-for-hardware">Why Ruby for hardware?</a></li>
-<li><a href="./introduction/circt-vs-traditional-hdl">Ruby and traditional HDLs</a></li>
+<li><a href="./introduction/what-is-circt">CIRCT overview</a></li>
+<li><a href="./introduction/why-ruby-for-hardware">Hardware generation in Ruby</a></li>
+<li><a href="./introduction/circt-vs-traditional-hdl">Ruby and Verilog interoperability</a></li>
 <li><a href="./introduction/migration">Migrating from RHDL</a></li>
 </ul>
 </div>
 
 <div class="topic-card">
 <h2><a href="./basics/">Ruby hardware DSL</a></h2>
-<p class="topic-desc">Build and test reusable interfaces.</p>
+<p class="topic-desc">Define component ports, signal widths and test vectors.</p>
 <ul>
 <li><a href="./basics/ruby-dsl-fundamentals">DSL fundamentals</a></li>
 <li><a href="./basics/signals-and-types">Signals and widths</a></li>
@@ -41,7 +41,7 @@ title: "Documentation"
 
 <div class="topic-card">
 <h2><a href="./components/">Component library</a></h2>
-<p class="topic-desc">Choose a part or write your own.</p>
+<p class="topic-desc">Look up pin names, widths and timing for 57 components.</p>
 <ul>
 <li><a href="./components/combinational-logic">Combinational logic</a></li>
 <li><a href="./components/sequential-logic">Registers and counters</a></li>
@@ -52,7 +52,7 @@ title: "Documentation"
 
 <div class="topic-card">
 <h2><a href="./simulation/">Simulation</a></h2>
-<p class="topic-desc">Step a clock, read a bus and compare models.</p>
+<p class="topic-desc">Run a design on a selected backend and compare traces.</p>
 <ul>
 <li><a href="./simulation/browser-simulation">Browser simulator</a></li>
 <li><a href="./simulation/rtl-simulation">RTL sessions</a></li>
@@ -62,8 +62,8 @@ title: "Documentation"
 </div>
 
 <div class="topic-card">
-<h2><a href="./synthesis/">Import and export</a></h2>
-<p class="topic-desc">Carry a module into another design.</p>
+<h2><a href="./synthesis/">HDL integration and synthesis</a></h2>
+<p class="topic-desc">Import existing HDL, generate Verilog or inspect a gate netlist.</p>
 <ul>
 <li><a href="./synthesis/verilog-export">Verilog export</a></li>
 <li><a href="./synthesis/legacy-ip-integration">Import HDL and regenerate Ruby</a></li>
@@ -73,13 +73,14 @@ title: "Documentation"
 </div>
 
 <div class="topic-card">
-<h2><a href="./tools/">Tools and workflows</a></h2>
-<p class="topic-desc">Debug a circuit and share it with a team.</p>
+<h2><a href="./tools/">Developer tools</a></h2>
+<p class="topic-desc">Reproduce failures locally and run regressions in CI.</p>
 <ul>
+<li><a href="./tools/coding-agents">Circuit verification with coding agents</a></li>
 <li><a href="./tools/cli">Command-line reference</a></li>
 <li><a href="./tools/debugging">Debugging and VCD</a></li>
 <li><a href="./tools/diagrams">Diagrams and visualizer</a></li>
-<li><a href="./tools/embedding">Embed a live circuit</a></li>
+<li><a href="./tools/embedding">Circuit embeds</a></li>
 <li><a href="./tools/desktop">Desktop simulator</a></li>
 <li><a href="./tools/verification">Verification and conformance</a></li>
 </ul>
@@ -87,7 +88,7 @@ title: "Documentation"
 
 <div class="topic-card">
 <h2><a href="./architecture/">Compiler architecture</a></h2>
-<p class="topic-desc">Explore the verified design and extend the toolchain.</p>
+<p class="topic-desc">Inspect MLIR, cache compiled models and register backends.</p>
 <ul>
 <li><a href="./architecture/circt-ir-overview">CIRCT and MLIR</a></li>
 <li><a href="./architecture/compilation-pipeline">Compilation pipeline</a></li>
@@ -101,7 +102,7 @@ title: "Documentation"
 
 <div class="topic-card">
 <h2><a href="./showcase/">Systems and processors</a></h2>
-<p class="topic-desc">Trace handwritten hardware and imported reference designs.</p>
+<p class="topic-desc">Run handwritten Ruby models and compare imported RTL.</p>
 <ul>
 <li><a href="./showcase/8bit-cpu">CPU8</a></li>
 <li><a href="./showcase/building-a-6502">MOS 6502</a></li>
@@ -115,6 +116,6 @@ title: "Documentation"
 
 </div>
 
-## Learn by building
+## Implementation guides
 
-The [engineering journal](https://circt.io/blog/) traces real implementations from [gates and adders](https://circt.io/blog/series/foundations/) through an [eight-bit processor](https://circt.io/blog/series/cpu8/) and a [6502](https://circt.io/blog/series/mos-6502/). Follow a memory-mapped display on the [Apple II](https://circt.io/blog/series/apple-ii/), a clocked LCD on the [Game Boy](https://circt.io/blog/series/game-boy/) or a supervisor-mode store on [RISC-V](https://circt.io/blog/series/risc-v/).
+The [implementation guides](https://circt.io/blog/) pair browser experiments with local Ruby tests. Compare [logic gates and adders](https://circt.io/blog/series/foundations/), trace [CPU8 writeback](https://circt.io/blog/series/cpu8/) or inspect [MOS 6502 bus cycles](https://circt.io/blog/series/mos-6502/). System examples cover [Apple II text memory](https://circt.io/blog/series/apple-ii/), [Game Boy LCD timing](https://circt.io/blog/series/game-boy/) and [RISC-V address translation](https://circt.io/blog/series/risc-v/).

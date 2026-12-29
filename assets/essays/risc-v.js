@@ -42,7 +42,8 @@ if (core) {
     core.control('bit13', bit)
   })
   core.addEventListener('sample', ({ detail: { pins, ticks } }) => {
-    const { bit13, lhs, debug_x10, debug_x11, branchSeen, data_we, uartByte } = pins
+    const { lhs, debug_x10, debug_x11, branchSeen, data_we, uartByte } = pins
+    const bit13 = branchSeen ? (pins.funct3 >> 1) & 1 : pins.bit13
     const interpret = value => number(bit13 ? value : value | 0)
     flip.setAttribute('aria-pressed', String(!!bit13))
     show('bit', bit13)
@@ -50,7 +51,7 @@ if (core) {
     show('word', branchSeen ? hex(pins.branchWord) : 'Waiting for branch')
     show('taken', branchSeen ? pins.taken : '—')
     show('next', branchSeen ? hex(pins.afterBranch) : '—')
-    show('comparison', branchSeen ? interpret(debug_x10) + ' < ' + interpret(debug_x11) + '?' : 'waiting for operands')
+    show('comparison', branchSeen ? interpret(debug_x10) + ' < ' + interpret(debug_x11) : 'pending decode')
 
     // The main widget accepts all 12-bit constants. Keep the fine control
     // around zero while also representing any larger value typed there.

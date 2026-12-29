@@ -1,17 +1,17 @@
-<p>A memory trace shows the processor reading the same byte twice in a row. Is that a retry, a bug, or just a wire doing its job? We can tell by watching the signal that lets a register accept new data.</p>
+<p>The 6502 reads <code>$FF</code> from address <code>$8001</code> twice while fetching an indirect jump. Only the second read updates the operand register. To distinguish the two reads, trace the load enable alongside the address and data buses.</p>
 
-<p>The <a href="/blog/mos-6502-decoder/">decoder</a> has selected an indirect jump. <button type="button" data-target="machine" data-control="seek" data-value="2">Go to read two</button>. The memory bus shows <code>$8001 → $FF</code>. What does the operand register hold?</p>
+<p>The <a href="/blog/mos-6502-decoder/">decoder</a> has selected an indirect jump. <button type="button" data-target="machine" data-control="seek" data-value="2">Go to read two</button>. The bus carries <code>$FF</code> from <code>$8001</code>, but both operand load enables are low. The register still holds <code>$0000</code>.</p>
 
 <figure>
-  <circt-widget id="machine" demo="mos6502" view="inspect"></circt-widget>
-  <figcaption>Load L/H gives the low and high operand load enables before the rising edge. The operand and PC show the register contents after it. The bus read pairs the address driven before the edge with the byte supplied by memory.</figcaption>
+  <circt-widget id="machine" demo="mos6502" view="inspect" probes="addr,data,loadLo,loadHi,operand,pc" probe="loadLo"></circt-widget>
+  <figcaption>In <strong>Trace</strong>, compare <code>loadLo</code> at reads 2 and 3. <strong>Load L/H</strong> and the address bus show the signals before the edge. The operand and program counter (PC) show register values after it.</figcaption>
 </figure>
 
-<p>Now <button type="button" data-target="machine" data-control="seek" data-value="3">advance to read three</button>. The address and data stayed the same. The low enable rose and the PC advanced. At <button type="button" data-target="machine" data-control="seek" data-value="4">read four</button> the high enable takes over. In the current sample, load-low is <output data-target="machine" data-pin="loadLo">0</output>, load-high is <output data-target="machine" data-pin="loadHi">1</output> and the combined operand is <output data-target="machine" data-pin="operand" data-format="hex">$12FF</output>.</p>
+<p>Now <button type="button" data-target="machine" data-control="seek" data-value="3">advance to read three</button>. The address and data are unchanged. The low-byte enable is high, so the operand becomes <code>$00FF</code> and the PC advances. At <button type="button" data-target="machine" data-control="seek" data-value="4">read four</button>, the high-byte enable captures <code>$12</code>. The current sample shows load-low <output data-target="machine" data-pin="loadLo">0</output>, load-high <output data-target="machine" data-pin="loadHi">1</output> and operand <output data-target="machine" data-pin="operand" data-format="hex">$12FF</output>.</p>
 
-<h2>Give the bus three listeners</h2>
+<h2>Three registers on one data bus</h2>
 
-<p>The 6502 accepts one byte at a time. Its <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/registers/instruction_register.rb#L16-L38">instruction register</a> has three byte-wide storage elements. One holds the opcode and two hold the operand. Every one of them sees the same <code>data_in</code> wire. The control unit chooses which register can change on an edge.</p>
+<p>The 6502 receives one byte per read. Its <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/registers/instruction_register.rb#L16-L38">instruction register</a> contains three byte-wide registers for the opcode and the low and high operand bytes. They share <code>data_in</code>. The controller drives a separate load enable for each register.</p>
 
 <pre><code>sequential clock: :clk, reset: :rst,
            reset_values: { opcode: 0, operand_lo: 0, operand_hi: 0 } do
@@ -24,20 +24,20 @@ behavior do
   operand &lt;= cat(operand_hi, operand_lo)
 end</code></pre>
 
-<p>Each <code>mux</code> selects between the incoming byte and the register’s current output. With the enable low, feeding the old value back makes the register hold. The three <a href="/docs/components/sequential-logic">sequential assignments</a> all see the state from before the edge. The final concatenation is a wire, so it takes no extra clock to assemble the 16-bit value.</p>
+<p>Each <code>mux</code> selects the incoming byte when enabled and the current register value otherwise. The three <a href="/docs/components/sequential-logic">sequential assignments</a> sample their inputs on the same rising edge. The <code>cat</code> expression combines the high and low outputs into a 16-bit operand without an extra clock.</p>
 
-<p>Follow the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/cpu.rb#L221-L227">port connections</a> back to the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/control_unit.rb#L310-L326">controller equations</a>. During <code>DECODE</code> neither operand register loads. The PC holds its value, so the address stays at <code>$8001</code>. During <code>FETCH_OP1</code> the low register loads and the PC increments. During <code>FETCH_OP2</code> the high register loads. No retry signal is involved.</p>
+<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/cpu.rb#L221-L227">port connections</a> connect the enables to the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/control_unit.rb#L310-L326">controller</a>. In <code>DECODE</code>, both operand registers and the PC hold their values. The address stays at <code>$8001</code>. In <code>FETCH_OP1</code>, the low register loads and the PC increments. In <code>FETCH_OP2</code>, the high register loads.</p>
 
-<h2>Test the hold path</h2>
+<h2>Test the register’s hold behavior</h2>
 
-<p>Let’s remove the rest of the CPU and drive just the instruction register with the first five reads. Each vector pair sets the inputs with the clock low, then raises it and checks the outputs. The last row places a new byte on the bus while both operand enables are low.</p>
+<p>The Ruby test isolates the instruction register and replays reset followed by the first five reads. Each pair of vectors sets the inputs with the clock low, then raises it and checks the outputs. The last row changes the bus data with both operand enables low.</p>
 
 {{lab}}
 
-<p>Change the byte in the third row from <code>0xff</code> to <code>0xa5</code>. The test should still pass. Make the same change in the fourth row and the expected low byte is wrong. This separates the two reads even when a memory trace gives them identical data.</p>
+<p>Change the byte in the third row from <code>0xff</code> to <code>0xa5</code>. The test still passes because the register ignores that read. Make the same change in the fourth row and the low-byte assertion fails. The two cases verify that only the enabled read changes the operand.</p>
 
-<h2>Keep the pointer intact</h2>
+<h2>Separate storage for the jump destination</h2>
 
-<p>Try the <button type="button" data-target="machine" data-control="pointer" data-value="254">$12FE operand</button> and <button type="button" data-target="machine" data-control="seek" data-value="6">run through read six</button>. The processor needs two more bytes to form the jump destination. Where do those bytes go if both operand registers are occupied?</p>
+<p>Select the <button type="button" data-target="machine" data-control="pointer" data-value="254">$12FE operand</button> and <button type="button" data-target="machine" data-control="seek" data-value="6">run through read six</button>. The next two memory reads supply the destination bytes. The instruction register must retain the original pointer while the CPU collects them.</p>
 
-<p>Look for the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/cpu.rb#L350-L367">address latch</a>. It has its own low and high enables. It currently holds <output data-target="machine" data-pin="latch" data-format="hex">$0000</output>. With the original RAM and the pointer at <code>$12FE</code>, the answer is <code>$5634</code>. The instruction register can keep the pointer while the latch accumulates the destination. Now move the pointer forward one byte and <a href="/blog/mos-6502/">watch the high-byte address wrap</a>.</p>
+<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/cpu.rb#L350-L367">address latch</a> has independent low and high load enables. Its current value is <output data-target="machine" data-pin="latch" data-format="hex">$0000</output>. With the default RAM contents, reads from <code>$12FE</code> and <code>$12FF</code> produce <code>$5634</code>. Moving the pointer forward one byte exposes the <a href="/blog/mos-6502/">6502 page boundary behavior</a>.</p>

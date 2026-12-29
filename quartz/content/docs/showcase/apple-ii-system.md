@@ -6,11 +6,11 @@ tags:
   - ruby
 ---
 
-A CPU store can change a pixel without calling any graphics code. In the Apple II model the CPU and display logic share memory. A byte at a particular address determines the character the display scans on a later line.
+The Apple II CPU and video controller share RAM. The clock phase selects which address reaches memory. A CPU store to the text page changes the character that the display reads on a later scan line.
 
 <figure class="circuit-figure">
   <fieldset class="drawing">
-    <legend>Which address reaches RAM?</legend>
+    <legend>RAM address by clock phase</legend>
     <div class="bank address-bank">
       <label class="node">
         <span><input type="radio" name="ram-phase" class="cpu-address" checked>CPU</span>
@@ -80,9 +80,9 @@ rows.each { |bits| puts format('%05b', bits).tr('01', '.#') }
 
 The address selects character index 1. The sequence produces a five-pixel-wide letter A with a solid middle bar. The display generator handles scanning and video timing separately.
 
-## Follow a key press
+## Keyboard strobe and character echo
 
-Choose **A**. The keyboard controller receives a serial scan code. A small program polls `$C000` until bit 7 reports a new key, stores the byte at `$0400`, accesses `$C010` to clear the strobe and stores a second reading at `$0401`. Compare the high bits before and after the clear.
+Select **A** to send the PS/2 scan code `$1C`. The program polls `$C000` until bit 7 indicates a new key. It stores `$C1` at `$0400`, reads `$C010` to clear the strobe, then reads `$C000` again. The second store writes `$41` to `$0401`. Open **Tests** to verify the two bytes for `A`, `B` and `2`.
 
 <div data-lab="apple2" data-preset="keyboard"></div>
 

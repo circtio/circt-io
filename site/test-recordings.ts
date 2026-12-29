@@ -2,7 +2,7 @@
 // CIRCT_WEB can point at another prepared circt-web checkout.
 import assert from 'node:assert/strict';
 import { basename, join, resolve } from 'node:path';
-import { cpu8, gameBoy, regionAt, valueAt } from '../assets/essays/recordings.js';
+import { cpu8, gameBoy, regionAt, valueAt } from './fixtures/recordings.js';
 
 const web = resolve(process.env.CIRCT_WEB || '../circt-workspace/packages/circt-web');
 const { createMachine } = await import(join(web, 'widgets/machine.ts'));

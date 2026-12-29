@@ -1,5 +1,5 @@
 ---
-title: Why Ruby for hardware?
+title: "Hardware generation in Ruby"
 date: 2025-01-22
 tags:
   - introduction
@@ -7,11 +7,11 @@ tags:
   - dsl
 ---
 
-Suppose you need two counters. One wraps every four clocks and the other every eight. Both use the same reset and increment logic. Only the number of bits changes.
+A Ruby method can generate multiple circuits from one definition. A two-bit counter rolls over every four increments. A three-bit counter rolls over every eight. Both use the same reset and increment logic.
 
-In the Ruby frontend, a function can construct a component class. That function runs while you build the design, a step called *elaboration*. The circuit it describes runs when you drive its pins.
+The method constructs a component class during *elaboration*. The resulting circuit updates its state on clock edges during simulation.
 
-## One function, two counters
+## Parameterize the counter width
 
 After [setting up the workspace](../installation/getting-started), save this as `counter.rb` in the workspace root.
 
@@ -59,16 +59,16 @@ RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib counter.rb
 3 bits  0 1 2 3 4 5
 ```
 
-The first rising edge resets each counter. Four more edges reach the interesting case. The two-bit register can store only `00` through `11`, so incrementing 3 leaves `00`. A three-bit register has room for `100`.
+The first rising edge resets both counters. Four increments later, the two-bit counter wraps from `11` to `00` while the three-bit counter advances from `011` to `100`.
 
-## Which part becomes hardware?
+## Elaboration and simulation
 
-The `bits` argument sets the output width and the width of the constant one. The `sequential` block describes the register update. The loop over six cycles is a testbench. Change six to ten to watch the wider counter wrap, without changing either circuit.
+The `bits` argument sets the output width and the width of the constant one. The `sequential` block describes the register update. The loop over six cycles is a testbench. Increasing the simulation length from six to ten cycles also covers the three-bit rollover.
 
-The [Ruby SDK](https://github.com/circtio/circt-rb) uses this pattern in its [counter tests](https://github.com/circtio/circt-rb/blob/main/test/counter_vectors.rb). It records inputs and expected outputs at both clock levels so the same cases can check compiled models. For an example with an enable signal and assertions, try [your first circuit](../installation/first-circuit).
+The [Ruby SDK](https://github.com/circtio/circt-rb) uses this pattern in its [counter tests](https://github.com/circtio/circt-rb/blob/main/test/counter_vectors.rb). It records inputs and expected outputs at both clock levels so the same cases can check compiled models. The [register test](../installation/first-circuit) adds an enable signal and assertions.
 
-## Watch the wrap
+## Counter rollover in the simulator
 
-The teaching circuit below uses **four** bits. Step past 15 and inspect the sample on each side of the rollover. The clock keeps moving even though the output returns to zero. Try the [counter walkthrough](https://circt.io/blog/counter/) for the source and a timing trace.
+The simulator uses a four-bit counter. At the sixteenth increment the output transitions from `1111` to `0000`. Compare the samples before and after that edge with the [source and timing trace](https://circt.io/blog/counter/).
 
 <div data-lab="counter"></div>

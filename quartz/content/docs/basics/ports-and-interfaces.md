@@ -6,9 +6,9 @@ tags:
   - interfaces
 ---
 
-Define which component owns each signal before writing its behavior. A data bus goes from the producer to the consumer. A ready signal can travel the other way across the same interface. Flattened port names let a testbench drive these connections one pin at a time.
+A port defines a signal’s direction and width at a component boundary. In a ready/valid interface, the producer drives data and valid. The consumer drives ready. A testbench addresses each signal by its flattened port name.
 
-## Wire two library components
+## Connect an AND gate to an inverter
 
 A NAND gate inverts the result of an AND. Here the intermediate signal connects one child directly to another. The parent needs three external pins.
 
@@ -37,7 +37,7 @@ p CIRCT::Test.check(dut, vectors)
 
 Read each `port` connection left to right. A symbol identifies a parent port or wire. A pair identifies a child instance and one port. Supply parameter overrides to `instance` after the component class. When several drivers could supply an input, place a mux in front of it. Give each output one driver.
 
-## Group a handshake
+## Group ready/valid signals
 
 A bundle lists fields from one endpoint's perspective. Here the source drives `data` and `valid`. The sink drives `ready`. Sampling an edge with both control signals high transfers a byte.
 
@@ -71,7 +71,7 @@ sink.set_input(:rx_valid, 1)
 end
 ```
 
-The naming is easy to reverse. `input_bundle` preserves the declared field directions. `output_bundle` flips them by default. This sink sees `rx_valid` as an input and `rx_ready` as an output. A real producer must hold its data stable while `valid` is high and `ready` is low.
+`input_bundle` preserves the declared field directions. `output_bundle` flips them by default. This sink sees `rx_valid` as an input and `rx_ready` as an output. The producer must hold its data stable while `valid` is high and `ready` is low.
 
 ## Index repeated pins
 

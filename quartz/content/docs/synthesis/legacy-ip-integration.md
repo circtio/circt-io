@@ -8,9 +8,9 @@ tags:
 
 Use an existing hardware block by importing its translation unit. A successful import gives you a verified design for simulation or export. **Raising** adds editable Ruby classes when the operations and names can be represented by the DSL. It is a separate step with separate diagnostics.
 
-## Exercise the entire path on a small module
+## Import a half adder and test the generated Ruby
 
-Save this as `import_half.rb`. After [compiler setup](../installation/dev-environment) run `bundle exec ruby import_half.rb` in a fresh working directory with the workspace bundle. This creates its own input file so you can exercise the flow without a third-party checkout.
+Save this as `import_half.rb`. After [compiler setup](../installation/dev-environment) run `bundle exec ruby import_half.rb` in a fresh working directory with the workspace bundle. The script generates its Verilog input from the Ruby half adder.
 
 <!-- test:compiled -->
 ```ruby

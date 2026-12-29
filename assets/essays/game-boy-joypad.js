@@ -50,3 +50,25 @@ function showJoypad(figure) {
 }
 
 document.querySelectorAll('.gb-pad').forEach(showJoypad);
+
+// Every wake replay starts with both rows selected. The mask calculator
+// changes only the physical switches passed to the fixture.
+const result = document.querySelector('[data-wake-check]');
+let requested;
+for (const button of document.querySelectorAll('[data-control="wake"]')) {
+  button.addEventListener('click', () => {
+    requested = Number(button.dataset.value) ^ 255;
+    result.textContent = 'Replaying through dot 176…';
+  });
+}
+document.querySelector('#machine').addEventListener('sample', ({ detail: { ticks, pins } }) => {
+  // The widget may republish the previous dot while processing a new replay.
+  if (requested === undefined || ticks !== 176 || pins.joystick !== requested) return;
+  const { joystick, pc, debug_acc: acc } = pins;
+  const hex = (n, width = 2) => '$' + n.toString(16).toUpperCase().padStart(width, '0');
+  const awake = requested !== 0xff;
+  const valid = pc === (awake ? 10 : 8) && acc === (awake ? 0x5a : 0xff);
+  result.textContent = (valid ? 'Pass' : 'Mismatch') + ' at dot 176. Joystick ' + hex(joystick)
+    + ', PC ' + hex(pc, 4) + ', A ' + hex(acc) + '.';
+  requested = undefined;
+});

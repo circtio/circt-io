@@ -1,12 +1,12 @@
 ---
-title: "Introduction"
+title: "Hardware development model"
 ---
 
-A Ruby component describes a piece of hardware. A testbench changes its inputs and observes the result. These guides follow that distinction from the first signal to an imported module.
+A Ruby component defines a circuit's ports, logic and state. A testbench drives its inputs and checks its outputs. The same test vectors can run against the Ruby component and a compiled simulation model.
 
-- [What is CIRCT?](./what-is-circt) maps a software test loop to a circuit, a simulator and a clock.
-- [Why Ruby for hardware?](./why-ruby-for-hardware) generates two different circuits with one method and checks where each wraps.
-- [Ruby and traditional HDLs](./circt-vs-traditional-hdl) exports a selector, reads it back and checks all its inputs.
-- [Migrating from RHDL](./migration) identifies which interfaces changed and which older names still work.
+- [CIRCT overview](./what-is-circt) covers components, compiler inputs and simulation backends.
+- [Hardware generation in Ruby](./why-ruby-for-hardware) shows how a width parameter changes a counter's rollover period.
+- [Ruby and Verilog interoperability](./circt-vs-traditional-hdl) checks all eight input combinations of a multiplexer before and after export and import.
+- [Migrating from RHDL](./migration) maps older APIs to typed modules, MLIR and simulation sessions.
 
-To run the examples, start with [Getting started](../installation/getting-started). To work in a browser, follow [the foundations series](https://circt.io/blog/series/foundations/).
+Use the [Ruby workspace](../installation/getting-started) to run the examples locally or inspect [Boolean logic, adders and counters](https://circt.io/blog/series/foundations/) in a browser.

@@ -1,17 +1,17 @@
-<p>Start a RISC-V processor with all its registers cleared. One instruction later, <code>x10</code> contains 32 ones. Yet the instruction has space for just twelve bits of data. Where did the other twenty come from?</p>
+<p>The RV32 instruction <code>addi x10, x0, -1</code> encodes a 12-bit constant and writes a 32-bit result. Two conditions determine whether the register file is correct. The core must extend the sign of the constant, and the destination register must change only on the active clock edge.</p>
 
-<p>We’ll connect three pieces of the handwritten RV32 core. An immediate generator extracts a constant from the instruction. An arithmetic logic unit, or ALU, adds it to a source register. A register file stores the result on a clock edge. Register <code>x0</code> gives us a useful way to test the whole path because every read of x0 must return zero.</p>
+<p>In this Ruby core, the immediate generator extracts the constant embedded in the instruction. The arithmetic logic unit (ALU) adds it to a source register. Reading <code>x0</code> always returns zero, so the sum exposes the extended constant directly. The register file stores that result on the rising edge.</p>
 
 <figure>
-  <circt-widget id="machine" demo="riscv" view="inspect" preset="registers"></circt-widget>
-  <figcaption>The single-cycle core is paused before its first rising edge. The highlighted instruction is about to execute. Next edge shows the write requested by the current instruction. The register list shows the values already stored.</figcaption>
+  <circt-widget id="machine" demo="riscv" view="inspect" preset="registers" probes="debug_inst,imm,rd,rd_data,reg_write_final,debug_x10" probe="rd_data"></circt-widget>
+  <figcaption>At clock 0, inspect <code>rd_data</code> and <code>reg_write_final</code> before stepping. <strong>Next edge</strong> shows the pending write. The register list shows the values already committed.</figcaption>
 </figure>
 
-<p>At edge zero, <code>addi x10, x0, -1</code> has already placed <code>0xffffffff</code> on the write-data wires. <button type="button" data-target="machine" data-control="seek" data-value="1">Clock it once</button>. The register file now contains that word and the ALU is busy preparing the value for x11. You can <button type="button" data-target="machine" data-control="seek" data-value="0">rewind to edge zero</button> to compare the two.</p>
+<p>At edge zero, the write-data signal <code>rd_data</code> is <code>0xffffffff</code> and <code>x10</code> still holds zero. <button type="button" data-target="machine" data-control="seek" data-value="1">Advance one edge</button>. The register file now holds <code>0xffffffff</code> in <code>x10</code> and the pending write targets <code>x11</code>. To compare the two states, <button type="button" data-target="machine" data-control="seek" data-value="0">rewind to edge zero</button>.</p>
 
-<h2>Make a signed word out of twelve bits</h2>
+<h2>Sign-extend the 12-bit ADDI immediate</h2>
 
-<p>ADDI is an I-type instruction. Bits 31 through 20 encode the constant. Bit 31 is the sign bit of that twelve-bit value. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/imm_gen.rb#L22-L28">immediate generator</a> copies it twenty times and concatenates the copies with the original bits.</p>
+<p>ADDI uses the RISC-V I-type encoding. Instruction bits 31–20 hold the immediate. Its sign bit, immediate bit 11, is instruction bit 31. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/imm_gen.rb#L22-L28">immediate generator</a> copies the sign bit into the upper 20 bits of the result and preserves the original 12 bits.</p>
 
 <pre><code>i_imm_raw = inst[31..20]
 i_sign = inst[31]
@@ -19,7 +19,7 @@ i_imm = local(:i_imm,
   cat(i_sign.replicate(20), i_imm_raw),
   width: 32)</code></pre>
 
-<p>Try changing just the leftmost bit. Twelve ones mean −1. With bit 11 cleared, the same eleven low bits mean 2,047. All twenty extension bits change with it. The wires in <code>replicate</code> are fixed when Ruby builds the circuit. Extending a value costs no additional instruction.</p>
+<p>Clear bit 11 in the editor. The field changes from <code>0xfff</code> (−1) to <code>0x7ff</code> (+2,047). The upper 20 bits all switch to zero. Ruby constructs the connections specified by <code>replicate</code> when it builds the circuit, so sign extension requires no additional clock cycle.</p>
 
 <figure class="rv-immediate">
   <div class="sys-panel">
@@ -28,20 +28,20 @@ i_imm = local(:i_imm,
     <div class="rv-sign-grid" aria-hidden="true"></div>
     <div class="sys-row"><span>20 copies of bit 11</span><span>12 original bits</span></div>
     <dl>
-      <div><dt>Extended word</dt><dd data-reg="word">0xffffffff</dd></div>
+      <div><dt>Expected word</dt><dd data-reg="word">0xffffffff</dd></div>
       <div><dt>Stored x10</dt><dd data-reg="stored">0x00000000</dd></div>
       <div><dt>Clock edge</dt><dd data-target="machine" data-pin="ticks">0</dd></div>
       <div><dt>Next destination</dt><dd data-reg="destination">x10</dd></div>
     </dl>
   </div>
-  <figcaption>Toggle one of the twelve bits. The editor changes the first instruction and replays to the chosen edge. The bars illustrate sign extension. Stored x10 and the destination register come from the running core.</figcaption>
+  <figcaption>Editing a bit patches the first ADDI and replays the program. The 32 bars show the core’s decoded immediate at edge zero and the value stored in x10 after the first edge. Compare them with the expected word computed from the input.</figcaption>
 </figure>
 
-<p>The other boundary is <button type="button" data-target="machine" data-control="lhs" data-value="-2048">−2,048</button>. Its instruction field is <code>0x800</code>. With the high bits replicated, expect <code>0xfffff800</code>. If you see <code>0x00000800</code>, you’ve zero-extended an immediate and changed its value.</p>
+<p>Test the lower limit, <button type="button" data-target="machine" data-control="lhs" data-value="-2048">−2,048</button>. The field is <code>0x800</code> and the 32-bit result should be <code>0xfffff800</code>. A result of <code>0x00000800</code> indicates that the core filled the upper bits with zeros and changed the value to +2,048.</p>
 
-<h2>Build the register file</h2>
+<h2>Commit register writes and enforce x0</h2>
 
-<p>RV32 uses five bits to address one of 32 integer registers. Each stores a 32-bit word. Our <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/register_file.rb#L20-L53">register file</a> has three asynchronous read ports, a debug read and one synchronous write. A change to a read address selects a new value as soon as the logic settles. Only a rising clock edge commits a write.</p>
+<p>RV32 uses a five-bit address to select one of 32 integer registers. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/register_file.rb#L20-L53">register file</a> has three asynchronous source ports, a debug read port and one synchronous write port. Changing a read address selects a new word as soon as the logic settles. Writing a word requires a rising clock edge.</p>
 
 <pre><code>memory :regs, depth: 32, width: 32
 wire :rd_nonzero
@@ -49,7 +49,7 @@ wire :rf_write_en
 sync_write :regs, clock: :clk, enable: :rf_write_en,
            addr: :rd_addr, data: :rd_data</code></pre>
 
-<p>The request for a write arrives on <code>rd_we</code>. Check the five destination bits and the reset line before enabling memory. Independently, put a selector on each read port so address zero always returns a literal zero.</p>
+<p>The register file enables a write only when <code>rd_we</code> is high, the destination is nonzero and reset is inactive. Each read port also checks its address and returns a literal zero for <code>x0</code>. This guarantees the architectural value independently of the underlying memory contents.</p>
 
 <pre><code>rd_nonzero &lt;= (rd_addr != lit(0, width: 5))
 rf_write_en &lt;= rd_we &amp; rd_nonzero &amp; ~rst
@@ -57,12 +57,12 @@ rf_write_en &lt;= rd_we &amp; rd_nonzero &amp; ~rst
 rs1_raw = local(:rs1_raw, mem_read_expr(:regs, rs1_addr, width: 32), width: 32)
 rs1_data &lt;= mux(rs1_addr == lit(0, width: 5), lit(0, width: 32), rs1_raw)</code></pre>
 
-<p>Now <button type="button" data-target="machine" data-control="seek" data-value="7">run to the serial write</button>. The core stops at <code>jal x0, 0</code>, a jump back to itself. JAL normally saves the following address. Here the core requests a write to x0, so the register file discards the return address. The lab pauses before the jump. The Ruby test below clocks an actual write to x0 and checks the result.</p>
+<p>To inspect a discarded write, <button type="button" data-target="machine" data-control="seek" data-value="7">run to the serial write</button>. The simulator pauses before <code>jal x0, 0</code>, a jump to the current address. JAL normally saves the address of the next instruction. Here the destination is <code>x0</code>, so the register file will suppress that write. The Ruby test clocks the write to check the result.</p>
 
-<h2>Connect the datapath and test both destinations</h2>
+<h2>Test writeback before and after the rising edge</h2>
 
-<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb#L286-L297">CPU wiring</a> sends the source address into the register file. For ADDI, the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb#L470-L476">ALU input selectors</a> choose the register output and the extended immediate. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb#L1764-L1784">writeback selector</a> returns the sum. In the local test, the Ruby assembler changes only the destination. The same sum reaches both writes.</p>
+<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb#L286-L297">CPU wiring</a> connects the source register address to the register file. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb#L470-L476">ALU input selectors</a> choose the register output and the extended immediate. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb#L1764-L1784">writeback selector</a> routes the sum to <code>rd_data</code>. The Ruby test connects the three components directly and repeats the operation with destinations <code>x0</code> and <code>x10</code>.</p>
 
 {{lab}}
 
-<p>The first write leaves x0 at zero. The second gives x10 <code>0xffffffff</code>. Try replacing −1 with 1 and update the expected ALU result and x10 value. Then <a href="/blog/risc-v/">make a branch compare those two words</a>. One bit in the instruction will decide whether all ones is smaller than one.</p>
+<p>Both destinations must read zero before the edge. After it, <code>x0</code> must still read zero and <code>x10</code> must read <code>0xffffffff</code>. To test +1, change the assembler operand and both expected occurrences of <code>0xffff_ffff</code> to 1. The <a href="/blog/risc-v/">branch experiment</a> compares the original −1 and +1 operands using signed and unsigned instructions.</p>

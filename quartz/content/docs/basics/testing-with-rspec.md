@@ -8,7 +8,7 @@ tags:
 
 Define the pin contract first. For a one-bit full adder, three input bits give eight possible vectors. Enumerating them is cheaper and more thorough than sampling random inputs.
 
-## Make a reusable fixture
+## Generate all eight input vectors
 
 Save this as `adder_vectors.rb`. The expected answer comes from ordinary Ruby arithmetic. This keeps the test independent of how the gates are arranged.
 
@@ -31,9 +31,9 @@ if $PROGRAM_NAME == __FILE__
 end
 ```
 
-Run `RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib adder_vectors.rb` in the [workspace](../installation/getting-started). The last case adds three ones and returns `{sum: 1, cout: 1}`. Change an expected bit to see the failing vector index, input pins, signal name and values.
+Run `RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib adder_vectors.rb` in the [workspace](../installation/getting-started). The last case adds three ones and returns `{sum: 1, cout: 1}`. A mismatch reports the zero-based vector index, input pins, output name, expected value and actual value. Keep these vectors fixed when [assigning a fix to a coding agent](../tools/coding-agents).
 
-## Turn it into a spec
+## Run the vectors with RSpec
 
 After [installing the bundle](../installation/dev-environment), save this beside the fixture as `adder_spec.rb`. Run `bundle exec rspec adder_spec.rb --format documentation`. Running the file directly with `bundle exec ruby adder_spec.rb` also works.
 
@@ -52,7 +52,7 @@ RSpec.describe CIRCT::HDL::FullAdder do
 end
 ```
 
-## Use the same contract with a session
+## Vector fields and clock semantics
 
 `CIRCT::Test.check` accepts an instantiated component or a compiled session. Each vector has three fields.
 
@@ -64,6 +64,6 @@ end
 
 For a counter or memory, drive both clock levels. Include reset, idle, hold and simultaneous controls. Check the value before and after each active edge. See [RTL simulation](../simulation/rtl-simulation) for a reusable session and [Verification](../tools/verification) for cross-engine and workspace tests.
 
-Set the three inputs below to `1`, `1` and `0`. Then change only the carry-in. Which of the two output bits changes?
+Set `a = b = 1` and toggle `cin`. The sum follows `cin` and `cout` stays high. Check both outputs in **Trace**.
 
 <div data-lab="adder"></div>

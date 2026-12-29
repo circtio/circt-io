@@ -6,9 +6,9 @@ tags:
   - ruby
 ---
 
-A reliable regression test compares the same inputs at the same observation points. For a clocked component, record the settled low phase and the committed high phase separately. That catches a design that updates half a cycle early even when its final count is correct.
+Compare a Ruby component with a compiled model by replaying the same inputs at the same clock phases. For a rising-edge register, sample once after the low phase settles and once after the high phase commits. This detects a register that updates half a cycle early even when its final value is correct.
 
-## Replay a register contract
+## Compare register behavior across backends
 
 Save this as `parity.rb`. Run `bundle exec ruby parity.rb` after [building the native interpreter](../installation/dev-environment#add-native-simulation). This example checks both the Ruby reference and the compiled model against expected results, then compares the returned samples.
 
@@ -34,11 +34,22 @@ CIRCT::Session.open(design, backend: :interpreter) do |sim|
 end
 ```
 
-Change the fourth row's expected value to zero. The checker reports the input vector, pin and observed value. Restore it and repeat with another installed backend. Add simultaneous controls and a reset between edges before expanding a test to a larger hierarchy.
+The fourth row commits `q = 37`. The last two rows verify that `q` holds 37 with `en = 0` even though `d` changes to 99. A mismatch reports the vector index, inputs, output pin, expected value and observed value. To check another backend, keep the vectors fixed and change `backend:`.
 
-## Select a test level
+## Run the reference tests in CI
 
-Run from the pinned workspace. Begin with the nearest spec. A broader hardware suite requires external tools, native engines, reference submodules and sometimes guest software. `bundle exec rake deps:check` reports missing dependencies.
+The [workspace CI job](https://github.com/circtio/circt-workspace/blob/main/.github/workflows/tests.yml) runs the Ruby reference model before installing gems or compiler tools. From an [initialized checkout](../installation/getting-started#get-the-workspace), run these checks in separate CI steps or a shell that stops on failure.
+
+```sh
+ruby --disable-gems packages/circt-workspace/verify.rb
+RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib -rcirct/dsl spec/fixtures/circt/accumulator.rb
+```
+
+The first command verifies the workspace packages. The [accumulator fixture](https://github.com/circtio/circt-workspace/blob/main/spec/fixtures/circt/accumulator.rb) checks 256 cycles against an independent arithmetic model. It prints 514 samples, two per cycle plus two for an asynchronous reset. On failure, retain the seed, cycle, inputs and values with the commit ID. Include these in a [coding agent task](./coding-agents) so the agent can reproduce the failure and rerun the original check.
+
+## Select a regression suite
+
+Install the [workspace bundle](../installation/dev-environment) and run the spec for the component under test. Broader suites require external tools, native engines, reference submodules and sometimes guest software. `bundle exec rake deps:check` reports missing dependencies.
 
 | Command | Coverage |
 | --- | --- |
@@ -51,7 +62,7 @@ Run from the pinned workspace. Begin with the nearest spec. A broader hardware s
 
 A complete short run also uses Icarus Verilog and the Apple II reference RTL. Prepare `examples/apple2/reference` with `git submodule update --init --recursive -- examples/apple2/reference`. Set `RHDL_FAIL_ON_PENDING=1` when a skipped prerequisite should fail the run. Use `SPEC_OPTS=--dry-run` to inspect selection before a large run.
 
-## Validate the package boundaries
+## Verify SDK packages and artifact formats
 
 - `bundle exec rake packages:verify` checks pinned revisions, links and documentation.
 - `bundle exec rake packages:check` builds and loads the SDK and example gems in isolation.

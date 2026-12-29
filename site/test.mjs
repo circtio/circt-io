@@ -64,6 +64,10 @@ async function home() {
   await instrument.locator('canvas').waitFor();
   await pin(instrument, 'frame', '801');
   await screenshot(page, 'desktop');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  await page.getByRole('button', { name: 'Copy Ruby SDK install command' }).click();
+  await page.locator('.install span').getByText('Copied', { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'gem install circt --pre');
   await instrument.locator('[data-action=step]').press('Enter');
   await pin(instrument, 'frame', '802');
   await instrument.locator('[data-action=layers]').click();
@@ -74,6 +78,24 @@ async function home() {
     await page.locator('#tab-' + stage).click();
     await page.locator('[data-stage=' + stage + '] pre').waitFor();
   }
+  await page.locator('[data-stage=design] [data-copy-text]').click();
+  await page.locator('[data-stage=design]').getByText('Copied', { exact: true }).waitFor();
+  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /class HalfAdder/);
+  const agent = page.locator('#agent');
+  await agent.scrollIntoViewIfNeeded();
+  await agent.locator('[data-verification=fail]').waitFor();
+  assert.deepEqual(await agent.locator('[data-check=fail] td').allTextContents(), ['1','1','10','11','FAIL']);
+  await agent.locator('[data-patch]').click();
+  await agent.locator('[data-verification=pass]').waitFor();
+  assert.equal(await agent.locator('[data-check=pass]').count(), 4);
+  assert.equal(await agent.locator('[data-operator]').innerText(), '^');
+  await agent.locator('[data-patch]').click();
+  await agent.locator('[data-verification=fail]').waitFor();
+  await agent.locator('[data-rerun]').click();
+  await agent.locator('[data-verification=fail]').waitFor();
+  await agent.locator('[data-copy-text]').click();
+  await agent.getByText('Copied', { exact: true }).waitFor();
+  assert.ok((await page.evaluate(() => navigator.clipboard.readText())).includes('ruby adder-lab/check.rb'));
   await page.locator('#tab-adder').click();
   const adder = await ready(page, 'adder');
   await pin(adder, 'sum', '0');
@@ -109,10 +131,32 @@ async function home() {
   await pin(counter, 'count', '10');
   await counter.getByRole('slider').press('ArrowLeft');
   await pin(counter, 'count', '9');
+  await page.locator('#counter [data-until=count]').click();
+  await counter.getByText('Live · clock 16', { exact:true }).waitFor();
+  await pin(counter, 'count', '0');
   await page.locator('#tab-cpu').click();
   const cpu = await ready(page, 'cpu');
+  await cpu.getByText('Live · clock 7', { exact:true }).waitFor();
+  const graph = cpu.getByRole('region', { name: 'Schematic' });
+  assert.equal(await graph.locator('[data-probe=active]').getAttribute('data-signal'), 'mem_write_en');
+  assert.equal(await graph.locator('[data-signal=mem_write_en]').getAttribute('data-level'), '1');
+  assert.equal(await cpu.locator('.waves [data-probe=active] [data-tick]').count(), 8);
+  const left = await graph.boundingBox();
+  const right = await cpu.locator('.inspection .waves').boundingBox();
+  assert.ok(left && right && left.x + left.width <= right.x + 1, 'Desktop schematic and waveform should be side by side');
+  await page.locator('#cpu [data-until=mem_addr]').click();
+  await cpu.getByText('Live · clock 18', { exact:true }).waitFor();
+  assert.equal(await cpu.locator('.inspect-value output').innerText(), '0x000F');
+  await graph.locator('[data-signal=mem_write_en]').click();
+  const write = cpu.locator('.waves [data-signal=mem_write_en][data-probe=active]');
+  await write.locator('[data-tick="17"]').click();
+  assert.equal(await graph.getAttribute('data-tick'), '17');
+  assert.equal(await graph.locator('[data-signal=mem_write_en]').getAttribute('data-level'), '0');
+  await write.locator('[data-tick="18"]').click();
+  assert.equal(await graph.locator('[data-signal=mem_write_en]').getAttribute('data-level'), '1');
   await page.locator('#cpu [data-control=lhs]').click();
-  await cpu.getByText('Load 253', { exact: true }).waitFor();
+  await cpu.getByText('#$FD', { exact: true }).waitFor();
+  assert.equal(await cpu.getByLabel('First byte').inputValue(), '253');
   for (let i = 0; i < 6; i++) await cpu.locator('[data-action=step]').click();
   await pin(cpu, 'result', '0');
   await page.goBack();
@@ -152,7 +196,9 @@ async function home() {
   await page.getByText('Embed code copied', { exact: true }).waitFor();
   const snippet = await page.evaluate(() => navigator.clipboard.readText());
   assert.match(snippet, /src="https:\/\/circt\.io\/embed\/v1\/embed\.js"/);
-  assert.match(snippet, /<circt-widget demo="counter">/);
+  assert.match(snippet, /<circt-widget demo="counter" view="inspect">/);
+  await page.locator('#pick-view').selectOption('compact');
+  assert.match(await page.locator('#code-sample').innerText(), /<circt-widget demo="counter">/);
   // A slow clipboard response must not confirm a different selection.
   await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', {
     value: () => new Promise(resolve => { window.finishCopy = resolve; })
@@ -292,7 +338,7 @@ async function foundations() {
       } else {
         for (let i=0; i<7; i++) await frame.locator('[data-action=step]').click();
         await pin(page,'count','0');
-        await frame.locator('.counter-body input[type=range]').press('ArrowLeft');
+        await frame.getByRole('slider', { name: 'Inspect sampled history' }).press('ArrowLeft');
         await pin(frame,'count','15');
         await pin(page,'count','0');
         await frame.locator('.inspect-value').filter({ hasText: 'History' }).waitFor();
@@ -307,7 +353,11 @@ async function foundations() {
         await frame.getByRole('button', { name: 'Live', exact:true }).click();
         await pin(frame,'count','1');
       }
-      await page.locator('#lab summary').click();
+      await page.locator('#lab .agent-task summary').click();
+      const prompt = page.locator('#lab .agent-task code');
+      await prompt.waitFor();
+      assert.ok((await prompt.innerText()).includes('/labs/' + slug + '/example.rb'));
+      await page.locator('#lab .lab-source summary').click();
       await page.locator('#lab code .line').first().waitFor();
       await fits(page);
       await page.close();
@@ -330,10 +380,37 @@ async function guides() {
   await page.locator('#pick-view').selectOption('inspect');
   assert.equal(await page.locator('.embed-pins input[name=a]').inputValue(), '255');
   await page.getByRole('button', { name:'Preview circuit' }).click();
-  await pin(await ready(page, 'alu'), 'cout', '1');
+  const alu = await ready(page, 'alu');
+  await pin(alu, 'cout', '1');
+  await alu.getByRole('button', { name: 'Edit probes' }).click();
+  await alu.getByRole('checkbox', { name: 'negative' }).check();
+  await alu.getByRole('button', { name: 'Apply' }).click();
+  await alu.locator('.schematic [data-signal=negative]').click();
+  await page.locator('#code-sample').filter({ hasText: 'probe="negative"' }).waitFor();
+  assert.match(await page.locator('#code-sample').innerText(), /probes="a,b,result,cout,overflow,negative"/);
+  assert.equal(await alu.locator('.waves [data-probe=active]').getAttribute('data-signal'), 'negative');
+  const expand = page.locator('[data-embed-config]').getByRole('button', { name: 'Expand circuit' });
+  await expand.press('Enter');
+  await page.getByRole('button', { name: 'Restore inline view' }).waitFor();
+  await page.waitForFunction(() => {
+    const host = document.querySelector('.embed-preview circt-widget');
+    return host.getBoundingClientRect().width >= 790;
+  });
+  const schematic = await alu.locator('.schematic').boundingBox();
+  const waveform = await alu.locator('.waves').boundingBox();
+  assert.ok(schematic.x + schematic.width <= waveform.x + 1);
+  await alu.getByLabel('Probe signal').press('Escape');
+  await expand.waitFor();
+  await page.waitForFunction(() => document.activeElement?.classList.contains('docs-circuit-expand'));
+  assert.equal(await alu.getByLabel('Probe signal').inputValue(), 'negative');
   await page.locator('#pick-format').selectOption('iframe');
   await page.locator('#code-sample').filter({ hasText: 'view=inspect' }).waitFor();
+  const iframe = page.frameLocator('.embed-preview iframe');
+  await iframe.locator('.schematic [data-signal=negative][data-probe=active]').waitFor();
+  await iframe.locator('.schematic [data-signal=overflow]').click();
+  await page.locator('#code-sample').filter({ hasText: 'probe=overflow' }).waitFor();
   await page.locator('#pick-code').selectOption('gameboy');
+  assert.doesNotMatch(await page.locator('#code-sample').innerText(), /negative|overflow/);
   await page.locator('#pick-preset').selectOption('stop');
   await page.locator('.embed-preview iframe[src*="preset=stop"]').waitFor();
   await page.frameLocator('.embed-preview iframe').locator('[data-action=step]').filter({ hasText:'+8 dots' }).waitFor();
@@ -364,10 +441,37 @@ async function simulator() {
   const page = await open('/simulator/');
   await page.locator('#simStatus').filter({ hasText: 'Cycle 0' }).waitFor();
   assert.equal(await page.locator('#runnerSelect').inputValue(), 'apple2');
+  await page.getByRole('tab', { name: 'Schematic' }).click();
+  const search = page.getByLabel('Find a signal or module', { exact: true });
+  await search.fill('pc_debug', { timeout: 60000 });
+  await search.press('Enter');
+  const pin = page.locator('.schematic-probe [data-value]');
+  await pin.getByText('0x0000', { exact: true }).waitFor();
+  await page.locator('.schematic-actions [data-trace]').click();
+  await page.locator('.schematic-actions [aria-pressed=true]').waitFor();
   await page.locator('#stepBtn').click();
-  await page.locator('#simStatus').filter({ hasText: /Cycle [1-9]/ }).waitFor();
+  await page.locator('#cycleCount').getByText('1', { exact: true }).waitFor();
+  await pin.getByText('0xFFFD', { exact: true }).waitFor();
   await screenshot(page, 'simulator');
+  await page.getByRole('tab', { name: 'Waveforms' }).click();
+  await page.locator('#vcdTab.active').waitFor();
+  await fits(page);
   await page.close();
+
+  // Serve the exact exercise under the Pages prefix, without injected
+  // isolation headers. The service worker must enable the Ruby runtime.
+  const editor = await open('/simulator/?example=half-adder', 1280, 880);
+  const source = editor.locator('#exerciseSource');
+  const results = editor.locator('#editorVerification');
+  await results.locator('[data-summary]').getByText('3 of 4 passed', { exact: true }).waitFor({ timeout: 60000 });
+  assert.equal(await editor.evaluate(() => crossOriginIsolated), true);
+  const design = await readFile('labs/agent/half_adder.rb', 'utf8');
+  assert.equal(await source.inputValue(), design);
+  await source.fill(design.replace('a | b', 'a ^ b'));
+  await editor.locator('#exerciseRun').click();
+  await results.locator('[data-summary]').getByText('4 of 4 passed', { exact: true }).waitFor({ timeout: 30000 });
+  await screenshot(editor, 'ruby-editor');
+  await editor.close();
 
   // The Game Boy links in the workspace and developer guides bypass the
   // default runner. Exercise that path under the real /simulator/ prefix.
@@ -403,7 +507,7 @@ try {
   await testSearch(browser, base);
   console.log('Documentation search, previews and article navigation passed.');
   await simulator();
-  console.log('Full simulator stepped the Apple II and restored Game Boy Level 1.');
+  console.log('Full simulator traced the Apple II reset vector, executed Ruby and restored Game Boy Level 1.');
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

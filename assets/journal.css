@@ -55,7 +55,8 @@
   background: #121c33; border-radius: 12px; overflow-x: auto;
 }
 .essay-body > figure { margin-block: 36px 44px }
-.essay-body figure circt-widget { max-width: 745px; margin-inline: auto; box-shadow: 0 16px 34px -25px #0e22443d }
+.essay-body > figure:has(> circt-widget) { width:min(1080px, calc(100vw - 2 * var(--gutter))); position:relative; left:50%; transform:translateX(-50%) }
+.essay-body figure circt-widget { max-width: 1080px; margin-inline: auto; box-shadow: 0 16px 34px -25px #0e22443d }
 .essay-body figcaption { margin: 16px auto 0; color: var(--muted); max-width: 685px; font-size: 15px; line-height: 1.6; text-wrap: pretty }
 .essay-body figure input[type=range] { accent-color: var(--blue) }
 .essay-body input:not([type=range]) { font: inherit }
@@ -100,9 +101,9 @@
 .essay-toc nav { display:grid; gap:8px; padding-top:15px }
 .essay-toc summary { cursor:pointer; font-weight:540; color:var(--blue) }
 .essay-toc a[aria-current] { color:var(--blue) }
-@media (min-width:1290px) {
+@media (min-width:1510px) {
   .article .essay { position:relative }
-  .essay-toc { position:absolute; top:0; bottom:0; right:calc(100% + 12px); width:min(calc(50vw - 490px),208px); margin:0 }
+  .essay-toc { position:absolute; top:0; bottom:0; right:calc(100% + 146px); width:min(calc(50vw - 621px),208px); margin:0 }
   .essay-toc details { position:sticky; top:45px }
   .essay-toc summary { list-style:none; font:530 12px/1.4 var(--mono); text-transform:uppercase; letter-spacing:.07em }
   .essay-toc nav { font-size:14px; line-height:1.42; gap:13px; padding-top:19px }
@@ -112,6 +113,8 @@
 .local-lab { margin-block:3.5rem; border-top:1px solid var(--line); padding-top:36px }
 .local-lab h2 { font-size:34px; margin-block:10px 16px }
 .local-lab p { font-size:17px; line-height:1.67 }
+.local-lab .lab-checkout { margin-top:14px; font-size:14px; color:var(--muted) }
+.local-lab .lab-checkout code { overflow-wrap:anywhere }
 .local-lab p .ico { width:15px; height:15px }
 .local-lab details { margin-top:16px; background:#eef0f5; border-radius:9px; overflow:hidden }
 .local-lab summary { padding:15px 18px; font-size:16px; font-weight:550; cursor:pointer }
@@ -171,3 +174,9 @@
   .next-story nav { flex-wrap:wrap }
   .next-story nav a:last-child { text-align:left }
 }
+
+.local-lab .agent-task { background:#f1f2f5 }
+.local-lab .agent-task pre { background:transparent!important; padding:16px 18px; font:450 13px/1.62 var(--mono); color:var(--ink); max-height:none }
+.local-lab .agent-task .code-header { border-top:1px solid var(--line) }
+.local-lab .agent-task .code-header a { font:500 13px Geist,sans-serif; text-decoration:none; display:inline-flex; align-items:center; gap:5px }
+.local-lab .agent-task .code-header .ico { width:15px }

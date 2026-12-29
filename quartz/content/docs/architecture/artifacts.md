@@ -6,7 +6,7 @@ tags:
   - artifacts
 ---
 
-Save the smallest artifact that preserves the next reader's job. A code reviewer can inspect the MLIR. A build worker can reopen bytecode. A simulation worker needs the compiled model and its manifest.
+Use MLIR text for code review, bytecode to resume compilation and the compiled model directory to run a simulation on a compatible worker. The directory includes a manifest that identifies the design, backend, toolchain and build options.
 
 | Artifact | Keep it for |
 | --- | --- |
@@ -17,7 +17,7 @@ Save the smallest artifact that preserves the next reader's job. A code reviewer
 | Model directory | Running a particular backend, target and ABI |
 | VCD trace | Reviewing a specific simulation and its stimulus |
 
-## Build once
+## Build and cache a simulation model
 
 Use the [native interpreter setup](../installation/dev-environment#add-native-simulation). Save the following as `build_model.rb` and run `bundle exec ruby build_model.rb`. It creates a cache under `build/models` and writes the path of the resulting directory to `invert.path`.
 
@@ -37,7 +37,7 @@ p model.manifest.fetch('ports')
 
 The manifest includes the top, port types, model ID, design fingerprint, profile, backend, target, tool versions, options, capabilities, ABI and artifact digests. `debug: true` additionally writes `sources.json`. Copy the **whole directory** to a compatible host. A file path on the build host is only a convenience for this local example.
 
-## Open it in another process
+## Load the cached model in a separate process
 
 Run `bundle exec ruby replay.rb` from the same directory. The plugin knows how to open its model. Pass build options when building, and leave them off when opening an existing model.
 
@@ -55,7 +55,7 @@ p model.origins('y')
 
 Only open trusted artifacts. The loader checks identities and digests to catch corruption and stale files. These checks do not establish who produced a native binary. A mismatch is an error. Rebuild from the pinned sources into a fresh cache directory and compare the manifests.
 
-## Find a signal's source
+## Resolve a signal to its Ruby source
 
 `design.debug_map.resolve('y')` returns source spans. The version 1 map ties operations, operands, typed results and origins to verified bytecode. One fused operation can have multiple origins. A map can survive saving the verified bytecode, while `design.fingerprint` also records the original compiler input. The older `design.source_map` describes elaborated modules and reuse.
 

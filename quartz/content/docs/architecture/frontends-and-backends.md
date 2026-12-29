@@ -6,7 +6,7 @@ tags:
   - simulation
 ---
 
-Choose a frontend for the **source** and a backend for **execution**. A design can be exported without opening a simulator. A prebuilt model can run without loading its original Ruby component class.
+A **frontend** translates input into a verified `CIRCT::Design`. A **backend** builds an executable model from that design. Switch frontends at the compiler boundary and reuse the same simulation and export APIs. A prebuilt model runs without loading the original Ruby component class.
 
 ## Accepted compiler inputs
 
@@ -18,9 +18,9 @@ Call `CIRCT.compile(input, frontend: name, top: 'Top')`. The frontend determines
 | `:mlir` | MLIR text or bytecode bytes | `circt/core`. Pass source `files:`, `provenance:` or verified `hints:` for mapping. |
 | `:verilog`, `:systemverilog` | Path to the source | `circt/core` and `circt-verilog`. Supply `tool_args:` or `out_dir:` for staged inspection. |
 | `:vhdl`, `:mixed` | VHDL or mixed source input | `circt/import` plus GHDL and the Verilog translator. Review the [mixed-source flow](../synthesis/legacy-ip-integration). |
-| [Your own name](./custom-frontends) | Application-specific object | Register an emitter on one `CIRCT::Compiler`. |
+| [Custom frontend](./custom-frontends) | Application-specific object | Register an emitter on one `CIRCT::Compiler`. |
 
-## Choose an execution path
+## Simulation targets
 
 | Workflow | When to choose it |
 | --- | --- |

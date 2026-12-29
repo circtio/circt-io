@@ -29,7 +29,7 @@ end
 
 The block form closes the runtime on success or failure. The library register uses the DSL's asynchronous reset default. The [synchronous example](../installation/first-circuit) would hold the old value through the last line of stimulus.
 
-## Understand each call
+## Session operations and clock phases
 
 | Session method | Effect |
 | --- | --- |

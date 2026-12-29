@@ -1,18 +1,19 @@
 ---
-title: "Tools and workflows"
+title: "Developer tools"
 tags:
   - tools
 ---
 
-Use a short loop while designing a part. Drive one failing vector, capture the edge where a value changes and trace it back to the Ruby declaration. When the test passes, keep the vector with the design.
+The CLI, Ruby test API and browser simulator operate on different stages of a design. Use a Ruby test to reproduce a failing input, a probe to identify the first incorrect signal and a compiled model to verify the fix across backends.
 
-| Task | Tool |
+| Task | Guide |
 | --- | --- |
-| Find a part, run a board or export a file | [Command-line reference](./cli) |
-| Pause on a signal or record a waveform | [Debugger, probes and VCD](./debugging) |
-| Draw one component or inspect a whole hierarchy | [Diagrams and visualizer](./diagrams) |
-| Share a live circuit or inspect sampled history | [Interactive embeds](./embedding) |
-| Package the simulator and Ruby terminal | [Desktop app](./desktop) |
-| Check a change across the compiler and runtimes | [Verification and conformance](./verification) |
+| Scope a patch to one component and verify the agent's output against a fixed test | [Circuit verification with coding agents](./coding-agents) |
+| Inspect a component, run a board or export Verilog | [Command-line reference](./cli) |
+| Pause on a signal change or record a waveform | [Debugging, probes and VCD](./debugging) |
+| Render a component hierarchy and trace a connection | [Diagrams and visualizer](./diagrams) |
+| Embed a compiled model and export samples as CSV | [Circuit embeds](./embedding) |
+| Package the simulator and Ruby terminal | [Desktop simulator](./desktop) |
+| Run scoped regression suites and compare backends in CI | [Verification and conformance](./verification) |
 
-For local programs, see [Ruby SDK entry points](../installation/ruby-sdk). For browser-only work, open the [board simulator](../simulation/browser-simulation) or [choose a system](../showcase/).
+The [Ruby SDK](../installation/ruby-sdk) lists package entry points for local programs. The [browser simulator](../simulation/browser-simulation) runs precompiled [system models](../showcase/).

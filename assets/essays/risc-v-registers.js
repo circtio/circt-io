@@ -24,7 +24,7 @@ const extended = Array.from({ length: 32 }, () => {
   return cell
 })
 
-function render({ lhs, debug_x10, reg_write_final, rd }) {
+function render({ lhs, debug_x10, reg_write_final, rd, imm }, ticks) {
   operand = lhs
   show('lhs', lhs)
   show('word', hex(lhs))
@@ -35,7 +35,9 @@ function render({ lhs, debug_x10, reg_write_final, rd }) {
     button.setAttribute('aria-pressed', String(!!level))
     button.textContent = level
   })
-  extended.forEach((cell, i) => cell.toggleAttribute('data-high', !!(lhs & (1 << (31 - i)))))
+  // The first ADDI is the only writer of x10. After the first edge the
+  // immediate decoder belongs to a different instruction.
+  const observed = ticks === 0 ? imm : debug_x10
+  extended.forEach((cell, i) => cell.toggleAttribute('data-high', !!(observed & (1 << (31 - i)))))
 }
-render({ lhs: -1, debug_x10: 0, reg_write_final: 1, rd: 10 })
-core.addEventListener('sample', ({ detail: { pins } }) => render(pins))
+core.addEventListener('sample', ({ detail: { pins, ticks } }) => render(pins, ticks))

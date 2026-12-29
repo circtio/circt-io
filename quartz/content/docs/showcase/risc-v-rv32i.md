@@ -6,11 +6,11 @@ tags:
   - ruby
 ---
 
-A single instruction bit can change whether a program prints Y or N. Begin with a comparator in the RV32 core, then follow its decision through the program counter and a memory-mapped serial port. The same system also exercises virtual memory and guest operating systems.
+The RV32 core uses the branch instruction’s `funct3` field to select a signed or unsigned comparison. A test program exposes the branch decision through a memory-mapped UART. The system model also supports address translation and guest operating systems.
 
 ## Signed and unsigned branches
 
-Two immediate loads put −1 and 1 in registers. The 32-bit pattern `$FFFFFFFF` represents either −1 or 4,294,967,295. Bit 13 changes the branch's function field from BLT to BLTU. The instruction at the skipped address overwrites Y with N.
+Two immediate loads put −1 and 1 in registers. The 32-bit pattern `$FFFFFFFF` represents either −1 or 4,294,967,295. Toggling bit 13 changes `BLT` to `BLTU`. The signed comparison branches and leaves `Y` in the output register. The unsigned comparison falls through to an instruction that overwrites `Y` with `N`.
 
 <div data-lab="riscv"></div>
 
@@ -38,7 +38,7 @@ The [five-stage core](https://github.com/circtio/circt-rb-examples/blob/main/gem
 
 <div data-lab="pipeline"></div>
 
-This lab drives the forwarding and hazard units directly. Try **Load-use**, **Redirect** and **Ignore x0**. Observe which inputs stay constant while `stall` changes. In the following Ruby test, the destination and consumer match throughout.
+Compare **Load-use**, **Redirect** and **Ignore x0** in the hazard unit trace. The Ruby test keeps the producer and consumer register numbers equal to isolate the conditions that assert `stall`.
 
 ```ruby
 require 'circt/examples/riscv'
@@ -56,7 +56,7 @@ end
 
 ## Follow a virtual store to the UART
 
-The supervisor program sets the machine return address, enters supervisor mode and enables Sv32. Its store uses a virtual address. Inspect the page-table reads, write permission, physical address and any trap before checking the serial byte. The UART is at physical address `$10000000`.
+The default program writes to the UART at physical address `$10000000` in machine mode. With Sv32 enabled, the supervisor program stores to virtual address `$1000`. A writable mapping translates that address to the UART and asserts `data_we`. A read-only mapping suppresses the write and raises a store page fault (`trap_cause = 15`). Use **Probe** to inspect `data_ptw_addr1` and `data_eff_perm_w` in **Trace**. Open **Tests** to verify all three cases.
 
 <div data-lab="riscv" data-preset="store"></div>
 

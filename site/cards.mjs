@@ -12,9 +12,9 @@ export async function renderCards(web, out, articles, series) {
     const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, reducedMotion: 'reduce' });
     await page.goto(base + '/blog/');
     const covers = [
-      { slug: 'site', topic: 'circt.io', title: 'Build hardware with code.', demo: 'gates' },
-      { slug: 'blog', topic: 'Engineering journal', title: 'Inside the hardware', demo: 'gameboy' },
-      ...series.map(({ id, demo, name }) => ({ slug: 'series-' + id, demo, title: name, topic: 'Engineering journal' })),
+      { slug: 'site', topic: 'circt.io', title: 'Hardware design for developers and agents', demo: 'gates' },
+      { slug: 'blog', topic: 'Engineering blog', title: 'Hardware design and simulation', demo: 'gameboy' },
+      ...series.map(({ id, demo, name }) => ({ slug: 'series-' + id, demo, title: name, topic: 'Engineering blog' })),
       ...articles.map(a => ({...a, demo: a.art}))
     ];
     await page.addStyleTag({ content: `

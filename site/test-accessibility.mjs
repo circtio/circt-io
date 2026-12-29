@@ -21,6 +21,10 @@ async function check(page, path, theme) {
   if (path.startsWith('/embed/')) await page.locator('#widget article').waitFor();
   if (theme) assert.equal(await page.locator('html').getAttribute('saved-theme'), theme, path);
   await page.addScriptTag({ path: axe });
+  await scan(page, path, theme);
+}
+
+async function scan(page, path, theme) {
   const violations = await page.evaluate(async () => {
     await document.fonts.ready;
     // Wait for Quartz to mark the current section and finish fading the
@@ -41,6 +45,74 @@ async function check(page, path, theme) {
     console.error(JSON.stringify(issue));
   }
   checked++;
+}
+
+// Default views do not include the selected rows, failed assertions or
+// measured test results. Run against actual CPU8 and Sv32 simulation data.
+async function checkDebugger(page, demo) {
+  const path = '/embed/v1/index.html?view=inspect&demo=' + demo;
+  await check(page, path);
+  const panel = page.locator('.inspection');
+  const button = name => panel.getByRole('button', { name, exact: true });
+  if (demo === 'cpu') {
+    await page.getByRole('button', { name: 'Edit probes' }).click();
+    await page.getByRole('checkbox', { name: 'alu__result', exact: true }).check();
+    await scan(page, path + '#probes');
+    await page.getByRole('button', { name: 'Apply' }).click();
+    await panel.getByRole('combobox').selectOption('mem_write_en');
+    const input = panel.getByRole('textbox');
+    await input.fill('1');
+    await button('Run until').click();
+    await panel.getByText('Live · clock 7', { exact: true }).waitFor();
+    await button('Mark').click();
+    await input.fill('0');
+    await button('Check').click();
+    await panel.getByText(/FAIL .*mem_write_en/).waitFor();
+  }
+  await button('Trace').press('Enter');
+  await panel.locator('.sample-trace [data-selected]').waitFor();
+  await scan(page, path + '#trace');
+  await button('Tests').press('Enter');
+  await panel.locator('[data-suite=passed]').waitFor();
+  await scan(page, path + '#tests');
+}
+
+async function checkSimulator(page) {
+  const path = '/simulator/';
+  await page.goto(base + path);
+  await page.locator('#simStatus').filter({ hasText: 'Cycle 0' }).waitFor({ state: 'attached', timeout: 45000 });
+  await page.addScriptTag({ path: axe });
+  for (const theme of ['Dark', 'Light']) {
+    const mobile = page.viewportSize().width < 540;
+    if (mobile) await page.locator('#sidebarToggleBtn').click();
+    await page.locator('#themeSelect').selectOption({ label: theme });
+    if (mobile) await page.keyboard.press('Escape');
+    const tabs = page.getByRole('tab');
+    assert.equal(await tabs.count(), 6);
+    for (const tab of await tabs.all()) {
+      const id = await tab.getAttribute('aria-controls');
+      await tab.click();
+      await page.locator('#' + id + '.active').waitFor();
+      if (id === 'componentGraphTab') {
+        const search = page.getByLabel('Find a signal or module', { exact: true });
+        await search.fill('pc_debug', { timeout: 60000 });
+        await search.press('Enter');
+        await page.locator('.schematic-probe [data-value]').waitFor();
+      }
+      await scan(page, path + '#' + id, theme);
+    }
+  }
+  const exercise = path + '?example=half-adder';
+  await page.goto(base + exercise);
+  const status = page.locator('#editorVerification [data-summary]');
+  await status.getByText('3 of 4 passed', { exact: true }).waitFor({ timeout: 60000 });
+  await page.addScriptTag({ path: axe });
+  await scan(page, exercise + '#failed');
+  const source = page.locator('#exerciseSource');
+  await source.fill((await source.inputValue()).replace('a | b', 'a ^ b'));
+  await page.locator('#exerciseRun').click();
+  await status.getByText('4 of 4 passed', { exact: true }).waitFor({ timeout: 30000 });
+  await scan(page, exercise + '#passed');
 }
 
 try {
@@ -90,6 +162,11 @@ try {
     if (full || width === 390) {
       const page = await browser.newPage(viewport);
       for (const path of site) await check(page, path);
+      await checkDebugger(page, 'cpu');
+      if (full) {
+        await checkDebugger(page, 'riscv&preset=store');
+        await checkSimulator(page);
+      }
       await page.close();
     }
   }

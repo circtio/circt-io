@@ -41,7 +41,7 @@ export const sharedPageComponents: SharedLayout = {
     links: {
       Home: "/",
       Docs: "/docs/",
-      Journal: "/blog/",
+      Blog: "/blog/",
       Simulator: "/simulator/",
       GitHub: "https://github.com/circtio",
       "X @circtai": "https://x.com/circtai",
@@ -55,7 +55,7 @@ const navigation = [
   Component.Search(),
   Component.Explorer({
     sortFn: explorerSortFn,
-    // The explorer is the documentation tree. Journal chapters and standalone
+    // The explorer is the documentation tree. Blog posts and standalone
     // references remain available from the shared search index.
     filterFn: (node) => node.slugSegment === "docs" || node.slug?.startsWith("docs/") === true,
   }),

@@ -8,7 +8,7 @@ tags:
 
 A dialect groups related operations. A pass transforms or checks those operations. For example, a pass can fold constant expressions or turn a procedural process into a register and a mux. The Ruby SDK targets the `hw-comb-seq-1` execution profile. A simulator can support that profile while imposing its own limits on memories, widths or clocks.
 
-## Know which layer you are looking at
+## Hardware dialects and execution profiles
 
 | Vocabulary | Role in this toolchain |
 | --- | --- |
@@ -22,9 +22,9 @@ A dialect groups related operations. A pass transforms or checks those operation
 
 The [SystemVerilog importer](../synthesis/legacy-ip-integration) can encounter processes, waits, procedural assignments and multiple drivers. The compiler normalizes supported signal operations, lowers processes when needed, canonicalizes expressions and resolves remaining signals by identity. Inspect `design.provenance` for passes recorded by an import. A normalized design should preserve meaningful state and connectivity.
 
-## Count what a module contains
+## Count operations per module
 
-After [compiler setup](../installation/dev-environment), run this with Bundler. The example prints an operation histogram for each definition, then asks the focused verifier to check the complete module text.
+After [compiler setup](../installation/dev-environment), run the Ruby script with Bundler. It prints an operation histogram for each definition, then verifies the complete module text.
 
 <!-- test:compiled -->
 ```ruby

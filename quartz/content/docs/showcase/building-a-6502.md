@@ -8,9 +8,9 @@ tags:
 
 The 6502 can jump to an address stored in memory. When the pointer ends at the last byte of a page, the original processor reads the high byte from the **start of the same page**. That single address distinguishes compatible behavior from a conventional 16-bit increment.
 
-## Run the indirect jump
+## Indirect JMP at a page boundary
 
-The program begins at `$8000`. Its bytes `6C FF 12` encode an indirect jump through `$12FF`. The target's low byte is `$56`. Which high byte reaches the program counter?
+The program begins at `$8000`. Its bytes `6C FF 12` encode an indirect jump through `$12FF`. The low byte of the target is `$56`. The second read wraps to `$1200`, which supplies `$78` as the high byte.
 
 <div data-lab="mos6502"></div>
 
@@ -40,11 +40,11 @@ require 'circt/examples/mos6502'
 end
 ```
 
-## Find the logic
+## CPU and harness interfaces
 
 The [CPU](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/cpu.rb) connects the instruction decoder, address generator, control unit, arithmetic unit and registers. The [harness](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/harness.rb) supplies `step` for an instruction, `clock_cycle` for bus timing, `read_mem` and `write_mem` for setup, and breakpoints for longer programs. Loading `pc` also prepares the opcode fetch. Compare destinations before comparing raw harness clock totals.
 
-The direct jump preset takes its target from the instruction bytes. Count how many memory reads disappear.
+The absolute JMP preset takes its target directly from the instruction bytes. Its trace omits both pointer reads.
 
 <div data-lab="mos6502" data-preset="absolute"></div>
 

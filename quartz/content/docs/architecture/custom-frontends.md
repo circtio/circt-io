@@ -8,9 +8,9 @@ tags:
 
 A frontend maps a source object to hardware. If a tool already supplies MLIR or compatible bytecode, pass the bytes directly to `frontend: :mlir`. A registered emitter is useful when your application has its own source types, validation or elaboration rules.
 
-## Accept a width as input
+## Register a parameterized inverter frontend
 
-Imagine a build service that accepts an integer and returns a circuit inverting a word of that width. Register the source type on a local compiler. A different caller's compiler remains unchanged.
+The emitter accepts an integer width and generates a word inverter. Register it on a local compiler to keep other compiler instances independent.
 
 <!-- test:compiled -->
 ```ruby
@@ -32,7 +32,7 @@ raise 'wrong pins' unless design.interface.map(&:width) == [6, 6]
 puts CIRCT::Codegen.verilog(design)
 ```
 
-Run this with `bundle exec ruby emitter.rb` after [compiler setup](../installation/dev-environment). The input is an integer during elaboration. The hardware input `a` remains a six-bit port. Try `0` as the width and check that the error appears before a backend is selected.
+Run this with `bundle exec ruby emitter.rb` after [compiler setup](../installation/dev-environment). The input is an integer during elaboration. The hardware input `a` remains a six-bit port. A width of `0` triggers validation before backend selection.
 
 ## Emitter contract
 

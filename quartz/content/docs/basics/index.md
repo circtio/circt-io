@@ -1,17 +1,17 @@
 ---
-title: "Ruby hardware basics"
+title: "Ruby hardware DSL"
 tags:
   - basics
   - ruby
 ---
 
-A Ruby testbench calls methods one at a time. A circuit describes wires that are all connected at once. The quickest way to tell those worlds apart is to ask when a value becomes known.
+Ruby evaluates the component definition during elaboration. The resulting logic evaluates whenever its inputs change. A testbench supplies input vectors and checks the outputs after each evaluation or clock edge.
 
-| If you know it… | Use | Example |
+| Task | API | Example |
 | --- | --- | --- |
-| While writing or generating the class | [Ruby and the DSL](./ruby-dsl-fundamentals) | Number of lanes in a datapath |
-| When inputs settle | [Signal expressions](./signals-and-types) | A carry or a branch decision |
-| When connecting blocks | [Ports and interfaces](./ports-and-interfaces) | Which component drives a bus |
-| After applying a test vector | [Checks and RSpec](./testing-with-rspec) | An expected output or failure message |
+| Generate a circuit | [Ruby DSL](./ruby-dsl-fundamentals) | Set the number of datapath lanes |
+| Compute a signal | [Signal expressions](./signals-and-types) | Derive an adder's carry bit |
+| Connect components | [Ports and interfaces](./ports-and-interfaces) | Map a child output to a bus |
+| Check a result | [Test vectors and RSpec](./testing-with-rspec) | Assert a pin value after a clock edge |
 
-Start with the [Ruby workspace](../installation/getting-started). Each example runs as a regular Ruby file. When you need a register, RAM or controller, see [Components](../components/).
+Run the examples from the [Ruby workspace](../installation/getting-started). The [component library](../components/) provides gates, registers, memory and controllers.

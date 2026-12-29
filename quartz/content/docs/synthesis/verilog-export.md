@@ -6,9 +6,9 @@ tags:
   - ruby
 ---
 
-A useful export has a stable top symbol, the expected pin widths and a test that runs against both sides of the handoff. The compiler can emit a hierarchy from a Ruby class, a loaded instance or an already verified design.
+The compiler emits a Verilog hierarchy from a Ruby class, an initialized instance or a verified design. Use a stable top name, check the port widths and run the same vectors on the original and exported modules.
 
-## Export a library part
+## Export a counter with the CLI
 
 From the [configured workspace](../installation/dev-environment), choose a fresh output directory and override the top name. The CLI accepts Verilog as the export language.
 
@@ -41,7 +41,7 @@ puts File.read(path)
 
 The test checks shape. Use all four pairs of input bits to verify the truth table. The [import guide](./legacy-ip-integration) demonstrates that second check.
 
-## Choose an API
+## Export APIs
 
 | Method | Use |
 | --- | --- |

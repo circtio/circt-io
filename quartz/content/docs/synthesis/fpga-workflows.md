@@ -8,9 +8,9 @@ tags:
 
 An FPGA toolchain consumes an HDL top, a target device and board constraints. The Ruby project can supply the tested top and its pin contract. The device tools map, place and route the logic, check timing and produce a bitstream.
 
-## Build an observable counter
+## Drive an LED from a counter bit
 
-A board's clock advances too quickly to watch an eight-bit counter by eye. Pick a high bit from a wider counter as the LED output. Keep the clock on its normal routing network. The small simulation below uses four bits so you can check a complete period in 16 edges. The build uses 24 bits.
+Connect the LED to the most significant bit of a 24-bit counter. This divides the output frequency while preserving the board’s clock routing. The simulation uses a four-bit counter to verify a full period in 16 edges.
 
 <!-- test:compiled -->
 ```ruby
@@ -51,7 +51,7 @@ p design.interface.map(&:to_h)
 
 Save this as `blink.rb` and run `bundle exec ruby blink.rb` after [compiler setup](../installation/dev-environment). The exported module has one input clock, one active-high synchronous reset and one LED output. For a 12 MHz input, bit 23 completes a period every 16,777,216 edges, about 1.40 seconds.
 
-## Hand the design to the board tools
+## Board constraints and synthesis
 
 1. Select the exact device, package and speed grade. Add `Blink.v` and choose `Blink` as the synthesis top.
 2. Constrain `clk` to the oscillator pin and actual clock period. A 12 MHz clock has an 83.33 ns period. Use the board's schematic to choose pins, bank voltages and I/O standards for reset and LED.
@@ -59,7 +59,7 @@ Save this as `blink.rb` and run `bundle exec ruby blink.rb` after [compiler setu
 4. Synthesize. Look for a 24-bit state path, an incrementer and the output connection. Review clock, unconstrained path, inferred memory and undriven pin warnings.
 5. Place and route. Check timing slack and the pin report before generating a bitstream for the selected board. Program the device with its vendor or open-source tools.
 
-## Debug a dark LED
+## Diagnose clock, reset and pin assignments
 
 A probe on a lower bit distinguishes a held reset from a slow counter. Verify that the oscillator reaches the expected input and that reset is released on an active edge. Compare the period against the actual board frequency. Running the Ruby test verifies the design logic only. Board constraints and timing still require the target toolchain.
 
