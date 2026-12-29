@@ -1,6 +1,8 @@
 # CIRCT profile artwork
 
-`brand/avatar.png` and `brand/header.png` are the two upload images. The four lines in `brand/profile.txt` give the handle, display name, bio and website. Use the separate `brand/preview/profile.png` to review the crops. It models a 600 px profile and a 360 px profile with a 26% avatar overlap. It is a local layout study.
+Upload the [1500 × 600 header](../../brand/header.png) at its default zoom and keep it centered. It fits the 540 × 216 mobile crop exactly. A centered 3:1 profile removes 50 px of background from the top and bottom. The headline, gates and output labels stay visible in both layouts.
+
+Use the [square avatar](../../brand/avatar.png) for the profile picture. The [preview](../../brand/preview/profile.png) shows a 600 × 200 desktop header and a 360 × 144 mobile header, each with an overlapping avatar 26% as wide as the profile. The [profile text](../../brand/profile.txt) contains the handle, display name, bio and website.
 
 ## Regenerate
 
@@ -11,7 +13,7 @@ node site/brand/render.mjs
 node site/brand/render.mjs --check
 ```
 
-Use `node site/brand/render.mjs --vectors /tmp/circt-art` to export standalone SVGs and the accompanying font license. The editable header template takes the same mark as the site. The avatar reverses the mark on a blue field with room for a circular crop.
+The renderer checks the mobile aspect ratio, the desktop crop and avatar clearance. Use `node site/brand/render.mjs --vectors /tmp/circt-art` to export standalone SVGs and the accompanying font license. The editable header template takes the same mark as the site. The avatar reverses the mark on a blue field with room for a circular crop.
 
 ## Circuit
 

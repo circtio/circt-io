@@ -72,6 +72,7 @@ if (full) {
 }
 await cp(fromWeb('dist/embed/v1'), join(out, 'embed/v1'), { recursive: true });
 await cp('assets', join(out, 'assets'), { recursive: true });
+await cp('brand', join(out, 'brand'), { recursive: true });
 await write('css/reference.css', await read('css/reference.css'));
 const references = await referencePages();
 for (const { path, title, description, content, extras } of references) {

@@ -29,7 +29,8 @@ export function composePreview({ header, avatar, profile }) {
     h2 {margin:25px 0 15px;font:570 14px/1 "Geist Mono";color:#374665}
     article {--bg:white;background:var(--bg);border-radius:14px;overflow:hidden;box-shadow:0 0 0 1px #d9dfe8}
     img {display:block}
-    .banner {width:100%;aspect-ratio:3}
+    .banner {width:100%;aspect-ratio:3/1;object-fit:cover;object-position:center}
+    .mobile .banner {aspect-ratio:5/2}
     .avatar {position:relative;width:26%;margin:-13% 0 0 3%;border:4px solid var(--bg);border-radius:50%}
     .body {padding:14px 18px 20px}
     strong {display:block;font:730 21px/1.2 Geist;letter-spacing:-.6px}
@@ -47,9 +48,9 @@ export function composePreview({ header, avatar, profile }) {
   <main>
     <header><h1>Profile preview</h1><span>${handle}</span></header>
     <div class="crops">
-      ${card('Desktop · 600 px', 'desktop')}
+      ${card('Desktop · 600 × 200 · 3:1', 'desktop')}
       <div>
-        ${card('Mobile · 360 px', 'mobile')}
+        ${card('Mobile · 360 × 144 · 5:2', 'mobile')}
         <aside>${[56,40,24].map(size => `<img src="${avatar}" width="${size}" alt="">${size} px`).join('')}</aside>
       </div>
     </div>

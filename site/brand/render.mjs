@@ -45,12 +45,37 @@ assert.equal(profile[0], '@circtai');
 assert.ok(profile[2].length <= 160);
 
 const browser = await chromium.launch();
+async function checkHeader(page, width, height) {
+  // The mobile editor shows a 540 × 216 window. A 3:1 input loses
+  // 54 pixels on each side there when it is fitted to the height.
+  assert.equal(width * 216 / height, 540, 'Fit the mobile crop without zooming');
+  const bounds = await page.evaluate(() => ['wordmark', 'circuit', 'signals'].map(id => {
+    const { left, right, top, bottom } = document.getElementById(id).getBoundingClientRect();
+    return { id, left, right, top, bottom };
+  }));
+  for (const ratio of [5 / 2, 3]) {
+    const trim = (height - width / ratio) / 2;
+    const avatarTop = height - trim - width * 0.13;
+    for (const { id, left, right, top, bottom } of bounds) {
+      assert.ok(left >= 90 && right <= width - 90, id + ' needs space on both sides');
+      assert.ok(top >= trim + 30 && bottom <= height - trim - 30, id + ' clipped by profile crop');
+      assert.ok(left >= width * 0.29 || bottom < avatarTop, id + ' covered by avatar');
+    }
+  }
+}
+
 async function render(name, width, height, content) {
   const page = await browser.newPage({ viewport: { width, height }, offline: true });
   await page.setContent(`<!doctype html><style>body{margin:0}svg{display:block}</style>${content}`);
   await page.evaluate(() => document.fonts.ready);
   assert.ok(await page.evaluate(() => [...document.fonts].every(f => f.status === 'loaded')));
   assert.ok(await page.evaluate(() => document.body.scrollHeight <= innerHeight && document.body.scrollWidth <= innerWidth));
+  if (name === 'header') await checkHeader(page, width, height);
+  if (name === 'preview/profile') {
+    assert.deepEqual(await page.locator('.banner').evaluateAll(images =>
+      images.map(img => [img.clientWidth, img.clientHeight, getComputedStyle(img).objectFit])
+    ), [[600, 200, 'cover'], [360, 144, 'cover']]);
+  }
   const png = await page.screenshot({ type: 'png' });
   await page.close();
   assert.equal(png.readUInt32BE(16), width);
@@ -69,7 +94,7 @@ async function render(name, width, height, content) {
 
 try {
   const images = {
-    header: await render('header', 1500, 500, header),
+    header: await render('header', 1500, 600, header),
     avatar: await render('avatar', 1024, 1024, avatar)
   };
   const preview = composePreview({ ...images, profile });

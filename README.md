@@ -142,5 +142,6 @@ addresses. The Markdown documentation lives under
 before the site build adds the current navigation, articles and search data.
 
 The [profile artwork](site/brand/README.md) uses the same typefaces,
-mark and half-adder as the home page. `node site/brand/render.mjs`
-renders the profile images locally and never contacts a social account.
+mark and half-adder as the home page. Get the [header](https://circt.io/brand/header.png),
+[avatar](https://circt.io/brand/avatar.png) or [crop preview](https://circt.io/brand/preview/profile.png).
+`node site/brand/render.mjs` renders the profile images locally and checks both crops.
