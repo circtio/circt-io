@@ -121,6 +121,17 @@ export async function publishLab(article, body, write, catalog, probes, diagram)
         [...(table.match(/<thead>(.*?)<\/thead>/s)?.[1] ?? '').matchAll(/<th\b[^>]*>(.*?)<\/th>/gs)]
           .map(m => m[1]).join(', ');
       const name = ['Table ' + ++tableCount, caption.replace(/<[^>]*>/g, '').trim()].filter(Boolean).join(' · ');
+      // A bare number is ambiguous outside its column. Use the simulator's
+      // actual time unit or stimulus label for each interactive table cell.
+      table = table.replaceAll(/<button\b[^>]*data-target="machine"[^>]*>/g, button => {
+        const control = button.match(/data-control="([^"]+)"/)?.[1];
+        const value = button.match(/data-value="([^"]+)"/)?.[1];
+        const action = control === 'seek' ? 'Inspect ' + program.unit :
+          program.inputs.find(input => input.name === control)?.label;
+        if (!action || !value) throw new Error('Unknown table control in ' + slug);
+        const description = escape(action + ' ' + value);
+        return button.replace('<button ', `<button aria-label="${description}" title="${description}" `);
+      });
       return `<div class="table-wrap" role="region" aria-label="${escape(name)}">${table}</div>`;
     })
     .replaceAll(/<pre><code>([^<]+)<\/code><\/pre>/g, (_, source) =>

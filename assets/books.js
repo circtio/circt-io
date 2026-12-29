@@ -141,6 +141,15 @@ if (back) {
 const checks = document.querySelector('.checkpoint-checks');
 if (checks) {
   const machine = document.getElementById('machine');
+  const cells = document.querySelectorAll('.essay-body td button[data-target="machine"]');
+  if (cells.length) machine.addEventListener('inspect', ({ detail }) => {
+    for (const cell of cells) {
+      const { control, value } = cell.dataset;
+      const observed = control === 'seek' ? detail.ticks : detail.pins[control];
+      if (observed === Number(value)) cell.setAttribute('aria-current', 'true');
+      else cell.removeAttribute('aria-current');
+    }
+  });
   // The 6502 trace pairs each completed bus transaction with the registers
   // after its edge. The reset sample precedes the first such transaction.
   const note = document.querySelector('.cursor-note');

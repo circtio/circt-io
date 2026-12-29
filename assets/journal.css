@@ -244,6 +244,16 @@
   color:#113fab; background:#e5edff; border-radius:4px; padding:1px .32em; box-decoration-break:clone; -webkit-box-decoration-break:clone
 }
 .essay-body :is(p,li) button[data-target]:hover { background:#d3e1ff; text-decoration:underline }
+.essay-body td button[data-target] {
+  min-height:32px; min-width:36px; border:1px solid #bdcef6; padding:3px 8px; border-radius:5px;
+  background:#edf3ff; color:#103eae; font:530 14px/1.4 var(--mono); white-space:nowrap
+}
+.essay-body td button[data-target]:hover { background:#dce8ff; border-color:var(--blue) }
+.essay-body td button[data-target][aria-current] { background:#1544c6; border-color:#1544c6; color:#fff }
+.essay-body tr:has(td button[data-target][aria-current]) { background:#f3f7ff }
+@media (pointer:coarse) {
+  .essay-body td button[data-target] { min-width:44px; min-height:44px }
+}
 .essay-body :is(p,li) output { font:560 .875em var(--mono); color:#075e4a }
 .essay-body .cursor-note { padding-left:16px; border-left:2px solid #24856f; color:#293248; font-size:16px }
 .essay-body .cursor-note > span { display:block; margin-bottom:3px; color:#075e4a; font:520 13px/1.6 var(--mono) }

@@ -167,9 +167,15 @@ async function chapter(page, article, program, width) {
     await frame.getByRole('button', { name: 'Waveforms', exact: true }).click();
     // Experiments can switch to another workload before the next seek.
     // Follow the controls in the order they appear, then restore the book.
-    for (const action of await page.locator('.essay-body p button[data-target=machine]').all()) {
+    for (const action of await page.locator('.essay-body :is(p,li,td) button[data-target=machine]').all()) {
       const command = await action.getAttribute('data-control');
       const value = await action.getAttribute('data-value');
+      const inTable = await action.evaluate(el => !!el.closest('td'));
+      if (inTable) {
+        assert.ok((await action.getAttribute('aria-label'))?.includes(value), label + ' table control ' + value);
+        const rect = await action.boundingBox();
+        assert.ok(rect.width >= 24 && rect.height >= 24, label + ' small table target');
+      }
       await unit.evaluate(el => {
         el.newSample = null;
         el.addEventListener('sample', event => { el.newSample = event.detail; }, { once: true });
@@ -184,6 +190,7 @@ async function chapter(page, article, program, width) {
           assert.equal(await unit.evaluate((el, key) => el.newSample.pins[key], command), Number(value), label + ' ' + command);
         }
       }
+      if (inTable) await action.and(page.locator('[aria-current=true]')).waitFor();
     }
     await checks.locator('[data-action=restore]').click();
     await live(point.tick);
