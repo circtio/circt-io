@@ -1,0 +1,64 @@
+<p>A zero in the accumulator after a device read is a weak diagnostic. The device could be idle, the wrong slot could be selected, or the fixture could be missing its ROM. To separate those possibilities, run a program that saves each response in RAM. Then drive the device independently with inputs whose expected values are known.</p>
+
+<h2>Redirect the echo loop after B</h2>
+
+<p>The I/O diagnostic copies the echo program and changes one branch operand. At <code>$0213</code> the original branch went back sixteen bytes when X differed from forty. The new displacement is five. Starting from <code>$0215</code>, that reaches <code>$021A</code>, just past the original program. The first character still wraps the cursor because X equals forty. The second advances X to one and takes the new branch.</p>
+
+{{program:L18-L32}}
+
+<p>The diagnostic uses three bytes starting at <code>$0300</code>. They lie outside the program and the first text page. The first records a game input, the second a slot ROM read, and the third a disk data read. The final jump returns to itself so the CPU keeps executing without changing the results. The browser’s observation window ends at tick 2200.</p>
+
+{{machine}}
+
+<p class="cursor-note"><span>Cursor · tick {{read:ticks}}</span> The address bus reads {{read:addr:4}} and the speaker latch is {{read:speaker}}. Find the tick where the latch changes and inspect the write enable ({{read:we}}) on either side.</p>
+
+<h2>Begin with a controllable input</h2>
+
+<p><button type="button" data-control="seek" data-value="1628">Inspect the access to $C060</button>. The board takes the three lowest address bits as a selector into an eight-bit game input. It places the selected bit at position seven and fills the lower positions with zeros. When game input 0 is high, A receives <code>$80</code>. <button type="button" data-control="seek" data-value="1690">Read $0300 after the store</button> and switch <strong>Game input 0</strong> between high and low. The stored value changes between <code>$80</code> and zero with no change to the instruction bytes.</p>
+
+<p>This input has a useful property in common with the keyboard. The same branch-on-sign instruction could test it. Other ports are strobes. The Ruby experiment issues <code>BIT $C040</code> and <code>BIT $C070</code> and observes the board’s <code>stb</code> and <code>pdl_strobe</code> outputs in order. It also drives the external peripheral input to <code>$5A</code> and reads <code>$C800</code>, where no dedicated device overrides that byte.</p>
+
+{{source:circt-rb-examples/gems/circt-apple2/lib/circt/examples/apple2/hdl/apple2.rb#L348-L361}}
+
+<h2>Measure a pulse with two accesses</h2>
+
+<p>The <code>$C03x</code> range sets up a toggle request sampled on the board’s derived clock. A register remembers the speaker level. Each qualified request replaces that level with its complement. Holding a one on the data bus is unnecessary because the write data is irrelevant to this operation. The selected address and the timing of the accesses determine the output.</p>
+
+{{source:circt-rb-examples/gems/circt-apple2/lib/circt/examples/apple2/hdl/audio_pwm.rb#L84-L97}}
+
+<p>The first <code>$C030</code> window begins at tick 1740. <button type="button" data-control="seek" data-value="1747">Measure the rising edge</button> and <button type="button" data-control="seek" data-value="2141">measure the falling edge</button>. The output stays high for 394 master periods, about 27.5 microseconds. The Ruby run reports ticks 1748 and 2142, preserving the same interval with a one-tick sampling difference. The board uses the simple toggle component in this source file. The separate pulse-width modulator is outside this signal path.</p>
+
+<h2>Decode slot 6 twice</h2>
+
+<p>Each expansion slot has a small control window and a separate ROM window. The decoder generates two eight-bit outputs with one active bit for the selected slot. In the I/O range, bits 6 through 4 choose the slot. In the ROM range, bits 10 through 8 choose it. Slot 6 means the select value is <code>1 &lt;&lt; 6</code>, or <code>$40</code>, on the appropriate output.</p>
+
+{{source:circt-rb-examples/gems/circt-apple2/lib/circt/examples/apple2/hdl/apple2.rb#L383-L387}}
+
+<table>
+  <caption>Slot 6 operations after the first speaker transition</caption>
+  <thead><tr><th scope="col">Browser tick</th><th scope="col">Address</th><th scope="col">Select in Ruby</th><th scope="col">Effect</th></tr></thead>
+  <tbody>
+    <tr><td><button type="button" data-control="seek" data-value="1796">1796</button></td><td>$C600</td><td>io_select = $40</td><td>Read byte zero of the slot ROM.</td></tr>
+    <tr><td><button type="button" data-control="seek" data-value="1910">1910</button></td><td>$C0E9</td><td>device_select = $40</td><td>Request motor on.</td></tr>
+    <tr><td><button type="button" data-control="seek" data-value="1966">1966</button></td><td>$C0EC</td><td>device_select = $40</td><td>Read the controller’s data port.</td></tr>
+    <tr><td><button type="button" data-control="seek" data-value="2078">2078</button></td><td>$C0E8</td><td>device_select = $40</td><td>Request motor off.</td></tr>
+  </tbody>
+</table>
+
+<p>In the browser neither a slot ROM image nor a track image has been installed. Both result bytes read zero. The waveform shows the CPU transactions, and the board-level Ruby test checks the two select lines and the motor transitions. To prove data can actually travel through the controller, the next experiment supplies recognizable bytes.</p>
+
+<h2>Drive the Disk II controller directly</h2>
+
+<p>The controller runs one process on the master clock. It remembers the preceding level of the derived 2 MHz clock. A low-to-high transition qualifies an operation using the previously sampled address, phase and device select. The lab drives the address while the derived clock is low, pulses the master clock, reads the data, then raises the derived clock and pulses the master again. Presenting the address only at the rising transition would select the previous operation.</p>
+
+{{source:circt-rb-examples/gems/circt-apple2/lib/circt/examples/apple2/hdl/disk_ii.rb#L133-L144}}
+
+<p>The reset phase is 70. The track number takes bits seven through two, so the head begins on track 17. The model stores 35 tracks of 6656 preformatted bytes each. Put <code>$D5 $AA $96</code> at the start of track 17 and a separate two-byte pattern in the slot ROM. A read of <code>$C601</code> should return the second ROM byte. Then turn on drive one and select drive two. The active output should move between the drives.</p>
+
+<p>Five consecutive accesses to the data port yield <code>$D5 $00 $AA $00 $96</code>. The low bit of the track position qualifies the output. Even positions select track data and odd positions return zero. The remaining bits address a byte. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/disk_ii.rb#L177-L192">position counter</a> advances on a qualified data access or when its independent six-bit delay expires. The advance logic does not require the motor-active signal. A correct stream by itself would therefore fail to detect a broken motor command.</p>
+
+{{source:circt-rb-examples/gems/circt-apple2/lib/circt/examples/apple2/hdl/disk_ii.rb#L281-L297}}
+
+{{lab}}
+
+<p>These tests cover slot decode, a ROM lookup, drive control and a short sequence of preformatted track bytes. Booting a disk would additionally require firmware, a disk image and a software path that interprets a longer stream. For our final program the useful new primitive is smaller. A single address access can signal a row change on the speaker pin.</p>

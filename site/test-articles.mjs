@@ -1,263 +1,263 @@
 import assert from 'node:assert/strict';
-
-const button = (root, name) => root.getByRole('button', { name, exact: true });
-
-// The worker and the host page paint separately. Wait for each visible value
-// at its own location, including when the same number appears in the prose.
-function shows(root, selector, text) {
-  return root.locator(selector).and(root.getByText(text, { exact: true })).waitFor();
-}
-
-async function appleII(page, frame) {
-  await shows(frame, '[data-pin=addr]', '$0427');
-  await button(page, 'take one step').tap();
-  await shows(frame, '[data-pin=line]', 'Line 9 · Column 1');
-  await shows(page, '[data-a2-result]', 'Line 9, column 1');
-
-  await button(page, 'go to $0477').tap();
-  await shows(frame, '[data-pin=addr]', '$0477');
-  await button(page, 'step once').tap();
-  await shows(frame, '[data-pin=addr]', '$0478');
-  await shows(frame, '[data-pin=line]', 'No visible cell');
-  await shows(page, '[data-a2-result]', 'No visible cell');
-
-  // Crossing a page boundary changes the operand of STA in memory.
-  await page.locator('[data-a2-jump="1279"]').tap();
-  await shows(frame, '[data-register=X]', '$FF');
-  await button(page, 'step the CPU').press('Enter');
-  await shows(frame, '[data-pin=addr]', '$0500');
-  await shows(page, '[data-pin=baseHigh]', '$05');
-  assert.equal(await page.locator('[data-pin=x]').innerText(), '$00');
-}
-
-async function mos6502(page, frame) {
-  const step = button(page, 'Step');
-  // Predictions are available before the CPU reads either pointer byte.
-  await shows(page, '[data-mos-expected]', '$7856');
-  await shows(page, '[data-mos-first]', '—');
-  await step.tap();
-  await shows(frame, '[data-pin=addr]', '$12FF');
-  await shows(page, '[data-mos-first]', '$12FF');
-  await shows(page, '[data-mos-low]', '$56');
-  await shows(page, '[data-mos-next]', '—');
-  await step.press('Enter');
-  await shows(frame, '[data-pin=addr]', '$1200');
-  await shows(page, '[data-mos-next]', '$1200');
-  await shows(page, '[data-mos-high]', '$78');
-  await shows(page, '[data-mos-actual]', '—');
-  await button(page, 'one last step').tap();
-  await shows(frame, '[data-pin=pc]', '$7856');
-  await shows(page, '[data-mos-linear]', '$9A56');
-  await shows(page, '[data-mos-actual]', '$7856');
-
-  const high = frame.locator('input[data-control=m1200]');
-  await high.fill('9A');
-  await high.press('Enter');
-  await shows(frame, '[data-pin=pc]', '$9A56');
-  await shows(page, '[data-mos-actual]', '$9A56');
-  await shows(page, '[data-mos-next]', '$1200');
-  await button(page, '$12FE').tap();
-  await shows(page, '[data-mos-next]', '$12FF');
-  await shows(frame, '[data-pin=pc]', '$5634');
-  await button(page, 'Restore the $12FF example').tap();
-  await button(page, 'write $78 to $1300').tap();
-  await shows(page, '[data-mos-linear]', '$7856');
-  // Identical target bytes can conceal a wrong read address.
-  await shows(page, '[data-mos-actual]', '$7856');
-  await shows(page, '[data-mos-next]', '$1200');
-  await button(page, 'change $1200 to $79').tap();
-  await shows(frame, '[data-pin=pc]', '$7956');
-  await shows(page, '[data-mos-high]', '$79');
-  await shows(page, '[data-mos-actual]', '$7956');
-  await button(page, 'Rewind lookup').tap();
-  await shows(page, '[data-mos-next]', '—');
-  await shows(page, '[data-mos-actual]', '—');
-  await button(page, 'Finish jump').tap();
-  await shows(page, '[data-mos-actual]', '$7956');
-  await button(page, 'Restore the original bytes').tap();
-  await shows(frame, '[data-pin=pc]', '$7856');
-  await shows(page, '[data-mos-linear]', '$9A56');
-}
-
-async function cpu8(page, frame) {
-  const step = button(page, 'Step');
-  for (let i = 0; i < 4; i++) await step.tap();
-  await shows(frame, '[data-register=ACC]', '$08');
-  assert.equal(await frame.locator('[data-register="$0F"]').innerText(), '$00');
-  await button(page, 'one more step').tap();
-  await shows(frame, '[data-register="$0F"]', '$08');
-
-  await button(page, '253').tap();
-  await shows(frame, '[data-register=PC]', '$20');
-  for (let i = 0; i < 4; i++) await step.press('Enter');
-  await shows(frame, '[data-register=PC]', '$26');
-  await shows(frame, '[data-register=Z]', '1');
-  assert.equal(await frame.locator('[data-register=ACC]').innerText(), '$00');
-
-  await button(page, '253 + 3').tap();
-  const clock = page.getByRole('slider', { name: 'Inspect a CPU8 clock' });
-  await shows(page, '[data-clock]', 'Clock 14');
-  await clock.press('ArrowRight');
-  await clock.press('ArrowRight');
-  await shows(page, '[data-clock]', 'Clock 16');
-  assert.match(await page.locator('[data-registers]').innerText(), /ACC \$00.*Z 1/);
-  await clock.press('ArrowRight');
-  await clock.press('ArrowRight');
-  await shows(page, '[data-bus]', 'Write $0F');
-  await shows(page, '[data-pin=mem_write_en]', '1');
-  await shows(page, '[data-pin=mem_data_out]', '$00');
-
-  // Program values outside both presets must propagate to the trace.
-  for (const [name, value, operand] of [['First byte', '91', '#$5B'], ['Second byte', '37', '#$25']]) {
-    const input = frame.getByRole('spinbutton', { name });
-    await input.fill(value);
-    await input.press('Tab');
-    await frame.getByText(operand, { exact: true }).waitFor({ state: 'attached' });
-  }
-  await shows(page, '[data-clock]', 'Clock 0');
-  await button(page, 'Run to halt').tap();
-  await shows(page, '[data-clock]', 'Clock 21');
-  await shows(frame, '[data-register="$0F"]', '$80');
-  assert.match(await page.locator('[data-registers]').innerText(), /ACC \$80.*\[\$0E\] \$5B.*\[\$0F\] \$80/);
-
-  // Rewinding to the request must remove the committed byte from RAM.
-  for (let i = 0; i < 3; i++) await clock.press('ArrowLeft');
-  await shows(page, '[data-clock]', 'Clock 18');
-  await shows(page, '[data-bus]', 'Write $0F');
-  await shows(page, '[data-pin=mem_data_out]', '$80');
-  await shows(frame, '[data-register="$0F"]', '$00');
-  await button(page, 'Next clock').tap();
-  await shows(page, '[data-clock]', 'Clock 19');
-  await shows(page, '[data-pin=mem_write_en]', '0');
-  await shows(frame, '[data-register="$0F"]', '$80');
-}
-
-async function riscV(page, frame) {
-  await shows(frame, '.rv-decision b', 'Taken → +14');
-  await button(page, 'Flip bit 13, unsigned comparison').tap();
-  await shows(frame, '.rv-decision b', 'Fall through → +10');
-  await shows(page, '[data-rv=op]', 'BLTU');
-  assert.deepEqual(await page.locator('[data-rv=next]').allTextContents(), ['0x80000010', '0x80000010']);
-
-  await button(page, 'unsigned path').tap();
-  await shows(page, '[data-rv=byte]', '0x4e');
-  assert.equal(await page.locator('[data-rv=we]').innerText(), '1');
-  assert.equal(await page.locator('dd[data-rv=serial]').innerText(), '—');
-  await button(page, 'Advance one edge').tap();
-  await shows(frame, '[data-pin=uart]', 'N');
-  await shows(page, 'dd[data-rv=serial]', 'N');
-  await button(page, 'Run signed').tap();
-  await shows(frame, '[data-pin=uart]', 'Y');
-  await shows(page, 'dd[data-rv=serial]', 'Y');
-}
-
-async function gameBoy(page, frame) {
-  await shows(frame, '[data-pin=frame]', '801');
-  await frame.locator('canvas').focus();
-  await page.keyboard.down('ArrowRight');
-  try {
-    await frame.locator('canvas[data-buttons="1"]').waitFor();
-    await frame.getByText('801', { exact: true }).waitFor({ state: 'hidden' });
-  } finally {
-    await page.keyboard.up('ArrowRight');
-  }
-  await frame.locator('canvas[data-buttons="0"]').waitFor();
-  await button(page, 'Pause').tap();
-  await button(frame, 'Play').waitFor();
-  await button(page, 'rewind to Level 1').tap();
-  await shows(frame, '[data-pin=frame]', '801');
-  await button(frame, 'Frame').tap();
-  await shows(frame, '[data-pin=frame]', '802');
-
-  await button(page, '+6').tap();
-  await shows(page, '[data-total]', '338 different pixels');
-  await page.getByRole('slider', { name: /Frames since restore/ }).press('ArrowRight');
-  await shows(page, '[data-total]', '458 different pixels');
-  assert.equal(await page.locator('[data-upper]').innerText(), '120');
-  await shows(page, '[data-progress]', '31 of 31 frame pairs');
-
-  // Capture the worker's second run independently of the article renderer.
-  // Compare every pixel in all three canvases against the incoming LCDs.
-  const frames = await page.evaluateHandle(() => {
-    const pairs = new Map();
-    const board = document.querySelector('#machine');
-    function receive({ detail }) {
-      pairs.set(detail.offset, detail);
-      if (pairs.size === 31) board.removeEventListener('frames', receive);
-    }
-    board.addEventListener('frames', receive);
-    return pairs;
-  });
-  await button(page, 'Run again').tap();
-  await shows(page, '[data-progress]', '31 of 31 frame pairs');
-  const totals = await frames.evaluate(pairs => {
-    const panel = document.querySelector('.gb-difference');
-    const slider = panel.querySelector('input');
-    const pixels = name => {
-      const canvas = panel.querySelector('[data-lcd="' + name + '"]');
-      return new Uint32Array(canvas.getContext('2d').getImageData(0, 0, 160, 144).data.buffer);
-    };
-    let background;
-    return Array.from({ length: 31 }, (_, offset) => {
-      const { neutral, right, frame } = pairs.get(offset);
-      if (frame !== 801 + offset) throw new Error('Incorrect Game Boy frame at +' + offset);
-      slider.valueAsNumber = offset;
-      slider.dispatchEvent(new Event('input'));
-      const a = pixels('neutral'), b = pixels('right'), diff = pixels('diff');
-      if (offset === 0) background = diff[0];
-      const counts = [0, 0];
-      for (let i = 0; i < 160 * 144; i++) {
-        const changed = neutral[i] !== right[i];
-        if ((a[i] !== b[i]) !== changed || (diff[i] !== background) !== changed) {
-          throw new Error('Game Boy LCD mismatch at frame ' + frame + ', pixel ' + i);
-        }
-        if (changed) counts[i < 160 * 120 ? 0 : 1]++;
-      }
-      if (Number(panel.querySelector('[data-upper]').textContent) !== counts[0] ||
-          Number(panel.querySelector('[data-lower]').textContent) !== counts[1]) {
-        throw new Error('Incorrect region totals at frame ' + frame);
-      }
-      return counts;
-    });
-  });
-  await frames.dispose();
-  assert.deepEqual(totals[0], [0, 0]);
-  assert.deepEqual(totals[6], [0, 338]);
-  assert.deepEqual(totals[7], [120, 338]);
-  await shows(frame, '[data-pin=frame]', '802');
-}
+import { articles, series, seriesURL, articleURL } from './articles.mjs';
 
 async function fits(root, label) {
-  const [width, content] = await root.locator('html').evaluate(async html => {
-    await document.fonts.ready;
-    return [html.clientWidth, html.scrollWidth];
-  });
-  assert.ok(content <= width + 1, label + ' scrolls horizontally (' + content + 'px in ' + width + 'px)');
+  const overflow = await root.locator('body').evaluate(body =>
+    body.ownerDocument.documentElement.scrollWidth - body.ownerDocument.defaultView.innerWidth);
+  assert.ok(overflow <= 1, label + ' overflows by ' + overflow + 'px');
 }
 
-export async function testArticles(browser, baseURL) {
-  const page = await browser.newPage({
-    viewport: { width: 320, height: 750 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce'
-  });
-  page.setDefaultTimeout(10_000);
-  page.setDefaultNavigationTimeout(30_000);
-  const errors = [];
-  page.on('pageerror', error => errors.push(error.stack || error.message));
-  try {
-    for (const [slug, test] of Object.entries({ 'apple-ii': appleII, cpu8, 'mos-6502': mos6502, 'risc-v': riscV, 'game-boy': gameBoy })) {
-      const url = new URL('/blog/' + slug + '/', baseURL);
-      const response = await page.goto(url.href);
-      assert.equal(response?.status(), 200, url.href);
-      await page.locator('circt-widget').scrollIntoViewIfNeeded();
-      const frame = page.frameLocator('circt-widget iframe');
-      await frame.locator('#widget[aria-busy=false]').waitFor();
-      assert.deepEqual(await frame.getByRole('alert').allInnerTexts(), [], slug);
-      await test(page, frame);
-      await fits(page, slug);
-      await fits(frame, slug + ' simulator');
-      assert.deepEqual(errors, [], slug + ' page errors');
+// Compare the numbers in the manuscript with the worker trace. Moving a
+// cursor may change the prose, but it must never move the live assertions.
+async function checkReadings(unit, history, label) {
+  const mos = await unit.getAttribute('demo') === 'mos6502';
+  for (const index of [0, -1]) {
+    const values = await unit.evaluate((el, i) => new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error('No cursor response in ' + location.pathname)), 10000);
+      function inspect({ detail }) {
+        if (i < 0 ? !detail.live : detail.live || detail.index !== i) return;
+        clearTimeout(timeout);
+        el.removeEventListener('inspect', inspect);
+        const outputs = document.querySelectorAll('.essay-body output[data-target=machine]');
+        resolve([...outputs].map(o => [o.dataset.pin, o.hasAttribute('data-history'), o.dataset.format, o.textContent]));
+      }
+      el.addEventListener('inspect', inspect);
+      el.control('cursor', i);
+    }), index);
+    assert.ok(values.some(([, follows]) => follows), label);
+    const beforeBus = mos && history.at(index).ticks === 0;
+    if (mos) assert.equal(await unit.page().locator('[data-before-transfer]').isVisible(), beforeBus, label);
+    for (const [pin, follows, format, text] of values) {
+      const row = history.at(follows ? index : -1);
+      const expected = pin === 'ticks' ? row.ticks : row.pins[pin];
+      if (beforeBus && ['addr', 'data', 'data_out', 'loadLo', 'loadHi', 'rw', 'sync', 'state'].includes(pin)) {
+        assert.equal(expected, undefined);
+        assert.equal(text, '—', label + ' must not invent an initial ' + pin);
+        continue;
+      }
+      assert.ok(Number.isFinite(expected), label + ' missing ' + pin);
+      const hex = format === 'hex';
+      assert.equal(hex ? parseInt(text.replace(/^\$/, ''), 16) : Number(text),
+        hex ? expected >>> 0 : expected, label + ' ' + pin + ' at ' + row.ticks);
     }
-  } finally {
-    await page.close();
+  }
+}
+
+// Navigate the real artifact, including the public URLs when SITE_URL is set.
+// Compare worker events, the visible readings and the checked-in catalog.
+async function diagram(page, group) {
+  const graph = page.locator('.architecture');
+  assert.equal(await graph.locator('.map-target').count(), group.blocks.length);
+  for (const { id, label, chapter } of group.blocks) {
+    const el = graph.locator('.map-target[data-part="' + id + '"]');
+    await el.press('Enter');
+    assert.equal(new URL(page.url()).hash, '#block-' + id);
+    const info = graph.locator('[data-info]:visible');
+    assert.equal(await info.locator('h3').innerText(), label);
+    assert.equal(await info.locator('.map-references a').first().getAttribute('href'), '/blog/' + chapter + '/');
+    assert.match(await info.locator('.map-source').getAttribute('href'), /\/blob\/[0-9a-f]{40}\/.+\.rb/);
+    assert.equal(await graph.locator('[data-block][data-active]').getAttribute('data-block'), id);
+    assert.equal(await graph.locator('g[data-from][data-direction]').count(),
+      group.links.filter(([from, to]) => from === id || to === id).length);
+    const next = info.locator('[data-part]').first();
+    const peer = await next.getAttribute('data-part');
+    await next.click();
+    assert.equal(new URL(page.url()).hash, '#block-' + peer);
+    assert.equal(await graph.locator('[data-info]:visible').getAttribute('data-info'), peer);
+  }
+  await fits(page, group.id);
+}
+
+async function chapter(page, article, program, width) {
+  const { slug, title, number, total, series: id } = article;
+  const point = program.checkpoints.find(p => p.id === article.checkpoint);
+  const label = slug + ' at ' + width;
+  assert.equal(await page.locator('h1').innerText(), title);
+  assert.equal(await page.locator('.book-menu ol a').count(), total);
+  const menu = page.locator('.book-menu details');
+  if (width < 1140) {
+    assert.ok(!await menu.evaluate(n => n.open));
+    await menu.locator('summary').press('Enter');
+  }
+  assert.equal(await menu.locator('[aria-current]').getAttribute('href'), articleURL(article));
+  if (width < 1140) await menu.locator('summary').press('Escape');
+  const chapterList = page.locator('.essay-toc details');
+  if (!await chapterList.evaluate(n => n.open)) await chapterList.locator('summary').press('Enter');
+  assert.ok(await chapterList.locator('a').count() >= 3, label);
+  await page.locator('.essay-meta [href="#machine"]').click();
+  const unit = page.locator('#machine');
+  const frame = unit.frameLocator('iframe');
+  const live = tick => frame.locator('.program[data-ticks="' + tick + '"]').waitFor();
+  const checks = page.locator('.checkpoint-checks');
+  const passed = () => checks.locator('[role=status][data-result=pass]').waitFor();
+  await live(point.tick);
+  await passed();
+  assert.equal(await frame.locator('.program').getAttribute('data-program'), id);
+  assert.equal(await frame.getByLabel('Jump to checkpoint').inputValue(), point.id);
+  for (const probe of point.probes) {
+    assert.ok(await frame.locator('.schematic [data-signal="' + probe + '"]').count(), label + ' route ' + probe);
+    assert.ok(await frame.locator('.waves [data-signal="' + probe + '"]').count(), label + ' waveform ' + probe);
+  }
+  if (width >= 1140) {
+    const [left, right] = await Promise.all([frame.locator('.schematic').boundingBox(), frame.locator('.waves').boundingBox()]);
+    assert.ok(left.x + left.width <= right.x + 1 && Math.abs(left.y - right.y) < 200, label + ' panels');
+  }
+  const signal = frame.getByLabel('Probe signal');
+  assert.equal(await signal.inputValue(), point.probes[0]);
+  await frame.locator('.schematic [data-signal="' + point.probes[1] + '"]').first().click();
+  await frame.locator('.waves [data-probe=active][data-signal="' + point.probes[1] + '"]').first().waitFor();
+  assert.equal(await signal.inputValue(), point.probes[1]);
+
+  const history = await unit.evaluate(el => new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Timed out waiting for trace samples')), 10000);
+    el.addEventListener('trace', ({ detail }) => {
+      clearTimeout(timeout);
+      resolve(detail.rows);
+    }, { once: true });
+    el.requestTrace();
+  }));
+  assert.equal(history.length, Math.min(point.tick + 1, 64), label);
+  for (const [pin, expected] of Object.entries(point.expect)) {
+    assert.equal(history.at(-1).pins[pin], expected, label + ' ' + pin);
+  }
+  assert.equal(history.at(-1).ticks, point.tick);
+  for (let i = 1; i < history.length; ++i) assert.equal(history[i].ticks, history[i-1].ticks + 1);
+  await checkReadings(unit, history, label);
+  await passed();
+  await fits(frame, label + ' widget');
+
+  // Try a deliberately wrong live comparison. Historical inspection, tests
+  // and restoring the original chapter must not silently accept that value.
+  await checks.locator('summary').click();
+  const row = checks.locator('[data-check]').first();
+  const expected = row.locator('input');
+  await expected.fill('wrong');
+  await row.getByText('Invalid', { exact: true }).waitFor();
+  await expected.fill(String(Number(Object.values(point.expect)[0]) + 1));
+  await row.getByText('Fail', { exact: true }).waitFor();
+  await checks.locator('[data-reset-checks]').click();
+  await passed();
+  const before = point.tick > 0;
+  await frame.locator(before ? '[data-action=back]' : '[data-action=step]').click();
+  await live(point.tick + (before ? -1 : 1));
+  await checks.getByText('Outside checkpoint', { exact: true }).waitFor();
+  await checks.locator('[data-control=seek]').click();
+  await passed();
+  await checks.locator('[data-action=restore]').click();
+  await frame.locator('.waves [data-probe=active][data-signal="' + point.probes[0] + '"]').first().waitFor();
+
+  if (slug === 'cpu8') {
+    const action = page.locator('.essay-body p button[data-target=machine]').last();
+    await action.evaluate(el => el.scrollIntoView({ block: 'start' }));
+    await action.press('Enter');
+    const back = page.getByRole('button', { name: 'Return to text' });
+    await back.waitFor();
+    assert.ok(await back.evaluate(el => el === document.activeElement));
+    await back.press('Enter');
+    assert.ok(await action.evaluate(el => el === document.activeElement && el.getBoundingClientRect().top > 0));
+    await checks.locator('[data-action=restore]').click();
+    await passed();
+  }
+
+  if (width >= 1140) {
+    await frame.getByRole('button', { name: 'Tests', exact: true }).click();
+    await frame.locator('[data-suite=passed]').waitFor({ timeout: 45000 });
+    assert.ok((await frame.locator('tr[data-case]').allTextContents()).some(text => text.includes(point.label)), label);
+    await live(point.tick);
+    await frame.getByRole('button', { name: 'Waveforms', exact: true }).click();
+    // Experiments can switch to another workload before the next seek.
+    // Follow the controls in the order they appear, then restore the book.
+    for (const action of await page.locator('.essay-body p button[data-target=machine]').all()) {
+      const command = await action.getAttribute('data-control');
+      const value = await action.getAttribute('data-value');
+      await unit.evaluate(el => {
+        el.newSample = null;
+        el.addEventListener('sample', event => { el.newSample = event.detail; }, { once: true });
+      });
+      await action.click();
+      if (command === 'probe') {
+        await frame.locator('.waves [data-probe=active][data-signal="' + value + '"]').first().waitFor();
+      } else if (command !== 'cursor') {
+        await page.waitForFunction(() => document.querySelector('#machine').newSample);
+        if (command === 'seek') await live(Number(value));
+        if (program.inputs.some(i => i.name === command)) {
+          assert.equal(await unit.evaluate((el, key) => el.newSample.pins[key], command), Number(value), label + ' ' + command);
+        }
+      }
+    }
+    await checks.locator('[data-action=restore]').click();
+    await live(point.tick);
+    await passed();
+  }
+
+  // Exercise one real edit per chapter through the same form used by a reader.
+  const field = frame.locator('.stimulus [data-input]').first();
+  const name = await field.getAttribute('data-input');
+  const stimulus = program.inputs.find(i => i.name === name);
+  const current = point.inputs?.[name] ?? stimulus.value;
+  const other = stimulus.choices ? stimulus.choices.find(([n]) => n !== current)[0] :
+    stimulus.min !== current ? stimulus.min : stimulus.max;
+  await unit.evaluate(el => el.addEventListener('sample', event => { el.last = event.detail; }));
+  if (stimulus.choices) await field.selectOption(String(other));
+  else { await field.fill(String(other)); await field.press('Enter'); }
+  await page.waitForFunction(([key,value]) => document.querySelector('#machine').last?.pins[key] === value, [name,other]);
+  await checks.locator('[data-action=restore]').click();
+  await page.waitForFunction(([key,value]) => document.querySelector('#machine').last?.pins[key] === value, [name,current]);
+  await passed();
+  assert.equal(await frame.getByRole('alert').count(), 0);
+
+  for (const extra of await page.locator('.auxiliary circt-widget').all()) {
+    await extra.scrollIntoViewIfNeeded();
+    const ui = extra.frameLocator('iframe');
+    await ui.locator('.waves').waitFor();
+    await ui.getByRole('button', { name: 'Tests', exact: true }).click();
+    await ui.locator('[data-suite=passed]').waitFor();
+  }
+  await page.locator('.essay-meta [href="#lab"]').click();
+  await page.locator('#lab .agent-task summary').click();
+  const prompt = await page.locator('#lab .agent-task code').innerText();
+  assert.ok(prompt.includes('/labs/' + slug + '/example.rb') && prompt.includes(article.mutation.from), label);
+  await page.locator('#lab .lab-source summary').click();
+  await page.locator('#lab code .line').first().waitFor();
+  if (number < total) {
+    const next = articles.find(a => a.series === id && a.number === number + 1);
+    assert.equal(await page.locator('.next-story > a').getAttribute('href'), articleURL(next));
+  }
+  await fits(page, label);
+}
+
+export async function testArticles(browser, base, widths = [1360, 320]) {
+  const errors = [];
+  for (const width of widths) {
+    const page = await browser.newPage({ viewport: { width, height: 930 }, reducedMotion: 'reduce', hasTouch: width < 540 });
+    page.setDefaultTimeout(base.startsWith('https:') ? 30000 : 10000);
+    page.on('pageerror', error => errors.push(page.url() + ' ' + error.message));
+    page.on('response', r => {
+      if (r.status() >= 400 && r.url().startsWith(base + '/')) errors.push(r.status() + ' ' + r.url());
+    });
+    try {
+      const catalog = await (await page.goto(base + '/embed/v1/catalog.json')).json();
+      for (const book of series) {
+        const program = catalog.find(m => m.demo === book.demo).programs.find(p => p.id === book.id);
+        const open = async path => {
+          const result = await page.goto(base + path);
+          assert.equal(result?.status(), 200, path);
+          await page.evaluate(() => document.fonts.ready);
+        };
+        await open(seriesURL(book));
+        await diagram(page, book);
+        for (const article of articles.filter(a => a.series === book.id)) {
+          await open(articleURL(article));
+          await chapter(page, article, program, width);
+          assert.deepEqual(errors, []);
+        }
+        console.log('Tested ' + book.name + ' architecture and ' + book.chapters.length + ' chapters at ' + width + 'px.');
+      }
+    } catch (error) {
+      console.error('Book test failed at ' + page.url() + ', ' + width + 'px', errors);
+      throw error;
+    } finally {
+      await page.close();
+    }
   }
 }

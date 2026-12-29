@@ -127,7 +127,7 @@ Explain the failing input pair. Edit only adder-lab/half_adder.rb. Preserve the 
           <div class="source-head"><span>gates.rb</span><a href="https://github.com/circtio/circt-web/blob/main/widgets/rtl/gates.rb">View source {{icon:diagonal}}</a></div>
           <pre><code>{{gates-source}}</code></pre>
         </div>
-        <a href="/blog/gates/" class="text-link">Test all six gates {{icon:arrow}}</a>
+        <a href="/blog/gates/" class="text-link">Decode a PC update {{icon:arrow}}</a>
       </div>
       <circt-widget view="inspect" demo="gates" id="truth"></circt-widget>
     </div>
@@ -139,7 +139,7 @@ Explain the failing input pair. Edit only adder-lab/half_adder.rb. Preserve the 
           <div class="source-head"><span>counter.rb</span><a href="https://github.com/circtio/circt-web/blob/main/widgets/rtl/counter.rb">View source {{icon:diagonal}}</a></div>
           <pre><code>{{counter-source}}</code></pre>
         </div>
-        <a href="/blog/counter/" class="text-link">Test an asynchronous reset {{icon:arrow}}</a>
+        <a href="/blog/counter/" class="text-link">Trace the program counter {{icon:arrow}}</a>
       </div>
       <circt-widget view="inspect" demo="counter" id="clock"></circt-widget>
     </div>
@@ -151,7 +151,7 @@ Explain the failing input pair. Edit only adder-lab/half_adder.rb. Preserve the 
           <div class="source-head"><span>adder.rb</span><a href="https://github.com/circtio/circt-web/blob/main/widgets/rtl/adder.rb">View source {{icon:diagonal}}</a></div>
           <pre><code>{{adder-source}}</code></pre>
         </div>
-        <a href="/blog/full-adder/" class="text-link">Chain four adders {{icon:arrow}}</a>
+        <a href="/blog/full-adder/" class="text-link">Trace carry across 16 bits {{icon:arrow}}</a>
       </div>
       <circt-widget view="inspect" demo="adder" id="one-bit"></circt-widget>
     </div>
@@ -167,7 +167,7 @@ Explain the failing input pair. Edit only adder-lab/half_adder.rb. Preserve the 
         <h3>CPU8 write cycles</h3>
         <p>At clock 7 the CPU drives its first operand onto the data bus and asserts <code>mem_write_en</code> at $0E. <button data-target="program" data-until="mem_addr" data-value="15">Break at $0F</button> and select <code>mem_write_en</code> on the schematic to inspect the next write at clock 18.</p>
         <p>Set the operands to <button data-target="program" data-control="lhs" data-value="253">253</button> and <button data-target="program" data-control="rhs" data-value="3">3</button>. The result wraps to zero. The write strobe confirms the store even though RAM still reads zero.</p>
-        <a class="text-link" href="/blog/cpu8/">Trace all 21 clocks {{icon:arrow}}</a>
+        <a class="text-link" href="/blog/cpu8/">Verify a checksum write {{icon:arrow}}</a>
       </div>
       <circt-widget view="inspect" demo="cpu" probe="mem_write_en" data-start-clock="7" id="program"></circt-widget>
     </div>
@@ -196,7 +196,7 @@ Explain the failing input pair. Edit only adder-lab/half_adder.rb. Preserve the 
       <h3>Game Boy input and LCD output</h3>
       <p>The SM83 CPU, joypad interface and LCD controller run on the compiled Ruby design. Advance one frame to sample the program counter, or probe the CPU one dot at a time.</p>
       <p>Press <button data-target="console" data-action="run">Play</button> and use the pad. With the display focused, use the arrow keys, <kbd>Z</kbd> and <kbd>X</kbd>.</p>
-      <a class="text-link" href="/blog/game-boy/">Compare two framebuffers {{icon:arrow}}</a>
+      <a class="text-link" href="/blog/game-boy/">Trace a palette change {{icon:arrow}}</a>
       <a class="sim-open" href="/simulator/?runner=gameboy">Open Game Boy in the simulator {{icon:diagonal}}</a>
     </div>
     <circt-widget view="inspect" demo="gameboy" probe="joystick" probes="debug_pc,debug_ir,joystick,lcd_on,lcd_data_gb" id="console"></circt-widget>
@@ -224,8 +224,8 @@ Explain the failing input pair. Edit only adder-lab/half_adder.rb. Preserve the 
 <section class="reading" aria-labelledby="articles">
   <div class="wrap">
     <div class="section-bar">
-      <div><p class="cap">05 / Engineering blog</p><h2 id="articles">Implementation guides</h2></div>
-      <a class="text-link" href="/blog/">All {{chapter-count}} articles {{icon:arrow}}</a>
+      <div><p class="cap">05 / Engineering blog</p><h2 id="articles">Hardware architecture books</h2></div>
+      <a class="text-link" href="/blog/">All {{chapter-count}} chapters {{icon:arrow}}</a>
     </div>
     <div class="story-grid">{{stories}}</div>
   </div>

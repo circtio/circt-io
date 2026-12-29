@@ -1,0 +1,49 @@
+<p>At clock 11 the first character is in x10. It has left the receive buffer and has yet to appear on the console. The remaining path runs through a second status check, a store to the address we just read and a device output event. The counts of those events let us test the echo contract even when consecutive characters are identical.</p>
+
+<h2>Wait for the holding register</h2>
+
+<p>A real serial transmitter accepts a byte and shifts its bits onto a wire over time. Software can often give it another byte before the last bit has left the wire. The two high bits in the status value <code>0x60</code> describe these different conditions. Bit 5 says the transmit holding register (THR) is empty. Bit 6 says the transmitter is empty. The program cares about having room for the next byte.</p>
+
+{{program:L28-L32}}
+
+<p>The first three instructions repeat the earlier polling pattern with a new mask. At clock 11 the status response is <code>0x60</code>. Clock 12 isolates <code>0x20</code>. Clock 13 compares this nonzero result to x0 and falls through to the store. The device in this simulation always reports space available. The program expresses a wait that the current model never needs to take.</p>
+
+<p>Here is a useful source-level test for the difference. If a transmitter exposed status <code>0x20</code> while its last byte was still shifting out, the mask <code>32</code> would permit the next write and the mask <code>64</code> would unnecessarily wait. This is a hypothetical device condition. The live UART cannot exercise it because its two empty bits stay set.</p>
+
+<h2>Encode a store with two sources</h2>
+
+<p>The instruction <code>ASM.sb(10, 11, 0)</code> encodes as <code>0x00A58023</code>. The data source x10 occupies the <code>rs2</code> field. The address base x11 occupies <code>rs1</code>. With no destination register to encode, the store uses bits 11 through 7 for the bottom of its displacement. The remaining seven bits come from the top of the instruction.</p>
+
+{{source:circt-rb-examples/gems/circt-riscv/lib/circt/examples/riscv/hdl/imm_gen.rb#L30-L36}}
+
+<p>This is the S format. A logical displacement of zero makes all twelve immediate bits zero. The ALU sees the base and that displacement. The data takes a separate path from the register file to the write port. For an ordinary integer store, follow the final <code>rs2_data</code> arm of the selection below. The other arms cover atomic read-modify-write instructions and floating-point stores.</p>
+
+{{source:circt-rb-examples/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb#L1817-L1825}}
+
+<p>The CPU carries 32 bits of write data and specifies the transfer size separately. Only the low byte matters to SB. The write enable must survive the checks for traps and address permissions. An address and plausible-looking data remain insufficient evidence that memory or a device changed.</p>
+
+{{machine}}
+
+<p class="cursor-note"><span>Cursor · clock {{read:ticks}}</span> The data port presents {{read:data_wdata:8}} at {{read:data_addr:8}}. Count a transmission only on a qualified UART store with write enable ({{read:data_we}}) high.</p>
+
+<p>At clock 14 compare x10, <code>rs2_data</code> and <code>data_wdata</code>. All three contain <code>0x41</code>. The address matches the receive register at clock 10. This time the read enable is low and the write enable is high. The direction of the request selects the transmitter. The host transmit count is still zero.</p>
+
+<p><button type="button" data-control="seek" data-value="15">Commit the store</button>. The count is now <output data-pin="tx_count">…</output>. The host reports the transmitted byte in hexadecimal and includes a printable character when possible. The processor has reached the jump at offset <code>+0x24</code>. Its displacement of −32 bytes gives the next PC <code>0x80000004</code>. <button type="button" data-control="seek" data-value="16">Follow it to the next status load</button>. The base remains in x11 and the processor is ready for another character.</p>
+
+<h2>Why the address and write enable can still mislead</h2>
+
+<p>A 16550-style UART reuses a small set of addresses. Bit 7 of the line control register (LCR) is the divisor latch access bit, DLAB. Setting it makes offsets zero and one address the low and high bytes of a divisor. Initialization code uses this arrangement to configure a serial line, then clears DLAB before normal traffic.</p>
+
+{{source:circt-rb-examples/gems/circt-riscv/lib/circt/examples/riscv/hdl/uart.rb#L112-L122}}
+
+<p>The Ruby device stores the low byte in either the divisor latch or the transmit register. Only one path asserts <code>tx_valid</code>. A firmware bug that leaves DLAB set will show a perfectly formed CPU store to the expected address, yet no character will appear. That diagnosis requires observing something beyond the CPU bus. The runner’s transmitted-byte history gives us that independent observation.</p>
+
+<h2>Count requests, including identical bytes</h2>
+
+<p><button type="button" data-control="count" data-value="2">Queue two bytes</button>, <button type="button" data-control="second" data-value="65">make the second one A as well</button> and <button type="button" data-control="seek" data-value="24">advance to clock 24</button>. With the default first byte the transmitted sequence is A, A. The writes at clocks 14 and 23 put identical values on the data wires. Counting transitions on the data bus would be an unreliable way to count writes. Count qualifying edges of the write enable at the UART address and compare that total to the two output events.</p>
+
+<p><button type="button" data-control="byte" data-value="0">Set the first byte to NUL</button> and <button type="button" data-control="second" data-value="0">set the second to NUL</button>. The count must remain two. A display that treated zero as an empty result would lose both bytes. A test that compared only the last byte would miss a dropped first byte. The Ruby test captures every valid transmit event in order, including a write of <code>0x141</code> whose upper bits must be discarded.</p>
+
+<p>We can now explain the latency of a second character already waiting at the device. Starting at offset <code>+0x04</code>, a successful pass takes nine instructions including the final jump. With one instruction per edge and no extra wait, consecutive output events are nine clocks apart. The next chapter keeps that software dependency chain and examines a processor that overlaps several instructions at once.</p>
+
+{{lab}}

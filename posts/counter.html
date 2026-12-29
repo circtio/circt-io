@@ -1,57 +1,63 @@
-<p>A four-bit counter increments once per rising clock edge and wraps from 15 to 0. The <a href="/blog/full-adder/">adder</a> computes the next value. A register holds the current value between edges. To verify both pieces, the test must also check that the count stays constant while the clock is high and when it falls.</p>
+<p>Clock 4 is the first point where the PC reads <code>$0000</code>. The update enable now reads 0. If we inspect only this column, the counter seems to have changed while disabled. A register transition takes two columns to explain. Read the request in the earlier column and the result in the later one.</p>
 
-<h2>Register feedback and rising-edge updates</h2>
-<p>Connecting the adder output directly to its input would require <code>q = (q + 1) % 16</code> to hold continuously. No four-bit value satisfies that equation. A register separates the two values in time. With reset inactive, each transition of <code>clk</code> from 0 to 1 captures the next value.</p>
-<pre><code>require 'circt/dsl'
+{{machine}}
 
-class Counter4 &lt; CIRCT::SequentialComponent
-  include CIRCT::DSL::Sequential
+<p class="cursor-note"><span>Cursor · clock {{read:ticks}}</span> The register holds {{read:pc_out:4}} and the value offered to it is {{read:pc_next:4}}. Use the enable ({{read:pc_update_en}}) to predict what the next edge will capture.</p>
 
-  input :clk
-  input :rst
-  output :count, width: 4
+<p>At <button type="button" data-control="seek" data-value="3">clock 3</button>, <code>pc_out</code> is still <code>$FFFE</code>. The next address is zero and the update enable is 1. Move to <button type="button" data-control="seek" data-value="4">clock 4</button>. The counter has accepted zero. The controller has moved from fetching the immediate into EXECUTE, so the signals feeding the register already describe what should happen on the <em>following</em> edge.</p>
 
-  sequential clock: :clk, reset: :rst,
-             reset_values: { count: 0 } do
-    count &lt;= count + 1
-  end
-end</code></pre>
-<p>In the <code>sequential</code> block, the right side reads the register value from before the edge. The left side names the register that captures the result. Only the low four bits fit. When <code>count</code> holds <code>1111</code>, the increment produces <code>10000</code> and the register captures <code>0000</code>.</p>
+<h2>Which counter does CPU8 use?</h2>
 
-<h2>Inspect the transition from 15 to 0</h2>
-<p>The simulation starts after nine rising edges. <button type="button" data-target="timer" data-action="step">Step once</button> to reach 10. With <code>count</code> selected in <strong>Waveforms</strong>, enter 15 as the expected value and select <strong>Run until</strong>. The simulator stops at edge 15. Select <strong>Step</strong> to capture zero at edge 16.</p>
-<figure>
-  <circt-widget demo="counter" id="timer" view="inspect" probe="count"></circt-widget>
-  <figcaption>Sample 0 records the reset state. Each later sample records the count after a rising edge. Q0 is the least significant bit and toggles on every increment. Q3 remains high for counts 8 through 15.</figcaption>
-</figure>
-<p>The live register holds <output data-target="timer" data-pin="count">9</output> after <output data-target="timer" data-pin="ticks">9</output> counting edges. The inspector can display an earlier sample while the live machine retains its state.</p>
-<ol>
-  <li>At edge 16, select <strong>Trace</strong> and keep the probe on <code>count</code>. Move the <strong>Inspect sampled history</strong> slider one position left to edge 15. Enter 15 and select <strong>Check</strong> to verify the selected sample.</li>
-  <li>Select <strong>Mark</strong>, then move the slider right to edge 16. The comparison <code>15 @ 15 → 0</code> shows the marked count and edge followed by the selected count.</li>
-  <li>Move back to edge 15 and select <strong>Step</strong>. The live machine advances from edge 16 to edge 17, so the count becomes 1. Selecting a history sample leaves the register unchanged.</li>
-</ol>
+<p>The processor instantiates <code>ProgramCounter</code> with a width of sixteen. This component can hold its value, add an increment or load an explicit address. Its interface gives an important clue about where to look for a bad update. There are two independent ways to change the stored value during normal operation.</p>
 
-<h2>Verify held levels and falling edges</h2>
-<p>Under <strong>Tests</strong>, select <strong>Run tests</strong> to check the initial reset, the counts around rollover and a second reset on a separate counter. Sampling once per rising edge can miss an implementation that increments on every evaluation while the clock is high. The Ruby test below evaluates the same high level twice, then lowers the clock.</p>
-<pre><code>drive.call(1, 0, expected) # rising edge
-drive.call(1, 0, expected) # still high
-drive.call(0, 0, expected) # falling edge</code></pre>
-<p>The <code>drive</code> helper accepts the clock level, reset level and expected count. It drives both pins, calls <code>propagate</code> and checks the register. Only the first call in each group should increment the count. The test repeats the sequence for 18 rising edges, expecting <code>n % 16</code> after edge <code>n</code>.</p>
+{{source:circt-rb/gems/circt-components/lib/rhdl/hdl/sequential/program_counter.rb#L16-L33}}
 
-<h2>Asynchronous reset between clock edges</h2>
-<p>Select <button type="button" data-target="timer" data-action="reset">Reset</button>. The simulator asserts <code>rst</code>, clocks the circuit once, releases reset and starts a new history at zero. In <strong>Waveforms</strong>, the <code>rst</code> probe reads zero because the simulator samples after release. Both synchronous and asynchronous resets clear the register in this sequence.</p>
+<p>Read the final line from the outside in. The outer mux examines <code>load</code>. When high, it chooses the data input <code>d</code>. Otherwise the inner mux examines <code>en</code>. A high enable selects the internally computed sum. A low enable selects the current output <code>q</code>. The reset declaration supplies zero when reset is active.</p>
 
-<p>To distinguish the two behaviors, assert reset while the clock is low and the counter is nonzero. After edge 18 the Ruby test has a count of 2. Its final five calls check assertion, priority over counting, release and the first increment after reset.</p>
-<pre><code>drive.call(0, 1, 0) # assert while low
-drive.call(1, 1, 0) # clock with reset held
-drive.call(1, 0, 0) # release while high
-drive.call(0, 0, 0)
-drive.call(1, 0, 1) # first new increment</code></pre>
+<table>
+  <thead><tr><th>Reset</th><th>Load</th><th>Enable</th><th>Result after the edge</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Either</td><td>Either</td><td>Zero</td></tr>
+    <tr><td>0</td><td>1</td><td>Either</td><td>Data input</td></tr>
+    <tr><td>0</td><td>0</td><td>1</td><td>Previous Q plus the effective increment</td></tr>
+    <tr><td>0</td><td>0</td><td>0</td><td>Previous Q</td></tr>
+  </tbody>
+</table>
 
-<p>The <a href="https://github.com/circtio/circt-web/blob/main/widgets/rtl/counter.rb">counter model</a> uses the DSL’s <a href="https://github.com/circtio/circt-rb/blob/main/gems/circt-dsl/lib/rhdl/dsl/sequential.rb#L390-L402">default asynchronous reset</a>. The first call clears the register as soon as the model evaluates the asserted reset. The second confirms that reset still takes priority at a rising edge. Releasing reset while the clock is high leaves the count at zero.</p>
+<p>Two details of the implementation are easy to miss. First, a simultaneous load and increment selects the data input because the load mux surrounds the increment mux. Second, the component maps an increment amount of zero to one. To pause a running counter, release both control inputs. Setting <code>inc</code> to zero while leaving <code>en</code> high advances it by one.</p>
+
+<h2>The parent circuit chooses the update path</h2>
+
+<p>Knowing the component’s options still leaves a question. When CPU8 advances by two, does it drive <code>inc</code> with the decoded length? Inspect every connection to the counter instance.</p>
+
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L258-L265}}
+
+<p>CPU8 connects the clock, reset, data input, load signal and output. It leaves the component’s increment enable at its default of zero. Every normal PC change in this processor goes through <code>load</code>. The top-level expression from the previous chapter computes the new address, including ordinary sequential advances. A controller signal named <code>ctrl_pc_inc_en</code> selects that expression and contributes to <code>pc_update_en</code>, which drives the load pin.</p>
+
+<p>This distinction matters when diagnosing a failure. A correct <code>pc_next</code> with a missing load points toward the control logic. A high load with the wrong <code>pc_next</code> points toward the inputs of the address selector. If the two signals are correct before the edge but the PC is wrong afterward, the next places to inspect are reset, clock delivery and the connection to the register. Changing the standalone counter’s increment default cannot fix any of those three failures.</p>
+
+<h2>Why feedback does not keep adding</h2>
+
+<p>Trace the loop starting at <code>q</code>. It feeds <code>pc_current</code>, which participates in the address calculation. The resulting value comes back to <code>d</code>. Once the register captures that value, a different <code>q</code> causes the address logic to evaluate again. Why does the PC advance just once?</p>
+
+<p>The register separates the two evaluations in time. Between rising edges, a changing data input cannot by itself change the stored output. When the edge arrives, the PC and the controller both sample their inputs from the same preceding interval. The new controller state can immediately remove the load request. Any further change to the stored address requires another permitted edge.</p>
+
+<p>At clock 4 another register has changed alongside the PC. <code>operand_lo</code> now holds <code>$2A</code> from the last address of memory. The accumulator is still zero and <code>acc__en</code> is high. At <button type="button" data-control="seek" data-value="5">clock 5</button> the accumulator accepts the operand while the PC holds zero. The two registers share a clock and follow different enables. Reordering lines of a Ruby description would be the wrong way to reason about this sequence. Identify the input and enable each register saw before each edge.</p>
+
+<h2>Observe a four-bit rollover</h2>
+
+<p>The smaller counter below increments by one on each rising edge. Its four output bits store values from 0 through 15. It starts at 9. Select <strong>Step</strong> six times to reach <code>1111</code>, then once more. All four bits clear together. Use <strong>Mark</strong> and the history cursor to compare the two columns. The next edge holds no record of the discarded carry.</p>
+
+{{widget:counter}}
+
+<p>Width determines which bits survive the addition in both machines. The difference is where addition takes place. This counter increments internally. CPU8 computes an address outside the register and asks it to load the result.</p>
+
+<h2>Exercise priority independently of instruction decoding</h2>
+
+<p>The Ruby lab drives the actual counter class through a sequence that the processor’s fixed wiring cannot generate. It first resets the counter, then requests a load of <code>$FFFE</code> and an increment of two together. A result of <code>$0002</code> would identify an increment from the reset value. The expected <code>$FFFE</code> identifies a load. A subsequent disabled edge changes the data input to <code>$1234</code> to distinguish a genuine hold from accidentally reloading identical data.</p>
+
+<p>After testing the standalone component, the lab records the running CPU at clocks 3 through 6. For each observation, it checks the old PC, candidate address and load bit against a known row. It then advances one edge and checks the resulting PC. Testing both the input row and the transition prevents an incorrect candidate and a register that faithfully loaded it from passing together.</p>
+
+<p>At clock 6 the candidate becomes <code>$0001</code>, the address of HLT. On the next edge CPU8 can save that address even while the memory bus turns to a completely different task, writing the accumulator to <code>$000E</code>.</p>
 
 {{lab}}
-
-<p>Insert <code>reset_kind: :sync,</code> after <code>reset: :rst,</code> and rerun the test. The first call in the final sequence now reports <code>count=2, expected 0</code>. Change that call to <code>drive.call(0, 1, 2)</code>. The next rising edge samples the asserted reset, so all remaining checks should pass. The <a href="/docs/installation/first-circuit">register tutorial</a> adds a write enable that can hold a value across multiple edges.</p>
-
-<p>The counter always adds one. In <a href="/blog/cpu8-alu/">CPU8’s arithmetic unit</a>, the second operand comes from memory. The processor also exposes carry and signed overflow so a test can distinguish two different ways an eight-bit addition can exceed its range.</p>

@@ -1,0 +1,77 @@
+<p>The supervisor program reads A successfully, sees space in the transmitter and executes a byte store to the correct address. The console stays silent. Change one bit in RAM and the same instruction transmits A. The difference is whether the memory management unit authorizes that store.</p>
+
+<h2>Define the mappings before enabling paging</h2>
+
+<p>Sv32 divides a 32-bit virtual address into a ten-bit root index, a ten-bit second-level index and a twelve-bit offset. A twelve-bit offset covers 4096 bytes, or one 4 KiB page. Each page table contains 1024 four-byte entries, so the table itself fits in one page. Each entry can describe a destination or point to a second table.</p>
+
+<p>The loader writes three words before starting the supervisor image. The arguments to this Ruby method change exactly one of them.</p>
+
+{{program:L52-L56}}
+
+<p>The program counter must remain executable immediately after the write to <code>satp</code>. The first word solves that problem. The other two give the supervisor a virtual address of <code>0x1000</code> for the physical UART at <code>0x10000000</code>. Although the root table is also at physical address <code>0x1000</code>, the page walker uses physical addresses when reading its tables. The supervisor’s load from virtual <code>0x1000</code> goes to the device.</p>
+
+<table>
+<caption>Page table entries installed in physical RAM</caption>
+<thead><tr><th>Address</th><th>Entry</th><th>Role</th></tr></thead>
+<tbody>
+<tr><td><code>0x1800</code></td><td><code>0x2000000B</code></td><td>Root slot 512. Valid, readable and executable. Maps a 4 MiB region beginning at 0x80000000 to itself.</td></tr>
+<tr><td><code>0x1000</code></td><td><code>0x00000801</code></td><td>Root slot 0. Valid pointer to physical page 2.</td></tr>
+<tr><td><code>0x2004</code></td><td><code>0x04000007</code> or <code>0x04000003</code></td><td>Second-level slot 1. Valid and readable, with optional write permission.</td></tr>
+</tbody>
+</table>
+
+<p>For the code address <code>0x80000034</code>, the root index is 512. Multiplying by four gives an entry offset of <code>0x800</code>. The root base is <code>0x1000</code>, hence the first lookup at <code>0x1800</code>. This entry is already a leaf. A root leaf uses the lower ten bits of the virtual page number along with the high physical page bits, covering 1024 ordinary pages in one mapping.</p>
+
+<h2>Walk the status load by hand</h2>
+
+<p>For the UART status load, x11 contains <code>0x1000</code> and the offset is five. Split the effective address <code>0x1005</code> using the same fields as the data-side hardware.</p>
+
+<pre><code>va = 0x1005
+vpn1 = va &gt;&gt; 22
+vpn0 = (va &gt;&gt; 12) &amp; 0x3ff
+offset = va &amp; 0xfff
+raise unless [vpn1, vpn0, offset] == [0, 1, 5]</code></pre>
+
+<p>Root slot zero holds <code>0x801</code>. Bit 0 marks it valid. Neither the read nor the execute bit is set, so this design follows a pointer. Shift right ten bits to recover the physical page number 2, then left twelve to obtain the next base <code>0x2000</code>. Adding four times the second index selects the word at <code>0x2004</code>.</p>
+
+{{source:circt-rb-examples/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb#L1381-L1396}}
+
+<p>Both versions of that leaf contain physical page number <code>0x10000</code>. Appending the unchanged twelve-bit offset produces <code>0x10000005</code>. For the receive load and the transmit store, the offset is zero and the page is the same. They differ in which permissions they require.</p>
+
+<h2>Locate the first denied operation</h2>
+
+<p>The checkpoint uses the read-only leaf. The store instruction at <code>0x80000054</code> has already computed its address and has <code>0x41</code> available as data. Watch the permission and enable signals next to the fault result.</p>
+
+{{machine}}
+
+<p class="cursor-note"><span>Cursor · clock {{read:ticks}}</span> The effective write permission is {{read:data_eff_perm_w}}, the data page fault is {{read:data_page_fault}} and the outgoing write enable is {{read:data_we}}. Check whether the failed store reaches the device.</p>
+
+<p><button type="button" data-control="seek" data-value="14">Inspect the first status load</button>. Select <button type="button" data-control="probe" data-value="data_ptw_addr1">the root address</button>, <button type="button" data-control="probe" data-value="data_ptw_addr0">the second-level address</button> and <button type="button" data-control="probe" data-value="data_addr">the board address</button> in turn. The walk addresses match our calculation. A read succeeds even with <code>data_eff_perm_w</code> low. <button type="button" data-control="seek" data-value="17">Inspect the receive load</button>. It consumes A before the program attempts any store.</p>
+
+<p><button type="button" data-control="seek" data-value="21">Return to the store</button>. Bit 2 of the leaf is clear. <code>data_page_fault</code> rises, <code>data_we</code> stays low, and the trap identifies a store page fault with cause 15. Its value is <code>0x1000</code>, the virtual address the program used. Reporting the translated device address here would make it harder for the operating system to locate the failing mapping.</p>
+
+{{source:circt-rb-examples/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb#L1420-L1438}}
+
+<p><button type="button" data-control="program" data-value="1">Allow writes to the same page</button>. The leaf now ends in <code>07</code>. With the same address, payload and clock, the fault disappears and the write enable rises. <button type="button" data-control="seek" data-value="22">Check the next edge</button>. One byte has been transmitted. <button type="button" data-control="program" data-value="2">Revoke the write permission</button> at that observation point. The PC is now the machine trap vector and the output count is zero. These controls reset and replay separate images. They do not edit a live page table beneath the running processor.</p>
+
+<p><button type="button" data-control="seek" data-value="24">Read the handler’s saved evidence</button>. Its first two instructions copy <code>mcause</code> to x1 and <code>mtval</code> to <button type="button" data-control="probe" data-value="debug_x2">x2</button>. They should read 15 and <code>0x1000</code>. Inspecting a raw <code>trap_cause</code> signal several instructions after the fault could instead show the default combinational result for a different operation. The saved registers tell us what the handler actually received.</p>
+
+<h2>Distinguish a lookup from a fresh walk</h2>
+
+<p>One instruction-side and one data-side translation lookaside buffer (TLB) cache successful lookups. Each has four direct-mapped entries. The low two bits of the virtual page number select one slot. The entry must be valid and match both the full virtual page number and the physical page number of the root. The entry holds permissions as well as an address.</p>
+
+{{source:circt-rb-examples/gems/circt-riscv/lib/circt/examples/riscv/hdl/sv32_tlb.rb#L172-L182}}
+
+<p>A hit lets the core reuse the result. A changing value on a page-walk wire does not prove a fresh table read was required. This core exposes separate walk ports and can settle a lookup within the modeled cycle. A processor sharing one external memory port might need several extra clocks. In the Ruby lab we fill an entry, change roots and then change a leaf in memory without invalidating the cached permission. The original entry remains writable until we explicitly flush and refill it.</p>
+
+<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb#L1645-L1648">core invalidates both caches</a> on a write to <code>satp</code> or an SFENCE.VMA operation. This implementation uses 20-bit physical page numbers, matches the root directly and implements a subset of architectural page checks. The short images rely on its treatment of accessed and dirty bits. Porting these fixtures to a different MMU would require checking which flags it updates in hardware and which it expects software to set.</p>
+
+<h2>Isolate the fault from serial input</h2>
+
+<p>This separate program removes both polling loops. It prepares the letter Y and stores it to the same device. Select <strong>Bare</strong>, <strong>Writable</strong> and <strong>Read only</strong> to compare the physical request, translated request and blocked request. Step past the store to check the result.</p>
+
+{{widget:riscv:store}}
+
+<p>In the full program, a denied write comes after a successful destructive read. The system cannot recover by simply restarting the whole loop. The original byte is already gone from the UART. A handler that intends to retry must preserve x10 and the faulting PC, fix the mapping and resume the interrupted store. Our small handler stops in a jump loop so the failed operation stays available for inspection.</p>
+
+{{lab}}

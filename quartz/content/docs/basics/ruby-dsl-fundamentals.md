@@ -59,7 +59,7 @@ Use `local(:name, expr, width: n)` when a named intermediate expression needs an
 
 A Ruby `if` is useful for a fixed option such as building a debug port. A selector pin can change on every cycle. Use `mux(select, when_high, when_low)` or `case_select` for that decision. In Ruby even the integer zero is truthy. For a signal object, `if enable` selects the same branch at elaboration regardless of the simulated pin value.
 
-The mask above uses four bitwise operations. Toggle the inputs below to isolate what each gate contributes, then follow [an adder built from gates](https://circt.io/blog/full-adder/).
+The mask above uses four bitwise operations. Toggle the inputs below to isolate what each gate contributes, then follow [carry propagation in the address adder](https://circt.io/blog/full-adder/).
 
 <div data-lab="gates"></div>
 

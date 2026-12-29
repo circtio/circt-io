@@ -1,128 +1,60 @@
-<p>On the Apple II, advancing one byte through text RAM can move a character eight lines down the screen. The 6502 has just written to <code>$0427</code>, the last column of line 1. To trace the next store, <button type="button" data-target="screen" data-action="step">take one step</button>.</p>
+<p>The store to <code>$0427</code> succeeded. If this were a contiguous array of forty-byte rows, adding one would take us to the start of the second row. In the Apple II text layout it takes us to the start of the ninth. This chapter derives that mapping from the address generator, then follows the stored byte as far as the current display hardware can carry it.</p>
 
-<figure>
-  <circt-widget id="screen" demo="apple2" view="inspect" probes="pc,x,addr,byte,we" probe="addr"></circt-widget>
-  <figcaption>The handwritten Apple II board and its 6502 are <a href="https://github.com/circtio/circt-workspace/blob/main/lib/rhdl/cli/tasks/utilities/web_apple2_verilator_build.rb#L664-L669">exported through CIRCT</a> and compiled with Verilator to WebAssembly. <strong>Step</strong> runs to the next write to text RAM. Compare <code>addr</code> in <strong>Trace</strong> with the highlighted cell in the 40 × 24 grid.</figcaption>
-</figure>
+<h2>Locate the first character</h2>
 
-<p>The address advances from <code>$0427</code> to <code>$0428</code>. That byte corresponds to column 1 of line 9. The program increments its index by one. The video circuit determines where the byte appears.</p>
+<p>The checkpoint shows the end of the write window. The memory input now carries <code>$C1</code> and the inspector shows A at the right edge of row one. A CPU can compute the same location with a simple addition because the first row starts at <code>$0400</code>. To reach an arbitrary row, it needs to account for the way the scanner builds an address.</p>
 
-<p><button type="button" data-target="screen" data-control="address" data-value="1103">Set the address to $044F</button>, the final column of line 9, then <button type="button" data-target="screen" data-action="step">advance one byte</button>. The store at <code>$0450</code> appears on line 17. Select <button type="button" data-target="screen" data-control="byte" data-value="195">the character C</button> and <button type="button" data-target="screen" data-action="run">run the loop</button>. The highlight disappears briefly after the processor writes the last column of line 17.</p>
+{{machine}}
 
-<p>To isolate the first write with no visible character, <button type="button" data-target="screen" data-control="address" data-value="1143">go to $0477</button> and <button type="button" data-target="screen" data-action="step">step once</button>. The processor writes to <code>$0478</code>.</p>
+<p class="cursor-note"><span>Cursor · tick {{read:ticks}}</span> The memory port returns {{read:ram_do:2}} at {{read:addr:4}}. Compare that byte with the outgoing data ({{read:byte:2}}) immediately after write enable ({{read:we}}) falls.</p>
 
-<p>RAM at the current destination reads back <output data-target="screen" data-pin="ram" data-format="hex">$AA</output>. The write succeeded. The video circuit skips this address when scanning the visible text area.</p>
+<p>To expose the layout, change <strong>Wrap at</strong> to 41 columns, then <button type="button" data-control="seek" data-value="1424">inspect RAM after the second key</button>. X reached 40 and software allowed another indexed store. The B appears at the left edge of row nine while row two stays empty. The output on this panel comes directly from decoding selected bytes in the backing array. Restore the chapter defaults before comparing the original run.</p>
 
-<h2>Indexed stores in the 6502 loop</h2>
+<h2>Read a scan address as fields</h2>
 
-<p><button type="button" data-target="screen" data-action="reset">Reset the program</button> to inspect the initial memory image. The loop extends the <a href="/blog/apple-ii-bus/">ten-byte store sequence</a> with an increment and a conditional branch. The <code>$</code> prefix denotes hexadecimal.</p>
+<p>The timing generator counts horizontal positions in a sequence of 65 states. After zero it goes to 64, counts up to 127 and wraps. A vertical count advances when that sequence wraps. It runs from <code>$FA</code> through <code>$1FF</code>, which gives 262 lines. Horizontal and vertical blanking mark intervals when the display should suppress the pixel signal. Consider only active text addresses on page one for the following calculation.</p>
 
-<pre><code>program = [
-  0x2c, 0x51, 0xc0,  # $0200  Select text mode
-  0xa2, 0x27,        # $0203  Load X with 39
-  0xa9, 0xaa,        # $0205  Load the star
-  0x9d, 0x00, 0x04,  # $0207  Store it at $0400 + X
-  0xe8,              # $020A  Increment X
-  0xd0, 0xf8         # $020B  Branch to $0205 if nonzero
-]</code></pre>
+{{source:circt-rb-examples/gems/circt-apple2/lib/circt/examples/apple2/hdl/timing_generator.rb#L160-L172}}
 
-<p>Reading <code>$C051</code> selects text mode. <code>LDX</code> loads the index register X with 39. <code>LDA</code> loads the accumulator A with <code>$AA</code>, the code for an asterisk with bit 7 set for normal text.</p>
+<p>The concatenation puts the lowest three horizontal bits directly on address bits 2 through 0. They select one of eight adjacent bytes. Bits 6 through 3 come from the sum in the middle. Bits 9 through 7 come directly from vertical bits 5 through 3. A character occupies eight scan lines, so the three lowest vertical bits can select a glyph line while all eight scans refer to the same text bytes.</p>
 
-<p>The instruction <code>9D 00 04</code> encodes <code>STA $0400,X</code>. The processor reads the base address low byte first, adds X and writes A to the resulting address. The program counter (PC) already points past the instruction when the processor asserts write enable.</p>
+<p>Moving down one character row advances the vertical count by eight. For the first eight rows that increments the field on address bits 9 through 7. A unit in that field has weight 128. This is the origin of the <code>$80</code> stride. When that three-bit field wraps, vertical bit 6 contributes four units in one term of the middle sum and one in another. Each unit has weight eight bytes. The combined shift is <code>(4 + 1) × 8 = 40</code> bytes. Vertical bit 7 contributes ten such units, or 80 bytes.</p>
 
-<pre><code>instruction = 0x0207
-next_pc = instruction + 3    # $020A
-destination = 0x0400 + 0x27  # $0427</code></pre>
+{{program:L84-L86}}
 
-<p>The processor places <code>destination</code> on the RAM address bus for the store. <code>INX</code> then increments X. While X is nonzero, <code>BNE</code> branches to the load at <code>$0205</code>. With X now equal to 40, the next write targets <code>$0428</code>.</p>
+<p>Pass a zero-based row and column to this function. <code>row &amp; 7</code> selects a 128-byte block. <code>row &gt;&gt; 3</code> selects one of the three forty-byte regions inside that block. The inspector labels positions starting at one, so subtract one from each label before using it as an argument.</p>
 
-<h2>Interleaved text rows in 1 KiB of RAM</h2>
+<table>
+  <caption>The first 128-byte block of text page one</caption>
+  <thead><tr><th scope="col">Address range</th><th scope="col">Screen position</th><th scope="col">Length</th></tr></thead>
+  <tbody>
+    <tr><td>$0400–$0427</td><td>Row 1</td><td>40 bytes</td></tr>
+    <tr><td>$0428–$044F</td><td>Row 9</td><td>40 bytes</td></tr>
+    <tr><td>$0450–$0477</td><td>Row 17</td><td>40 bytes</td></tr>
+    <tr><td>$0478–$047F</td><td>No visible text cells</td><td>8 bytes</td></tr>
+  </tbody>
+</table>
 
-<p>The text page contains eight blocks of 128 bytes. Each block holds three 40-character lines followed by eight bytes that the display skips. The numbers below identify screen lines. Compare the address and screen position after increments of <strong>+1</strong>, <strong>+40</strong> and <strong>+128</strong>.</p>
+<p>The next block begins at <code>$0480</code> with row two. There are eight blocks, each containing 120 displayed bytes and eight unused by the visible text scan. That accounts for all 1024 bytes of the page, including 64 outside the 40 × 24 character grid. A program clearing a screen by writing the whole 1 KiB region will also overwrite those 64 bytes.</p>
 
-<figure class="a2-atlas">
-  <div class="a2-map">
-    <div class="a2-select">
-      <output data-a2-address>$0427</output>
-      <div role="group" aria-label="Move through text memory">
-        <button type="button" data-a2-move="-1">−1</button>
-        <button type="button" data-a2-move="1">+1</button>
-        <button type="button" data-a2-move="40">+40</button>
-        <button type="button" data-a2-move="128">+128</button>
-      </div>
-    </div>
-    <input type="range" min="1024" max="2047" value="1063" aria-label="Select a text memory address">
-    <div class="a2-strips" aria-hidden="true"></div>
-    <div class="a2-readout">
-      <div>
-        <span>Block</span>
-        <div data-a2-bits="9" role="group" aria-label="Block number, three bits"></div>
-      </div>
-      <div>
-        <span>Byte in block</span>
-        <div data-a2-bits="6" role="group" aria-label="Byte in block, seven bits"></div>
-      </div>
-    </div>
-    <output data-a2-result aria-live="polite">Line 1, column 40</output>
-  </div>
-  <figcaption>Drag the address slider, select a block or toggle an address bit. Each change runs the <a href="#screen">6502 program</a> until it stores a byte at that location. The striped regions mark addresses with no visible cell.</figcaption>
-</figure>
+<h2>Test a scan independently of the formula</h2>
 
-<p>Start at <button type="button" data-a2-jump="1024">$0400</button>. Bytes 0 through 39 of the first block map to line 1. Adding 40 selects line 9. A second increment of 40 selects line 17. A third reaches <button type="button" data-a2-jump="1144">$0478</button>, the first byte outside the visible area of this block.</p>
+<p>A test that computes the expected address with a copy of the implementation can reproduce the same mistake twice. The Ruby experiment clocks an isolated <code>TimingGenerator</code>, discards blanked samples, and records a new address only when it changes. Starting with the Ruby generator’s initial counters, the first active address appears at tick 5815. The fortieth is <code>$0427</code> at 6361. At tick 6727 the next active scan goes back to <code>$0400</code>. That is the next line of pixels within the same character row.</p>
 
-<p>Across eight blocks, the eight skipped bytes per block account for 64 addresses. The remaining 960 bytes map one-to-one to 24 lines of 40 characters each.</p>
+<p>This timing also explains the immediate A in the browser’s RAM inspector. Reading an updated array cell can be instantaneous. Displaying its glyph requires the scanner to revisit the cell. The standalone Ruby timing experiment has its own time origin, and the browser’s scan counters start in a different position.</p>
 
-<h2>Video address generation and RAM arbitration</h2>
+<h2>Check where the glyph path ends</h2>
 
-<p>Return to <button type="button" data-a2-jump="1024">$0400</button> and toggle the rightmost Block bit, A7. The address changes to <code>$0480</code>. Adding 128 bytes moves the destination down one line to line 2. Toggle A7 again to restore the original address.</p>
+<p>The byte <code>$C1</code> supplies a six-bit glyph index of one. Appending a three-bit scan line forms a nine-bit address. Addresses eight through fifteen of the character ROM hold eight five-bit patterns for A. The fourth and fifth rows differ by the horizontal bar. An isolated read of the ROM verifies both the drawing and the indexing.</p>
 
-<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/timing_generator.rb#L154-L171">Ruby timing generator</a> increments a vertical counter <code>v</code> as the display scans the image. The bottom three bits select a scan line within a character. Bits <code>v[5..3]</code> drive RAM address bits 9 through 7, the Block field above. The column and higher vertical bits select a byte within the block.</p>
+{{source:circt-rb-examples/gems/circt-apple2/lib/circt/examples/apple2/hdl/character_rom.rb#L25-L31}}
 
-<p>The processor and video circuit use the same RAM address lines in different clock phases. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/apple2.rb#L305-L311">board definition</a> selects the address source and gates the write enable.</p>
+<p>In the board’s video generator the address is computed, but the shifter loads five zero bits in the position reserved for the ROM output. At the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/apple2.rb#L214-L220">top level</a> the character ROM receives only a clock connection. A correct glyph test and a correct memory store therefore leave a gap in end-to-end text rendering.</p>
 
-<pre><code>ram_addr &lt;= mux(phi0, cpu_addr, video_address)
-ram_we   &lt;= cpu_we &amp; ~ras_n &amp; phi0</code></pre>
+{{source:circt-rb-examples/gems/circt-apple2/lib/circt/examples/apple2/hdl/video_generator.rb#L86-L100}}
 
-<p>When <code>phi0</code> is high, the multiplexer routes the CPU address to RAM. A write also requires the CPU’s write request and a low row strobe. When <code>phi0</code> is low, the video circuit supplies the address. It can fetch line 2 immediately after line 1 while the processor writes consecutive bytes on lines 1 and 9.</p>
-
-<h2>Updating the store operand when X wraps</h2>
-
-<p><button type="button" data-a2-jump="1279">Set the address to $04FF</button>. At this address, X holds <code>$FF</code>, the largest eight-bit value. Inspect the three instruction bytes below, then <button type="button" data-target="screen" data-action="step">step the CPU</button>. X wraps to zero. The byte at <code>$0209</code> changes from <code>$04</code> to <code>$05</code>, moving the destination to <code>$0500</code>.</p>
-
-<figure class="a2-patch">
-  <div class="a2-store">
-    <div class="a2-opcode"><span>$0207</span><output data-target="screen" data-pin="storeOpcode" data-format="hex">$9D</output><span>Opcode</span></div>
-    <div class="a2-opcode"><span>$0208</span><output data-target="screen" data-pin="baseLow" data-format="hex">$00</output><span>Low byte</span></div>
-    <div class="a2-opcode"><span>$0209</span><output data-target="screen" data-pin="baseHigh" data-format="hex">$04</output><span>High byte</span></div>
-    <div class="a2-sum">
-      <span>X <output data-target="screen" data-pin="x" data-format="hex">$27</output></span>
-      <span>Destination <output data-target="screen" data-pin="addr" data-format="hex">$0427</output></span>
-    </div>
-  </div>
-  <figcaption>The simulator reads the three instruction bytes from RAM at each text store. The destination comes from the address bus.</figcaption>
-</figure>
-
-<p>When <code>INX</code> produces zero, the branch falls through to the following instructions.</p>
-
-<pre><code>program.concat([
-  0xee, 0x09, 0x02,  # $020D  Increment the byte at $0209
-  0xad, 0x09, 0x02,  # $0210  Read it back
-  0x29, 0x07,        # $0213  Keep only the low three bits
-  0x09, 0x04,        # $0215  Set bit 2
-  0x8d, 0x09, 0x02,  # $0217  Write the patched byte
-  0x4c, 0x05, 0x02   # $021A  Resume at $0205
-])</code></pre>
-
-<p>The byte at <code>$0209</code> is part of the store instruction itself. The program increments this byte, masks it with <code>$07</code> and sets bit 2. The high byte cycles through <code>$04</code>, <code>$05</code>, <code>$06</code> and <code>$07</code>. Set the destination to <button type="button" data-a2-jump="2047">$07FF</button> and <button type="button" data-target="screen" data-action="step">watch it wrap</button> to <code>$0400</code>.</p>
-
-<h2>Verify the address generator for all 960 cells</h2>
-
-<p>A text renderer needs the reverse mapping from row and column to RAM address. The Ruby circuit uses zero-based coordinates. The low three bits of the row select the block. Appending seven zero bits multiplies that index by 128. The upper row bits select an offset of 0, 40 or 80. Adding the column and the page base gives the final address.</p>
-
-<p>This circuit covers visible text cells only. The test generates expected results independently by walking RAM in address order, skipping the holes and assigning each visible address a coordinate. If two coordinates map to the same byte, at least one vector fails.</p>
+<p>The lab also drives the graphics path directly. A fixed byte with bit zero set produces a high pixel in the selected high- and low-resolution cases. Blanking suppresses it. In mixed mode the conjunction of <code>v2</code> and <code>v4</code> selects text for the lower region. Each observation follows several clocks so that the mode pipeline can settle. These checks measure individual output pins under controlled inputs. They establish neither a complete color frame nor a connected font path.</p>
 
 {{lab}}
 
-<p>Change the offset for group 1 from 40 to 39. The first failing vector should identify row 8, column 0. In the monitor’s one-based numbering that is line 9, column 1, the cell at <code>$0428</code>.</p>
-
-<p>The <a href="https://github.com/circtio/circt-web/blob/main/widgets/apple2/machine.ts">simulator</a> initializes the text page and sets the reset vector to <code>$0200</code>. Changing a cell or character restarts the CPU with new operands while preserving existing text. Each step skips writes to the program itself and stops at the next text store. The browser supplies the font. The <a href="/blog/apple-ii-keyboard/">keyboard trace</a> follows a character from the board’s input pins to two locations in this same page.</p>
+<p>We now know where the first byte went and why its neighbor is a surprising destination. The program still has to tell the keyboard that it consumed the input and decide which address should receive B.</p>

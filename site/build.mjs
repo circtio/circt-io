@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { architecture } from './architecture.mjs';
 import { execFileSync } from 'node:child_process';
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -46,8 +46,11 @@ function pinSources(html) {
 }
 const wrapper = securePage(await read('site/template.html'));
 const catalog = JSON.parse(await read(fromWeb('dist/embed/v1/catalog.json')));
+const probes = JSON.parse(await read(fromWeb('widgets/models/probes.json')));
+const maps = new Map(series.map(book => [book.id, architecture(book)]));
 if (!catalog.length) throw new Error('The v1 embed catalog is empty');
 const page = (page, path, title, description, content, extras = '') => {
+  if (page === 'article' || page === 'blog') extras += '<script type="module" src="/assets/books.js"></script>';
   const values = { title: escape(title), description: escape(description), path, page, content: pinSources(content), extras,
     card: page === 'article' ? path.split('/')[2] : path.startsWith('/blog/series/')
       ? 'series-' + path.split('/')[3] : page === 'blog' ? 'blog' : 'site',
@@ -114,23 +117,18 @@ const content = (await read('index.html'))
 await page('home', '/', 'CIRCT — Hardware design for developers and agents',
   'Describe hardware in Ruby, simulate compiled models, test changes with coding agents and export Verilog through LLVM CIRCT.', content);
 
-await page('blog', '/blog/', 'Engineering blog · CIRCT',
-  'Implementation guides with executable Ruby examples, live hardware simulations and regression tests for logic circuits, CPUs and complete systems.', journalIndex());
+await page('blog', '/blog/', 'Hardware architecture in Ruby · CIRCT engineering blog',
+  'Implementation guides with executable Ruby examples, live hardware simulations and regression tests for logic circuits, CPUs and complete systems.', journalIndex(catalog));
 for (const group of series) {
-  await page('blog', seriesURL(group), group.name + ' · CIRCT engineering blog', group.description, seriesPage(group));
+  await page('blog', seriesURL(group), group.title + ' · CIRCT', group.description, seriesPage(group, maps.get(group.id)));
 }
 
 for (const [i, article] of articles.entries()) {
   if (only && article.series !== only) continue;
   const { slug, title, description } = article;
-  const body = await publishLab(slug, await read('posts/' + slug + '.html'), write);
+  const body = await publishLab(article, await read('posts/' + slug + '.html'), write, catalog, probes, maps.get(article.series));
   if (!catalog.some(c => c.demo === article.demo) || !body.includes(`demo="${article.demo}"`)) throw new Error('Missing live model for ' + slug);
-  const base = 'assets/essays/' + slug;
-  const extras = [
-    existsSync(base + '.css') && `<link rel="stylesheet" href="/${base}.css">`,
-    '<script type="module" src="/assets/scroll-regions.js"></script>',
-    existsSync(base + '.js') && `<script type="module" src="/${base}.js"></script>`
-  ].filter(Boolean).join('\n');
+  const extras = '<script type="module" src="/assets/scroll-regions.js"></script>';
   await page('article', '/blog/' + slug + '/', title + ' · CIRCT', description,
     articlePage(article, body, articles[i + 1]), extras);
 }
@@ -152,4 +150,4 @@ const map = await read('quartz-output/sitemap.xml');
 const routes = [...links.map(a => a.url), ...series.map(g => 'https://circt.io' + seriesURL(g)), ...references.map(r => 'https://circt.io' + r.path), 'https://circt.io/simulator/'];
 await write('sitemap.xml', map.replace('</urlset>', routes.map(url => '<url><loc>' + url + '</loc></url>').join('\n') + '</urlset>'));
 if (full) await renderCards(web, out, articles, series);
-console.log('Built the homepage, blog, ' + articles.length + ' interactive posts, docs, widgets and simulator in _site/');
+console.log('Built the homepage, blog, ' + articles.length + ' book chapters, docs, widgets and simulator in _site/');

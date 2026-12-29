@@ -66,13 +66,26 @@ catalog_path = File.join(web, 'dist/embed/v1/catalog.json')
 catalog = {}
 if File.file?(catalog_path)
   guide = File.read("#{docs}/tools/embedding.md")
+  summary = guide.split("## Circuit catalog\n").fetch(1).split("\n## ").first
+  examples = guide.split("## Reproduce a chapter checkpoint\n").fetch(1).split("\n## ").first
   JSON.parse(File.read(catalog_path)).each do |entry|
     demo = entry.fetch('demo')
     presets = entry.fetch('presets').keys
     catalog[demo] = presets
-    row = guide.lines.find { |line| line.start_with?("| `#{demo}` |") }
+    row = summary.lines.find { |line| line.start_with?("| `#{demo}` |") }
     abort "Missing embed guide for #{demo}" unless row
-    presets.each { |name| abort "Missing #{demo} preset #{name}" unless row.include?("`#{name}`") }
+    programs = entry.fetch('programs')
+    (presets - programs.map { |p| p.fetch('preset') }).each do |name|
+      abort "Missing #{demo} preset #{name}" unless row.include?("`#{name}`")
+    end
+    programs.each do |program|
+      preset = program.fetch('preset')
+      line = examples.lines.find { |text| text.start_with?("| `#{demo}` | `#{preset}` |") }
+      abort "Missing checkpoint example for #{demo}/#{preset}" unless line
+      id = line.split('|').fetch(3).delete('`').strip
+      point = program.fetch('checkpoints').find { |p| p.fetch('id') == id }
+      abort "Incorrect time in #{line}" unless point && line.include?("#{point.fetch('tick')}]")
+    end
   end
 end
 

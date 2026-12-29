@@ -1,0 +1,62 @@
+<p>The display reports horizontal blanking at dot 696. It still has two pixels to deliver. A screen recorder that accepts pixels only in drawing mode will lose the final columns of every line. The same mistake in a memory controller could grant the CPU access to a port that the PPU still needs.</p>
+
+<h2>Three signals describe three different events</h2>
+
+<p><code>lcd_mode</code> describes a phase of the scanline. The internal <code>vram_cpu_allow</code> and <code>oam_cpu_allow</code> signals grant memory access. The output <code>lcd_clkena</code> qualifies a pixel. Each signal reflects the timing of a different part of the circuit. In particular, the palette lookup puts two register stages between consuming a color index and displaying the shade.</p>
+
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/ppu/video.rb#L526-L537}}
+
+<p>The first stage saves an index and a validity bit when <code>pixel_pop</code> succeeds. The next passes the looked-up shade and its validity to the LCD. The internal pixel count advances when the FIFO produces a pixel. Once the count reaches 160, mode three can end while the output pipeline still contains useful work.</p>
+
+{{machine}}
+
+<p><button type="button" data-target="machine" data-control="seek" data-value="695">Examine dot 695</button>. Mode three is still active. At <button type="button" data-target="machine" data-control="seek" data-value="696">dot 696</button> mode becomes zero and the output is a valid two. At <button type="button" data-target="machine" data-control="seek" data-value="697">dot 697</button> the output is a valid three. <button type="button" data-target="machine" data-control="seek" data-value="698">Advance once more</button> to see the valid signal fall. At the selected dot the mode is <output data-target="machine" data-history data-pin="lcd_mode">—</output> and pixel validity is <output data-target="machine" data-history data-pin="lcd_clkena">—</output>. The interval from dot 538 through 697 inclusive contains exactly 160 samples.</p>
+
+<h2>Budgeting the next scanline</h2>
+
+<p>The startup line is unusual. Enabling the LCD starts the internal counter at three and skips object search. It takes 453 dots to reach the next line. From then on the line counter advances every 456 dots. The following schedule holds for this specific background with zero scroll, no window and no sprites.</p>
+
+<table>
+<caption>Startup and the first full scanline</caption>
+<thead><tr><th>First board dot</th><th>Mode</th><th>Work in progress</th></tr></thead>
+<tbody>
+<tr><td>446</td><td>0</td><td>LCD enabled. The first line starts early.</td></tr>
+<tr><td>524</td><td>3</td><td>The background fetcher begins drawing.</td></tr>
+<tr><td>696</td><td>0</td><td>Horizontal blanking begins as the last samples drain.</td></tr>
+<tr><td>899</td><td>2</td><td>Line one starts object search.</td></tr>
+<tr><td>979</td><td>3</td><td>After 80 search dots the PPU begins drawing again.</td></tr>
+<tr><td>993</td><td>3</td><td>The first valid sample of line one appears.</td></tr>
+</tbody>
+</table>
+
+<p><button type="button" data-target="machine" data-control="seek" data-value="899">Go to line one</button> and then <button type="button" data-target="machine" data-control="seek" data-value="993">its first pixel</button>. On subsequent lines, fine scrolling can consume hidden pixels, a window can restart the fetcher and objects can stall background reads. The line still has 456 dots. Longer drawing leaves less horizontal blanking.</p>
+
+<p>The inspector’s line reading comes from the internal vertical counter. Software sees a related value, LY, by reading <code>$FF44</code>. Near the line boundary those values can differ. The model advances LY three dots ahead of the physical line and returns it to zero early on line 153. A test of software waiting on LY therefore needs to observe the CPU read itself.</p>
+
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/ppu/video.rb#L412-L416}}
+
+<p>The memory controller anticipates the next use of each port. <code>before_draw</code> reserves VRAM just ahead of mode three. <code>drawing_last_dot</code> keeps it reserved across the trailing boundary. Object memory has stricter rules during search and DMA. The conditional write in the tile loop used these permissions even though the LCD was off.</p>
+
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/ppu/video.rb#L390-L398}}
+
+<h2>Which objects get a slot?</h2>
+
+<p>A sprite is an independently positioned tile or pair of tiles. Object attribute memory (OAM) has forty four-byte records. Each stores Y, X, a tile number and flags controlling features such as flipping and priority. The origin of the visible screen corresponds to stored coordinates X = 8 and Y = 16. At line zero a sprite with Y = 16 needs row zero of its tile.</p>
+
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/ppu/sprites.rb#L112-L121}}
+
+<p>The search examines one record per two dots. It computes a row from the current line and the object’s Y, accepts rows inside the selected height and keeps the first ten matches. The horizontal position has no say in this decision. During drawing a separate comparison looks for a candidate whose X matches the current position. The fetcher reads its two planes and merges the object pixels with the background. Object index zero is transparent. The priority flag can also put a nonzero background pixel in front of an object.</p>
+
+<p>Our diagnostic deliberately disables sprite rendering. The Ruby experiment isolates the search with eleven candidates on line zero. Ten have X = 0, entirely left of the visible area. The eleventh has X = 8. The first ten fill all slots, so there is no fetch at X = 8. Moving one hidden candidate off the line lets the eleventh through. This explains a missing object even when its own position, tile data and palette are all correct.</p>
+
+<h2>Transferring the object table</h2>
+
+<p>A CPU could write OAM one byte at a time. It can also write <code>$C0</code> to <code>$FF46</code> to start DMA from work RAM addresses <code>$C000–C09F</code>. The video unit holds each source address for four CPU enables and writes the returned byte into OAM on the last phase. The upper address byte comes from the register. Bits 9 through 2 of the transfer counter supply the offset and the low two bits select the phase.</p>
+
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/ppu/video.rb#L403-L410}}
+
+<p>There are 160 bytes, so a complete transfer needs 640 enabled cycles. That is longer than a scanline. The CPU loses its OAM port for the transfer. At board level a second selector routes the requested byte from cartridge, VRAM or work RAM according to the source page. The CPU can run a wait loop in high RAM while the transfer proceeds.</p>
+
+<p>The first part of the lab drives the video controller directly, with the display disabled to isolate DMA. It supplies an intentionally wrong byte during the first three phases, then a distinct value on the fourth. It checks every address and reads all 160 bytes back through the CPU interface. A correct transfer count with a bad final table would point to sampling phase or data routing. The separate sprite search check then tests the consumer of that table.</p>
+
+{{lab}}

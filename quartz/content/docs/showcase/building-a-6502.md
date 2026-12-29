@@ -21,6 +21,11 @@ The program begins at `$8000`. Its bytes `6C FF 12` encode an indirect jump thro
 
 If the second read reached `$1300` it would supply `$9A` and produce `$9A56`. Inspect the sampled `addr` alongside `data`. The model presents the address before a rising edge. After the edge, the data input holds the completed read and the address bus may already point to the next access. The widget keeps both observations.
 
+The 6502 book reaches this jump after a checksum subroutine. Compare two accesses in that program to isolate where the wrap occurs.
+
+- At the [indexed read](https://circt.io/blog/mos-6502-addressing/#machine) on clock 23, adding `X = 4` to `$02FF` carries into the high byte. The core reads `$0303`.
+- At the [indirect target latch](https://circt.io/blog/mos-6502/#machine) on clock 96, the pointer fetch keeps the high byte fixed. The read from `$1200` completes `latch = $7856`. Advance to clock 97 to see that value in `pc`.
+
 ## Reproduce both targets locally
 
 Save this as `jump.rb` in the [workspace](../installation/getting-started) and run `RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib jump.rb`. The harness drives the handwritten core through its pins and supplies memory. Use a fresh harness per pointer so reset and register state cannot carry over.

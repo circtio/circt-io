@@ -1,0 +1,62 @@
+<p>Seven clocks after reset, the processor is writing <code>$0B</code> to <code>$000E</code>. The program counter reads <code>$0023</code>. If you disassemble RAM at that PC you find <code>A0 2A</code>, a load of a different value. To identify the instruction responsible for the write, we need to recover the order in which CPU8 fetched the bytes and advanced its registers.</p>
+
+<h2>The clock number identifies a sample</h2>
+
+<p>Start with the two instructions at <code>$0020</code>. The load places the high byte of the display address in ACC. The following store moves it to the high-byte pointer location. At the checkpoint, identify the address bus, write enable and data output on the schematic. Compare them at the same clock in the trace. Only a sample with the write enable asserted can describe a store.</p>
+
+{{machine}}
+
+<p class="cursor-note"><span>Cursor · clock {{read:ticks}}</span> At address {{read:mem_addr:4}}, the CPU drives {{read:mem_data_out:2}} with write enable {{read:mem_write_en}}. Move across the store and check whether the accumulator ({{read:acc_out:2}}) changes with the bus.</p>
+
+<p><button type="button" data-target="machine" data-control="seek" data-value="1">Return to the first fetch</button> and advance one clock at a time. The displayed signals describe the settled state after the numbered edge. The memory harness services that request before the following edge. Thus the address at clock 1 determines the instruction seen at clock 2. A single step covers one clock, and an instruction usually takes several.</p>
+
+<table>
+<thead><tr><th>Clock</th><th>State</th><th>PC</th><th>ACC</th><th>Requested transfer</th></tr></thead>
+<tbody>
+<tr><td>0</td><td><code>00 RESET</code></td><td><code>$0020</code></td><td><code>$00</code></td><td>None</td></tr>
+<tr><td>1</td><td><code>01 FETCH</code></td><td><code>$0020</code></td><td><code>$00</code></td><td>Read opcode at $0020</td></tr>
+<tr><td>2</td><td><code>02 DECODE</code></td><td><code>$0020</code></td><td><code>$00</code></td><td>None</td></tr>
+<tr><td>3</td><td><code>03 FETCH_OP1</code></td><td><code>$0020</code></td><td><code>$00</code></td><td>Read operand at $0021</td></tr>
+<tr><td>4</td><td><code>06 EXECUTE</code></td><td><code>$0022</code></td><td><code>$00</code></td><td>None</td></tr>
+<tr><td>5</td><td><code>01 FETCH</code></td><td><code>$0022</code></td><td><code>$0B</code></td><td>Read opcode at $0022</td></tr>
+<tr><td>6</td><td><code>02 DECODE</code></td><td><code>$0022</code></td><td><code>$0B</code></td><td>None</td></tr>
+<tr><td>7</td><td><code>07 WRITE_MEM</code></td><td><code>$0023</code></td><td><code>$0B</code></td><td>Write $0B to $000E</td></tr>
+<tr><td>8</td><td><code>01 FETCH</code></td><td><code>$0023</code></td><td><code>$0B</code></td><td>Read opcode at $0023</td></tr>
+</tbody>
+</table>
+
+<p>Notice the two PC changes. The first is visible at clock 4, a clock before the load reaches ACC. The second is visible at clock 7, a clock before RAM contains the high byte. The PC can point ahead even on a processor that finishes each instruction before fetching the next. CPU8 already knows the length once it has fetched the last instruction byte. It is free to update the PC while other work remains.</p>
+
+<h2>Share one data input between registers</h2>
+
+<p>The instruction and operand arrive through the same physical input. The Ruby wiring connects <code>mem_data_in</code> to both registers. Each has a data input <code>d</code>, a stored output <code>q</code> and an enable <code>en</code> that determines whether to replace the stored byte at the edge.</p>
+
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L191-L203}}
+
+<p>Each <code>port</code> declaration reads from source to destination. For example, <code>port :mem_data_in =&gt; [:instr_reg, :d]</code> connects the CPU input to the instruction register’s D pin. Both register inputs see every value on the shared line. The enables determine which register remembers it.</p>
+
+<p>The load depends on keeping the instruction byte <code>$A0</code> stable while <code>$0B</code> appears at the same input. At clock 1 only the instruction latch is enabled. At clock 3 only the first operand latch is enabled. Without that separation the new operand would also replace the opcode, and the decoder could change the operation before the CPU executed it.</p>
+
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/control_unit.rb#L191-L201}}
+
+<p>At clock 4 the operand register has captured the byte. The decoder identifies an immediate load. A selector routes the operand directly toward ACC. The control unit now asserts the accumulator enable. At clock 5 ACC finally holds <code>$0B</code>. The processor can start a new fetch from <code>$0022</code> on that same sample because the load is complete.</p>
+
+<h2>How the controller chooses the next state</h2>
+
+<p>Think of the controller as a register holding a small integer and a circuit computing its next integer. The Ruby <code>sequential</code> block describes what that register will capture. In this hardware description, <code>state &lt;=</code> specifies the next value of the state register. The <code>case_select</code> expression chooses among candidate values such as <code>fetch_op1_next</code> using the current state. A <code>lit</code> call gives an integer constant an explicit bit width.</p>
+
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/control_unit.rb#L133-L144}}
+
+<p>For the store at <code>$0022</code>, a second operand fetch would waste a cycle. The address already fits inside <code>$2E</code>. Decode can therefore lead straight to <code>S_WRITE_MEM</code>, bypassing both the operand fetch and the ALU execution state. ACC is already driving the normal write-data path. Selecting the effective address and asserting the write request are enough to perform the transfer.</p>
+
+<p>At clock 7 the write address and the PC are different because the bus selector now uses the embedded address. At clock 8 the selector returns to the PC and requests the next instruction. That instruction will load <code>$2A</code>, the low byte of the same pointer. The repeated load/store pair makes a useful timing check. <button type="button" data-target="machine" data-control="seek" data-value="14">Inspect clock 14</button>. The second store should have the same state and a different address and data byte. Seven more clocks bring the data byte to <code>$000C</code>.</p>
+
+<h2>Change the source of the load</h2>
+
+<p>There is a useful way to distinguish an instruction fetch from a data read without changing any addresses in the program layout. Replace <code>A0 0B</code> with <code>11 0B</code>. The first encodes an immediate load of <code>$0B</code>. The second encodes a direct load from address <code>$000B</code>. Both have length two, and both fetch the same operand byte from <code>$0021</code>.</p>
+
+<p>In the Ruby lab, RAM at <code>$000B</code> starts with <code>$7C</code>. The direct load spends clock 4 requesting that byte, clock 5 in execution and clock 6 back in fetch with ACC equal to <code>$7C</code>. Its store commits at clock 9. The immediate load reaches the same store a clock earlier and writes <code>$0B</code>. Setting RAM to a value different from its address prevents a mistaken choice of source from passing the test by coincidence.</p>
+
+<p>Look for the first point where the two schedules differ. Both PCs become <code>$0022</code> at clock 4, so comparing only instruction addresses misses the extra request. The controller state and the read enable make it visible. The same extra read will supply the second input to the adder when the checksum program reaches <code>ADD $0C</code>.</p>
+
+{{lab}}

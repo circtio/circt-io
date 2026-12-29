@@ -1,0 +1,78 @@
+<p>The polling loop spends most of its time rereading a register. A machine that has other work to do can ask the peripheral to interrupt it instead. The problem then becomes coordinating three owners of state. The UART knows whether it has input, the interrupt controller decides which device can request service, and the processor decides when it may enter a handler.</p>
+
+<h2>Move the receive operation into a handler</h2>
+
+<p>Selecting the interrupt firmware replaces the supervisor experiment with a small machine-mode program. It leaves paging disabled, installs a handler at <code>0x80000080</code> and configures one source of external interrupts. The foreground program is a jump to itself at <code>0x80000044</code>. This keeps the interrupted PC predictable. It does no useful work and makes no power-saving claim.</p>
+
+{{program:L58-L70}}
+
+<p>Start at the peripheral. Writing 1 to offset one of the UART, with the divisor latch disabled, enables a receive interrupt when the buffer is ready. The board wires this request to source 10 of the platform-level interrupt controller (PLIC). The disk uses source 1. They share one external interrupt input at the CPU.</p>
+
+{{source:circt-rb-examples/gems/circt-riscv/lib/circt/examples/riscv/hdl/ir_harness.rb#L404-L412}}
+
+<p>Several gates stand between the serial port and a trap. The order of initialization matters because enabling the final gate can admit an already pending request. Install a valid handler and prepare the registers it needs before opening that gate.</p>
+
+<table>
+<caption>Configuration transactions in the interrupt firmware</caption>
+<thead><tr><th>Clock</th><th>Destination</th><th>Value</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td>2</td><td><code>mtvec</code></td><td><code>0x80000080</code></td><td>Select the handler</td></tr>
+<tr><td>5</td><td><code>0x0C000028</code></td><td>1</td><td>Assign source 10 a nonzero priority</td></tr>
+<tr><td>8</td><td><code>0x0C002000</code></td><td><code>0x400</code></td><td>Enable source 10 with bit 10</td></tr>
+<tr><td>10</td><td><code>0x0C200000</code></td><td>0</td><td>Allow priorities strictly greater than zero</td></tr>
+<tr><td>12</td><td><code>0x10000001</code></td><td>1</td><td>Enable receive requests in the UART</td></tr>
+<tr><td>14</td><td><code>mie</code></td><td><code>0x200</code></td><td>Enable the external interrupt carried on bit 9 in this system</td></tr>
+<tr><td>16</td><td><code>mstatus</code></td><td>8</td><td>Enable interrupts while running in M mode</td></tr>
+</tbody>
+</table>
+
+<h2>Distinguish the cause from the device number</h2>
+
+<p>The request from the PLIC arrives at <code>irq_external</code>. This implementation maps that input to pending bit 9, the supervisor external interrupt class. The previous table contains two similar masks. <code>0x400</code> selects device 10 inside the PLIC. <code>0x200</code> selects interrupt class 9 inside the CPU.</p>
+
+{{source:circt-rb-examples/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb#L1466-L1472}}
+
+<p>The cause register uses its high bit to distinguish an interrupt from a synchronous exception. The remaining bits encode the class. Here the expected value is <code>0x80000009</code>. The firmware leaves delegation clear, so the trap targets the machine vector even though the class is called supervisor external. The <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/riscv/differential_spec.rb#L1290-L1342">two-core regression</a> checks this particular routing. Code for a different platform might instead expect a machine external interrupt on bit 11.</p>
+
+{{machine}}
+
+<p class="cursor-note"><span>Cursor · clock {{read:ticks}}</span> The external interrupt line is {{read:irq_external}} and trap acceptance is {{read:trap_taken}}. Compare the next PC ({{read:pc_next:8}}) on either side of the request.</p>
+
+<p>Input is queued after clock 22. <button type="button" data-control="seek" data-value="23">Inspect the next sample</button> and then <button type="button" data-control="seek" data-value="24">inspect clock 24</button>. The receiver and interrupt controller have had time to register the request. At clock 24 the foreground jump still occupies the decoder. Both <code>irq_external</code> and <code>trap_taken</code> are high. The selected PC changes from the jump’s own address to <code>0x80000080</code>. The saved PC identifies where MRET should resume.</p>
+
+<p><button type="button" data-control="count" data-value="0">Remove the byte</button>. The firmware now stays on the jump. If an interrupt arrived with an empty receive queue, the first checks would be whether another PLIC source was enabled and whether the UART’s transmitter interrupt was accidentally unmasked. <button type="button" data-action="restore">Restore the single-byte run</button> before following the handler.</p>
+
+<h2>Claim, transfer, complete and return</h2>
+
+<p>The cause tells the handler to consult the external controller. A read of the claim register selects the highest eligible source, returns its ID and marks it in service. This five-instruction handler relies on the firmware enabling only the UART. A general handler must dispatch on the returned number and handle an empty claim.</p>
+
+{{program:L72-L80}}
+
+<table>
+<caption>The handler’s transactions for a single A</caption>
+<thead><tr><th>Clock</th><th>Bus operation</th><th>State established</th></tr></thead>
+<tbody>
+<tr><td><button type="button" data-control="seek" data-value="25">25</button></td><td>Read word at <code>0x0C200004</code></td><td>Claim returns 10 for x14</td></tr>
+<tr><td><button type="button" data-control="seek" data-value="26">26</button></td><td>Read byte at <code>0x10000000</code></td><td>Receive A and release the UART buffer</td></tr>
+<tr><td><button type="button" data-control="seek" data-value="27">27</button></td><td>Write byte <code>0x41</code> at <code>0x10000000</code></td><td>Request one transmit event</td></tr>
+<tr><td><button type="button" data-control="seek" data-value="28">28</button></td><td>Write word 10 at <code>0x0C200004</code></td><td>Complete the claimed source</td></tr>
+<tr><td><button type="button" data-control="seek" data-value="29">29</button></td><td>No data transfer</td><td>MRET selects the saved PC</td></tr>
+<tr><td><button type="button" data-control="seek" data-value="30">30</button></td><td>No data transfer</td><td>Resume the foreground jump</td></tr>
+</tbody>
+</table>
+
+<p>Claiming the request and reading the device are distinct operations. After claim, the interrupt line can drop while A is still inside the UART. Completing the source tells the controller the handler has serviced it. Neither controller operation consumes the character. This distinction is especially important for a level-sensitive device that may still be requesting service.</p>
+
+<p><button type="button" data-control="count" data-value="2">Queue a second byte</button> and <button type="button" data-control="seek" data-value="30">revisit the return PC</button>. With B waiting, the CPU accepts another interrupt. The second claim occurs at clock 31 and <button type="button" data-control="seek" data-value="34">the second completion at clock 34</button>. Check that the output history contains A followed by B. If the first claim were never completed, a pending second request could remain blocked.</p>
+
+<h2>Arbitrate competing sources</h2>
+
+<p>The minimal Ruby PLIC records one in-service ID. Another claim cannot succeed until the matching ID is completed. Priorities must exceed the threshold, equality is insufficient, and equal eligible priorities favor the lower ID. These are properties of the controller in this project. The local test raises the disk and UART sources together to exercise a case the firmware deliberately excludes.</p>
+
+{{source:circt-rb-examples/gems/circt-riscv/lib/circt/examples/riscv/hdl/plic.rb#L149-L169}}
+
+<p>The core-local interruptor takes a different route. Its <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/clint.rb#L68-L85">64-bit time counter</a> advances on the model’s rising edge. When the counter reaches the programmed compare value, the timer request goes directly to the processor. A software request has its own bit. Neither requires a PLIC claim. A kernel’s trap dispatcher must distinguish these classes before it tries to identify an external device.</p>
+
+<p>The small handler assumes an always-ready transmitter, reserves x14 and x10 for its own use and processes a byte on each visit. Interrupting arbitrary application code requires preserving its registers. A shell also needs a place for partially typed lines, a way to wake a sleeping process and a way to fetch an executable from disk. The final chapter follows that larger system from its first fetch through one complete command.</p>
+
+{{lab}}

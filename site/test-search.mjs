@@ -49,7 +49,7 @@ export async function testSearch(browser, baseURL) {
     await bar.fill('Getting started');
     await card(docs).waitFor();
     for (const { id, name } of series) {
-      await bar.fill(name + ' · Complete series');
+      await bar.fill(name + ' · Architecture and contents');
       await card('/blog/series/' + id + '/').waitFor();
     }
     for (const { path, title } of await referencePages()) {
@@ -68,10 +68,10 @@ export async function testSearch(browser, baseURL) {
     }
 
     // Also check a term that occurs in the article body, outside its title.
-    await bar.fill('BLTU');
-    const path = '/blog/risc-v/';
+    await bar.fill('alu__overflow');
+    const path = '/blog/cpu8-alu/';
     await card(path).hover();
-    const { title } = articles.find(article => article.slug === 'risc-v');
+    const { title } = articles.find(article => article.slug === 'cpu8-alu');
     await page.locator('.preview-inner h1').filter({ hasText: title }).waitFor();
     await card(path).click();
     await page.waitForURL(baseURL + path);

@@ -58,6 +58,10 @@ The program starts at `$0200`. It selects text mode, then writes the display pag
 
 The screen has 24 rows and 40 columns. Its rows are interleaved in memory. For row `r` and column `c`, the address is `$0400 + (r & 7) × $80 + (r >> 3) × $28 + c`. The first bytes of rows 0, 1 and 8 are `$0400`, `$0480` and `$0428`. Incrementing a pointer through the text page visits the screen out of reading order.
 
+The book’s keyboard echo program starts in column 39. Its trace counts master clock ticks. Compare the [indexed store](https://circt.io/blog/apple-ii-bus/#machine) at tick 564 with the [text RAM readback](https://circt.io/blog/apple-ii/#machine) at tick 569. The CPU writes `$C1` to `$0427`, then `ram_do` returns `$C1` with the write enable low.
+
+At the [wrapped store](https://circt.io/blog/apple-ii-cursor/#machine), the second key goes to `$0400`. Change **Wrap at** to **41 columns** and seek to tick 1424. The byte `$C2` appears at `$0428`, the start of row 8. This is how an off-by-one error in the cursor code can move text down eight rows.
+
 ## Read a glyph locally
 
 A text byte selects a glyph. A row within the glyph selects its pixel pattern. The [character ROM](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/character_rom.rb) has a nine-bit address and five output bits. Save this as `glyph.rb` and run `RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib glyph.rb` in the [workspace](../installation/getting-started).
@@ -78,7 +82,7 @@ raise 'glyph mismatch' unless rows == [4, 10, 17, 17, 31, 17, 17, 0]
 rows.each { |bits| puts format('%05b', bits).tr('01', '.#') }
 ```
 
-The address selects character index 1. The sequence produces a five-pixel-wide letter A with a solid middle bar. The display generator handles scanning and video timing separately.
+The address selects character index 1. The sequence produces a five-pixel-wide letter A with a solid middle bar. This test exercises the ROM in isolation. The browser decodes text directly from RAM. The current [video generator](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/video_generator.rb#L85-L100) feeds five zero bits into the text shifter in place of the ROM output, so a correct character in the browser verifies memory contents only.
 
 ## Keyboard strobe and character echo
 
@@ -86,6 +90,10 @@ Select **A** to send the PS/2 scan code `$1C`. The program polls `$C000` until b
 
 <div data-lab="apple2" data-preset="keyboard"></div>
 
-The [system top](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/apple2.rb) connects the CPU, timing generator, video generator, character ROM, keyboard, speaker switch and Disk II controller. `ram_addr`, `ram_we`, `d` and `ram_do` cross the memory interface. The `$C0xx` region also selects the speaker, video switches, game port and slot I/O.
+The [system top](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/apple2.rb) connects the CPU, timing generator, video generator, keyboard, speaker switch and Disk II controller. `ram_addr`, `ram_we`, `d` and `ram_do` cross the memory interface. The `$C0xx` region also selects the speaker, video switches, game port and slot I/O.
+
+## Slot 6 and disk media
+
+The [Disk II data access](https://circt.io/blog/apple-ii-peripherals/#machine) shows a read at `$C0EC` on tick 1966. The browser diagnostic has no disk mounted. Use the [Ruby controller test](https://circt.io/blog/apple-ii-peripherals/#lab) to follow reads with a synthetic slot ROM and track bytes.
 
 Run `bundle exec circt examples apple2 --demo` for the local runner. Use [disk tools](../tools/cli#work-with-apple-ii-disk-images) for media you have rights to use. The [Apple II implementation series](https://circt.io/blog/series/apple-ii/) follows the complete path. [Open a fresh Apple II](https://circt.io/simulator/?runner=apple2) to inspect memory, save a dump and follow the schematic.

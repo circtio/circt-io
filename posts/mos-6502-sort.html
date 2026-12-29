@@ -1,0 +1,96 @@
+<p>Suppose a program must sort <code>[5, 2, 8, 1, 9]</code> in place. What evidence would show that the CPU actually performed the sort? The checksum of the input is 25. The checksum of the correct output is also 25. A program that immediately returns would pass that test. Even a comparison against the sorted result misses one particular error in this example.</p>
+
+<p>This chapter runs the <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/mos6502/integration/algorithms_spec.rb#L7-L69">bubble sort from the 6502 integration suite</a>. Its 40-byte program has nested loops, conditional swaps and a data-dependent stopping condition. We will follow the actual memory accesses through one exchange, then account for the entire run.</p>
+
+<h2>Give every byte a role</h2>
+
+<p>The integration test initializes five consecutive locations in page zero. In this chapter the simulator starts a new program at <code>$8000</code>. Addresses used by the checksum routine can have different meanings now.</p>
+
+{{source:circt-workspace/spec/examples/mos6502/integration/algorithms_spec.rb#L51-L56}}
+
+<p>The array occupies <code>$10</code> through <code>$14</code>. The program uses <code>$20</code> as a flag indicating whether the current pass made a swap. It borrows <code>$21</code> to hold a value while A is in use. The first three instructions of every pass clear the flag and set X to zero.</p>
+
+<table>
+  <caption>Control flow of the sort image</caption>
+  <thead><tr><th scope="col">Address</th><th scope="col">Block</th><th scope="col">Effect</th></tr></thead>
+  <tbody>
+    <tr><td><code>$8000</code></td><td>OUTER</td><td>Clear <code>$20</code> and start from the first pair.</td></tr>
+    <tr><td><code>$8006</code></td><td>INNER</td><td>Load the left item, save it at <code>$21</code>, increment X and compare with the right item.</td></tr>
+    <tr><td><code>$800D</code></td><td>BCC and BEQ</td><td>Skip the exchange if the left byte is less than or equal to the right byte.</td></tr>
+    <tr><td><code>$8011</code></td><td>Exchange</td><td>Store the right item on the left, restore the saved item on the right and set <code>$20</code>.</td></tr>
+    <tr><td><code>$801F</code></td><td>NO_SWAP</td><td>Compare X with four. Continue at INNER if another pair remains.</td></tr>
+    <tr><td><code>$8023</code></td><td>Pass test</td><td>Load the flag and branch to OUTER if the pass exchanged any pair.</td></tr>
+    <tr><td><code>$8027</code></td><td>BRK</td><td>Enter the core’s break sequence and halt this simulation.</td></tr>
+  </tbody>
+</table>
+
+<p>At the top of INNER, X is the left index. After <code>INX</code> it is the right index. Both paths into NO_SWAP must leave it there. That makes the right item of one pair the left item of the next. A missing <code>INX</code> on the exchange path could leave two correctly sorted bytes in memory while making the loop revisit the wrong pair.</p>
+
+<h2>Use carry as an unsigned comparison</h2>
+
+<p>At clock 28, A contains five and X equals one. <code>CMP $10,X</code> reads two at <code>$11</code>. The ALU computes a subtraction for the condition codes. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/instruction_decoder.rb#L156">decoder disables register writeback</a>, so A still contains five. For compare, the carry output tests whether the left byte is greater than or equal to the right byte. The zero output tests equality.</p>
+
+{{source:circt-rb-examples/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/alu.rb#L166-L180}}
+
+<table>
+  <caption>The two conditional branches implement one unsigned ordering test</caption>
+  <thead><tr><th scope="col">Left and right</th><th scope="col">C</th><th scope="col">Z</th><th scope="col">Path</th></tr></thead>
+  <tbody>
+    <tr><td>Left smaller</td><td>0</td><td>0</td><td>BCC takes the branch to NO_SWAP.</td></tr>
+    <tr><td>Equal</td><td>1</td><td>1</td><td>BCC falls through and BEQ takes the branch.</td></tr>
+    <tr><td>Left larger</td><td>1</td><td>0</td><td>Both branches fall through to the exchange.</td></tr>
+  </tbody>
+</table>
+
+<p>The equal case matters for termination. Swapping equal values would leave RAM looking unchanged, but it would also set the swap flag. If equal neighbors kept triggering that flag, an otherwise sorted input could run forever. The lab sets a 1,024-clock bound so that a regression in this loop produces a test failure.</p>
+
+<h2>Observe a swap in progress</h2>
+
+<p>The debugger opens on the second pass at clock 307. The five RAM readings are decimal array elements. The separate byte at <code>$20</code> is the swap flag. Start by rewinding to the first pair and use the write address, write data and X probes to follow the two stores.</p>
+
+{{machine}}
+
+<p class="cursor-note"><span>Cursor · clock {{read:ticks}}</span> The index is {{read:reg_x:2}}. On a write, R/W ({{read:rw}}) goes low. Use the address ({{read:addr:4}}) and byte ({{read:data_out:2}}) to reconstruct the pair in memory.</p>
+
+<p><button type="button" data-target="machine" data-control="seek" data-value="21">Inspect clock 21</button>. The left item, five, has been saved at <code>$21</code>. On <button type="button" data-target="machine" data-control="seek" data-value="28">clock 28</button> the compare sets P to <code>$25</code>. C is set and Z is clear, so both branches fall through. The processor loads two from the right slot into A, then decrements X to point back at the left slot.</p>
+
+<p><button type="button" data-target="machine" data-control="seek" data-value="49">Stop after the first store</button>. The array now reads <code>[2, 2, 8, 1, 9]</code>. Five has disappeared from the array. Its only saved copy is in the temporary byte. The array is allowed to violate the permutation property between the two writes. A debugger or external reader sampling at this instant would see an incomplete exchange.</p>
+
+<p>After <code>INX</code> and <code>LDA $21</code>, <button type="button" data-target="machine" data-control="seek" data-value="61">the second store</button> restores five at <code>$11</code>. Only now is the array a permutation of its input again. The following <button type="button" data-target="machine" data-control="seek" data-value="69">write to $20</button> records the swap. The flag stays set even if every remaining pair is already in order.</p>
+
+<p>Return to <button type="button" data-target="machine" data-control="seek" data-value="295">clock 295</button> for the same operation one pass later. The two middle slots temporarily contain one. At <button type="button" data-target="machine" data-control="seek" data-value="307">clock 307</button> the write to <code>$12</code> restores five. X now equals two. Compare that register with the first swap to verify how the same pair of store instructions addresses different elements.</p>
+
+<h2>Explain why the fourth pass runs</h2>
+
+<p>Each comparison leaves the larger of its two inputs in the right slot. By induction, after comparing through index X, that slot contains the largest item encountered so far on the pass. The maximum therefore ends up at the right edge. A small value can move left by only one place per pass because the next comparison moves right. The one that starts at index three needs three passes to reach index zero.</p>
+
+<table>
+  <caption>Program state at the final branch of each pass</caption>
+  <thead><tr><th scope="col">Pass</th><th scope="col">Clocks</th><th scope="col">Swaps</th><th scope="col">Array</th><th scope="col">$20</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>1–215</td><td>2</td><td><code>[2, 5, 1, 8, 9]</code></td><td>1</td></tr>
+    <tr><td>2</td><td>216–395</td><td>1</td><td><code>[2, 1, 5, 8, 9]</code></td><td>1</td></tr>
+    <tr><td>3</td><td>396–575</td><td>1</td><td><code>[1, 2, 5, 8, 9]</code></td><td>1</td></tr>
+    <tr><td>4</td><td>576–719</td><td>0</td><td><code>[1, 2, 5, 8, 9]</code></td><td>0</td></tr>
+  </tbody>
+</table>
+
+<p>At <button type="button" data-target="machine" data-control="seek" data-value="575">clock 575</button> the array is sorted, but this pass has changed memory. The program can prove that every adjacent pair is in order only after a complete pass with no exchanges. That proof arrives at <button type="button" data-target="machine" data-control="seek" data-value="719">clock 719</button>. This implementation keeps the same end index on every pass. Reducing the inner bound as the sorted suffix grows would save comparisons at the cost of maintaining another piece of state.</p>
+
+<p>The core fetches <code>BRK</code> at clock 720, writes three stack bytes and traverses two vector states. The controller then enters <code>STATE_HALT</code> at <button type="button" data-target="machine" data-control="seek" data-value="726">clock 726</button>. This is a specific convention of this model. Physical 6502 software uses <code>BRK</code> for a software interrupt.</p>
+
+{{source:circt-rb-examples/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/control_unit.rb#L262-L267}}
+
+<p>There are 169 synchronized opcode fetches and 35 writes. Account for the writes by purpose. Sixteen comparisons save a temporary byte. Four passes clear the flag. Four exchanges perform eight array writes and four flag writes. The final three writes belong to the break sequence. That accounting catches an unexpected memory side effect even if the final array looks correct.</p>
+
+<h2>Find a failure hidden by the test data</h2>
+
+<p><button type="button" data-target="machine" data-control="first" data-value="2">Set the first item to two</button> and revisit <button type="button" data-target="machine" data-control="seek" data-value="28">the first comparison</button>. P is now <code>$27</code>. The equality branch skips the exchange, and the program finishes at clock 707 with <code>[1, 2, 2, 8, 9]</code>. For an unsigned boundary case, <button type="button" data-target="machine" data-control="first" data-value="255">set the first item to 255</button> and <button type="button" data-target="machine" data-control="seek" data-value="796">inspect the final array</button>. The byte <code>$FF</code> belongs at the right edge.</p>
+
+<p>The lab assembles the original program, runs it on the Ruby core and compares the five bytes with <code>ITEMS.sort</code>. It then groups the indexed comparison reads by pass. Every pass must read the right-hand elements at <code>$11</code>, <code>$12</code>, <code>$13</code> and <code>$14</code>. Checking those addresses exposes an error that survives the sorted-output assertion.</p>
+
+{{lab}}
+
+<p>Change the loop bound from four to three. The first four items still sort correctly. Nine already occupies the final slot and happens to be the largest value, so the array comparison passes. The bus trace exposes the missing read of <code>$14</code> on every pass. The input starting with 255 would expose the same defect in the output alone.</p>
+
+<p>The lab finishes by passing both permutations through the checksum routine with its count increased to five. Both produce <code>$19</code>. The useful test depends on the property at stake. A sum checks the arithmetic, an exact array comparison checks order and multiplicity, and the sequence of bus transactions shows how the processor reached that result.</p>

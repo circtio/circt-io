@@ -1,95 +1,78 @@
-<p>To measure how long a Game Boy takes to display a button press, compare two executions of the same cartridge from the same machine state. Comparing consecutive frames also counts changes from idle animation. In <em>Prince of Persia</em>, that distinction affects which frame registers the first movement.</p>
+<p>Our polling program passes a press test and fails a release test. After changing the palette it branches to itself forever. Returning to the P1 read would be a start, but a tight loop can change the palette in the middle of a line. We want a stronger contract. Sample the controller once between visible frames, choose a palette for the next frame and leave it alone until the next sample.</p>
 
-<p>Select Level 1 and hold Right on the directional pad. For keyboard input, press Play and focus the display. The arrow keys drive the pad, Z presses A and X presses B.</p>
+<p>This chapter replaces the cartridge with a foreground loop and an interrupt handler. The boot ROM, VRAM contents, display timing and host input schedule remain unchanged. We can therefore compare the two programs at exactly the same dots.</p>
 
-<figure>
-  <circt-widget id="machine" demo="gameboy" view="inspect" probes="joystick,debug_clken,debug_pc,lcd_on,lcd_vsync" probe="joystick"></circt-widget>
-  <figcaption>Each scene restores a saved board state. Hold Right and inspect <code>joystick</code> in <strong>Trace</strong>. Bit 0 goes low while the switch is pressed. Use the dot timestamps to identify the samples taken during the press.</figcaption>
-</figure>
+<h2>Arrange a call from the display</h2>
 
-<p>Press <button type="button" data-target="machine" data-action="pause">Pause</button>, then Frame to advance to the next vertical blank, the interval between displayed frames. To reproduce the starting state, <button type="button" data-target="machine" data-control="scene" data-value="level1">rewind to Level 1</button>.</p>
+<p>The PPU raises a VBlank request when it reaches line 144. The board records that event in bit zero of IF. The CPU should be able to sleep until the event and then execute a routine at the corresponding interrupt vector. For VBlank that vector is <code>$0040</code>. The boot-disable write from chapter five matters here. That address now belongs to the cartridge.</p>
 
-<h2>Compare framebuffers at vertical blank</h2>
+{{program:L26-L39}}
 
-<p>The comparison below runs two independent copies of the board in a worker. Both restore Level 1 at frame 801. One leaves all switches open. The other holds Right from the first clock. The comparison runs independently of the controls above.</p>
+<p>The foreground code begins at <code>$0100</code>. It initializes the stack pointer SP to <code>$FFFE</code>, selects directions in P1 and writes one to IE. Five hardware sources can set bits in IF. The board ANDs those bits with the corresponding IE bits and asserts an active-low request if any survive. Right can still set its own request, but only VBlank is enabled. The vector selector gives VBlank highest priority.</p>
 
-<p>At each vertical blank, the worker returns both 160 × 144 framebuffers. The difference map marks every coordinate where the two shade indices disagree. Splitting the screen at row 120 separates the player’s movement from changes in the status area.</p>
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L540-L549}}
 
-<figure class="gb-difference">
-  <div class="gb-panel">
-    <div class="gb-heading"><strong data-frame>Level 1</strong><span data-total>Awaiting simulation</span></div>
-    <div class="gb-measurements">
-      <div>No input<canvas width="160" height="144" data-lcd="neutral" role="img" aria-label="LCD with no buttons pressed"></canvas></div>
-      <div>Right held<canvas width="160" height="144" data-lcd="right" role="img" aria-label="LCD with Right held"></canvas></div>
-      <div>Difference<canvas width="160" height="144" data-lcd="diff" role="img" aria-label="Pixels that differ between the two LCDs" aria-describedby="gb-regions gb-result"></canvas></div>
-    </div>
-    <div class="gb-legend" id="gb-regions">
-      <span>Rows 0–119 · <b data-upper>—</b> px</span>
-      <span>Rows 120–143 · <b data-lower>—</b> px</span>
-    </div>
-    <svg width="100%" height="96" class="gb-bars" aria-hidden="true"></svg>
-    <div class="gb-axis"><span>+0</span><span>+10</span><span>+20</span><span>+30</span></div>
-    <label class="gb-scrub">Frames since restore
-      <input type="range" min="0" max="30" value="7">
-      <output data-offset>+7</output>
-    </label>
-    <div class="gb-jumps" role="group" aria-label="Jump to a measured frame">
-      <button type="button" data-jump="0">Restore</button>
-      <button type="button" data-jump="1">+1</button>
-      <button type="button" data-jump="6">+6</button>
-      <button type="button" data-jump="7" aria-pressed="true">+7</button>
-      <button type="button" data-jump="17">+17</button>
-    </div>
-    <p aria-live="polite" id="gb-result" data-comparison>Waiting for both boards to restore Level 1.</p>
-    <div class="gb-progress"><span data-progress>0 of 31 frame pairs</span><button type="button" data-run>Run comparison</button></div>
-  </div>
-  <figcaption>Each bar counts differing pixels at one frame offset. Blue marks rows 0–119 and orange marks rows 120–143. Select a bar or use the slider to inspect both LCDs at the same clock count.</figcaption>
-</figure>
+<p>The CPU has its own master interrupt enable. The instruction EI requests that it become active after the following instruction. We place a NOP there. HALT then waits at <code>$010D</code>. On wake, the service routine runs before the instruction at <code>$010E</code>, a relative jump back three bytes to HALT.</p>
 
-<p>Select +1. At frame 802, all 338 differences fall in rows 127–137, the strip containing the health icons and the <em>LEVEL 1</em> label. At +6, rows 0–119 still match. At +7, frame 808, 120 pixels also differ around the player, in columns 20–28 and rows 48–78.</p>
+<p>The inspector opens at the end of the third frame with the interrupt cartridge selected. The frame count and differences refer to complete frames. We will rewind to the first interrupt, follow the stack traffic and return to the same end state.</p>
 
-<h2>Verify the checkpoint and clock count</h2>
+{{machine}}
 
-<p>For a separate check on the live board, select Level 1. First <button type="button" data-target="machine" data-control="trial" data-value="0">run one frame with no input</button>, then <button type="button" data-target="machine" data-control="trial" data-value="1">run one frame holding Right</button>. Each trial restores the selected checkpoint, drives the switches until vertical blank and releases them.</p>
+<h2>Where did the return address go?</h2>
 
-<p>The current LCD differs from the checkpoint at <strong><output data-target="machine" data-pin="changed">0</output> pixels</strong>. The board is at frame <output data-target="machine" data-pin="frame">801</output> with program counter <output data-target="machine" data-pin="pc" data-format="hex">$108A</output>.</p>
+<p><button type="button" data-target="machine" data-control="seek" data-value="600">Inspect the idle loop</button>. PC holds <code>$010E</code>, SP holds <code>$FFFE</code> and <code>debug_halt_n</code> is low. Select <button type="button" data-target="machine" data-control="probe" data-value="debug_clken">the CPU enable</button>. The clock remains enabled throughout HALT. This lets the core observe an interrupt while the PPU continues to run.</p>
 
-<p>For Level 1, the expected counts are 88 pixels with no input and 426 with Right held. Subtracting these counts gives 338 in this case. In general a pixel can change in both runs and end up at two different shades. Only a coordinate-by-coordinate comparison detects that case.</p>
+<p>At <button type="button" data-target="machine" data-control="seek" data-value="66107">dot 66,107</button> the first frame is complete and the runner drives Right low. The VBlank request reaches the halted CPU. At <button type="button" data-target="machine" data-control="seek" data-value="66109">dot 66,109</button> the halt indication clears. The core now needs to save the address of the interrupted instruction. A 16-bit return address occupies two memory writes.</p>
 
-<p>Check the display phase if the counts disagree. The Level 1 checkpoint restores the display at line 148, <strong>57,332,728 dots</strong> into execution. A dot is one board clock step. The first vertical blank arrives 68,387 dots after restore. Subsequent frames take 70,224 dots each.</p>
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/cpu/sm83.rb#L1065-L1071}}
 
-<h2>Trace a joypad read to a video RAM write</h2>
+<table>
+<caption>Interrupt entry with SP initially at $FFFE</caption>
+<thead><tr><th>Dot</th><th>Interrupt cycle</th><th>Address and data</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td>66,113</td><td>M2</td><td>$FFFD ← $01</td><td>Push the high PC byte.</td></tr>
+<tr><td>66,117</td><td>M3</td><td>$FFFC ← $0E</td><td>Push the low PC byte.</td></tr>
+<tr><td>66,119</td><td>M3 T4</td><td>SP = $FFFC</td><td>The stack now points at the low byte.</td></tr>
+<tr><td>66,127</td><td>M5 T4</td><td>PC = $0040</td><td>The CPU has selected the VBlank vector.</td></tr>
+</tbody>
+</table>
 
-<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gameboy.rb#L113-L146">top-level Ruby component</a> connects the clock controller and the GB core to the same system clock. The controller drives <code>ce</code>, the clock enable that determines when the core advances.</p>
+<p>Select <button type="button" data-target="machine" data-control="probe" data-value="ext_bus_addr">the low address bits</button> and compare <button type="button" data-target="machine" data-control="seek" data-value="66113">the high-byte push</button> with <button type="button" data-target="machine" data-control="seek" data-value="66117">the low-byte push</button>. Add the high address bit to <code>$7FFD</code> and <code>$7FFC</code>. These accesses target high RAM. The cartridge write signal stays inactive. The <button type="button" data-target="machine" data-control="probe" data-value="cart_di">write data pins</button> mirror the CPU output even when the cartridge is unselected. At dot <output data-target="machine" data-history data-pin="ticks">—</output> the data pins read <output data-target="machine" data-history data-pin="cart_di" data-format="hex" data-width="2">—</output>, PC is <output data-target="machine" data-history data-pin="debug_pc" data-format="hex" data-width="4">—</output> and SP is <output data-target="machine" data-history data-pin="debug_sp" data-format="hex" data-width="4">—</output>.</p>
 
-<pre><code>instance :speed_ctrl, SpeedControl
-instance :gb_core, GB
+<p>During acknowledgement the board gives the vector priority over ordinary memory data. It holds the request until the CPU has sampled the vector and clears the selected IF bit when acknowledgement ends. At <button type="button" data-target="machine" data-control="seek" data-value="66127">handler entry</button> the two stack bytes are the only saved CPU state. This program can overwrite A and F because the foreground loop needs neither. A handler interrupting useful foreground arithmetic would have to preserve those registers itself.</p>
 
-port :clk_sys =&gt; [:speed_ctrl, :clk_sys]
-port [:speed_ctrl, :ce] =&gt; :ce
-port :clk_sys =&gt; [:gb_core, :clk_sys]
-port :ce =&gt; [:gb_core, :ce]</code></pre>
+<h2>One handler for both input levels</h2>
 
-<p>The <a href="/blog/game-boy-cpu/">SM83</a> executes the cartridge program. A read at <code>$FF00</code> returns <a href="/blog/game-boy-joypad/">the selected joypad switches</a>. To trace a subsequent graphics update, inspect the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L599-L604">video RAM write enable</a> before following the tile through the <a href="/blog/game-boy-lcd/">pixel pipeline</a>.</p>
+<p>The routine reads P1, masks bit zero and loads the default palette <code>$E6</code>. Loading a constant leaves the flags from AND intact. With Right held, Z is set. The branch falls through and the next instruction replaces A with <code>$E4</code>. With Right released, the branch skips that two-byte load. Both paths converge on the same BGP write.</p>
 
-<pre><code>vram_write = sel_vram &amp; ~cpu_mreq_n &amp; ~cpu_wr_n &amp;
-             vram_cpu_allow &amp; ce_cpu &amp; ~dma_vram
-vram_wren_cpu &lt;= vram_write &amp; ~bank1</code></pre>
+<p><button type="button" data-target="machine" data-control="seek" data-value="66155">Inspect the default load</button> and <button type="button" data-target="machine" data-control="seek" data-value="66171">the pressed override</button>. At <button type="button" data-target="machine" data-control="seek" data-value="66199">dot 66,199</button> RETI has restored PC to <code>$010E</code> and SP to <code>$FFFE</code>. RETI also restores the master interrupt enable. An ordinary return would restore the PC while leaving the next interrupt disabled.</p>
 
-<p>For a CPU write to bank 0, the address must select video RAM, both active-low request pins must be low and the CPU clock must be enabled. The picture processing unit must grant access through <code>vram_cpu_allow</code>. A direct memory access transfer can block the write through <code>dma_vram</code>. The first differing frame locates the visible effect. To identify the instruction that sampled Right, capture the program counter during a read of <code>$FF00</code>.</p>
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/cpu/sm83.rb#L1777-L1783}}
 
-<h2>Schedule input in simulated time</h2>
+<p>The second VBlank begins at dot 136,331. The runner releases Right. <button type="button" data-target="machine" data-control="seek" data-value="136363">Check the second P1 read</button>. A now contains <code>$EF</code>. At <button type="button" data-target="machine" data-control="seek" data-value="136419">the second return</button> A holds <code>$E6</code>. This path reaches the return in 88 dots instead of 92. Taking the branch costs four extra dots but skips an eight-dot load.</p>
 
-<p>During live play a short tap can end between joypad polls. The controller extends short taps to at least two frames plus one scanline, or <code>456 × 309</code> simulated dots. The one-frame trials drive the input directly from the first clock to vertical blank, independent of browser event timing.</p>
+<p>The handler occupies thirteen bytes beginning at <code>$0040</code>. It extends through <code>$004C</code>, crossing the LCD STAT vector at <code>$0048</code>. That is safe only under this cartridge’s interrupt mask. A design that also enables STAT should put a short jump at each vector and locate the routines elsewhere.</p>
 
-<p>The <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/gameboy/import/gameplay_spec.rb#L99-L132">gameplay regression</a> schedules input in simulated time and checks board state and framebuffer digests. If a digest changes, compare the first differing frame by region to identify the tile rows or sprites to inspect.</p>
+<h2>Compare all 69,120 samples</h2>
 
-<h2>Test input latency with a nine-byte boot ROM</h2>
+<p><button type="button" data-target="machine" data-control="seek" data-value="206555">Return to the third VBlank</button>. The runner compares each completed frame against both its predecessor and frame one. Pixel differences count positions at which the emitted shade changed. The first frame supplies the reference image and starts both counts at zero.</p>
 
-<p>A smaller regression isolates the board from the cartridge program. The boot ROM reads the joypad register P1, copies that byte to the background palette and enables the LCD. The cleared tile produces color index zero, so the low two bits of P1 determine the first shade.</p>
+<table>
+<caption>Three completed frames with the VBlank cartridge</caption>
+<thead><tr><th>Completed frame</th><th>First pair</th><th>Changed from previous</th><th>Changed from first</th></tr></thead>
+<tbody>
+<tr><td>1 · before press</td><td>2, 3</td><td>0</td><td>0</td></tr>
+<tr><td>2 · Right held</td><td>0, 3</td><td>11,520</td><td>11,520</td></tr>
+<tr><td>3 · released</td><td>2, 3</td><td>11,520</td><td>0</td></tr>
+</tbody>
+</table>
 
-<p>With both rows selected, P1 reads <code>$CF</code> when idle and <code>$CE</code> with Right held. The expected shades are 3 and 2. The Ruby test starts two boards from reset and compares the arrival times and values of the first eight valid pixels.</p>
+<p><button type="button" data-target="machine" data-control="program" data-value="0">Replay the polling cartridge</button> at the same final dot. Its third frame matches the second and still differs from the first at 11,520 positions. <button type="button" data-target="machine" data-control="program" data-value="1">Restore the interrupt handler</button>. In this replay the previous-frame difference is <output data-target="machine" data-history data-pin="changed">—</output> pixels and the difference from frame one is <output data-target="machine" data-history data-pin="from_first">—</output>. A zero difference from frame one proves that every position returned to its original shade. The experiment ends at this boundary even though the hardware could continue servicing interrupts.</p>
+
+<h2>Test a request that arrives before HALT</h2>
+
+<p>The local Ruby regression makes the first request pending in software by writing one to IF before leaving boot ROM. This avoids waiting for a frame and exercises a different instruction boundary. By the time EI takes effect after the NOP, the request is already pending. The CPU saves <code>$010D</code>, the address of HALT itself. RETI must restore that address, and only then should the processor enter HALT with PC at <code>$010E</code>.</p>
+
+<p>The two runs have different saved addresses for a reason. A robust interrupt test checks the address of the next instruction at the instant of acceptance, the stack depth during service and the state after return. Combined with the three-frame comparison, those checks distinguish a missed request, a bad return and a correct CPU driving the wrong palette.</p>
 
 {{lab}}
-
-<p>Both boards should emit the first pixel at dot 134 and the eighth at dot 141. To test Left, change the second joystick input to <code>0xFD</code> and its expected shade to 1. P1 now reads <code>$CD</code>. Keep the timing assertion unchanged.</p>

@@ -1,0 +1,128 @@
+<p>The checksum program spent 51 clocks deciding what to write in one character cell. The CPU8 example <a href="https://github.com/circtio/circt-workspace/blob/main/examples/8bit/software/bin/mandelbrot_80x24.bin"><code>mandelbrot_80x24.bin</code></a> spends 6,957,148 clocks filling the same display. It computes each character from a complex coordinate, walks a pointer through RAM and stops after the last row. The first display write still uses the instruction <code>20 0E 0F</code>.</p>
+
+<p>Here is the complete text window read from the simulated CPU’s memory after it halted. Each line contains 80 bytes. A hash marks a point that escaped the program’s numerical test. A dot marks a point that made it through the iteration limit.</p>
+
+<figure class="terminal-capture">
+<pre role="region" aria-label="CPU8 Mandelbrot output with 24 rows of 80 characters"><code>################################################################################
+##################################################......########################
+##################################################......########################
+##################################################......########################
+###########################################.............########################
+###########################################.............########################
+#####################################..........................#################
+#####################################..........................#################
+#################.....................................................##########
+#################.....................................................##########
+#################.....................................................##########
+...............................................................#################
+...............................................................#################
+#################.....................................................##########
+#################.....................................................##########
+#################.....................................................##########
+#####################################..........................#################
+#####################################..........................#################
+###########################################.............########################
+###########################################.............########################
+##################################################......########################
+##################################################......########################
+##################################################......########################
+################################################################################</code></pre>
+<label><input type="checkbox"> Enlarge characters</label>
+<figcaption>RAM at $0800–$0F7F after HLT at $0588. The image contains 1,284 hashes and 636 dots. The repeated rows and columns come from the precision of the coordinate tables.</figcaption>
+</figure>
+
+<h2>Boot the existing binary</h2>
+
+<p>The checksum image placed its instructions at <code>$0020</code>, above its scratch bytes. The 2 KiB Mandelbrot image loads at address zero. Its first three bytes, <code>F9 04 00</code>, jump to <code>$0400</code>. Once execution reaches the main code the original jump has finished its job. The first store changes the jump opcode at zero to <code>$01</code>. The next writes <code>$04</code> over the existing <code>$04</code> at address one. We have seen this kind of invisible write before. Returning to zero without reloading the image would no longer start the same program.</p>
+
+<p>The accompanying <a href="https://github.com/circtio/circt-workspace/blob/main/examples/8bit/software/asm/mandelbrot_80x24.asm">layout notes</a> describe the numeric format and tables. The following addresses and clock counts come from the executable image and the bus trace.</p>
+
+<table>
+<thead><tr><th>Region</th><th>Purpose during execution</th></tr></thead>
+<tbody>
+<tr><td><code>$0000–$000F</code></td><td>Constants, arithmetic scratch bytes and the two indirect pointer locations</td></tr>
+<tr><td><code>$0040–$005B</code></td><td>Table page numbers, row, column, iteration, coordinates, intermediate products, display cursor and glyphs</td></tr>
+<tr><td><code>$0100–$01FF</code></td><td>A classification byte for each possible eight-bit magnitude</td></tr>
+<tr><td><code>$0200–$024F</code></td><td>80 horizontal coordinates</td></tr>
+<tr><td><code>$0300–$0317</code></td><td>24 vertical coordinates</td></tr>
+<tr><td><code>$0400–$0588</code></td><td>Initialization, row loop, column loop, arithmetic, output and halt</td></tr>
+<tr><td><code>$0800–$0F7F</code></td><td>The 80 × 24 text window, immediately beyond the loaded image</td></tr>
+</tbody>
+</table>
+
+<p>A table aligned on a 256-byte boundary is convenient on this processor. Put the page number at <code>$0E</code> and an index at <code>$0F</code>. An indirect load now reads <code>page × 256 + index</code>. Changing the page switches tables without changing the instruction. The column and row are already suitable indices for the coordinate tables.</p>
+
+<h2>Choose one pixel and follow its reads</h2>
+
+<p>The preview runs the original binary through the first character write. It opens at clock 1,053, just before that write commits. The waveform retains the most recent 64 samples. Seeking to an earlier clock runs the hardware again from the loaded image. Use <code>mem_addr</code> and <code>indirect_addr</code> to follow the reads, then compare them with the final store.</p>
+
+{{machine}}
+
+<p class="cursor-note"><span>Cursor · clock {{read:ticks}}</span> The current bus byte is {{read:mem_data_out:2}} at {{read:mem_addr:4}}. Check both the indirect store decode ({{read:decoder__sta_indirect}}) and the write enable ({{read:mem_write_en}}) before counting a pixel.</p>
+
+<p><button type="button" data-target="machine" data-control="seek" data-value="6">Inspect clock 6</button>. The first long jump has reached <code>$0400</code>. The initialization code sets the width to 80, the height to 24, the iteration limit to 12 and the display cursor to <code>$0800</code>. It stores the character codes for a dot and a hash at <code>$5A</code> and <code>$5B</code>.</p>
+
+<p>The outer loop uses the row at <code>$45</code> to select a vertical coordinate. At <button type="button" data-target="machine" data-control="seek" data-value="173">clock 173</button> an indirect read selects <code>$0300</code>. The byte is <code>$FB</code>. The column loop uses <code>$44</code> to select the horizontal coordinate. At <button type="button" data-target="machine" data-control="seek" data-value="223">clock 223</button> it selects <code>$0200</code> and receives <code>$F8</code>. The program saves these two values at <code>$48</code> and <code>$47</code>, respectively. The Ruby test below prints every indirect read through the first pixel, including the bytes returned from the tables.</p>
+
+<p>The coordinate format is signed fixed point with scale four. A stored integer represents that integer divided by four. Interpret <code>$F8</code> as −8 and <code>$FB</code> as −5. The upper-left point therefore represents <code>c = −2 − 1.25i</code>. Adjacent cells often represent the same coordinate. For example, the first four entries in the horizontal table all contain <code>$F8</code>. More columns cannot recover detail lost when the program rounded the coordinates.</p>
+
+<h2>Fit a complex recurrence into an eight-bit datapath</h2>
+
+<p>For each coordinate <code>c</code>, start with <code>z = 0</code> and repeatedly evaluate <code>z² + c</code>. Writing <code>z = x + yi</code> separates the computation into two real expressions. The next real component is <code>x² − y² + cᵣ</code>. The next imaginary component is <code>2xy + cᵢ</code>. Both expressions must use the old pair of components.</p>
+
+<p>In RAM, <code>$49</code> and <code>$4A</code> hold the current scaled components. The program builds the next pair at <code>$52</code> and <code>$53</code> before copying either one back. Updating the real component in place too early would cause the imaginary calculation to mix two iterations. This is the software equivalent of keeping the old inputs stable until both new results are ready.</p>
+
+<p>Multiplying two integers scaled by four produces a value scaled by sixteen. Before adding a coordinate scaled by four, the program has to divide the product term by four. Its arithmetic instructions operate on bytes. The shared ALU’s multiply result retains the low byte of the product, and its division uses integer arithmetic.</p>
+
+{{source:circt-rb/gems/circt-components/lib/rhdl/hdl/arithmetic/alu.rb#L99-L104}}
+
+<p>The binary handles signs explicitly. It tests the top bit with a mask of <code>$80</code>. For a negative byte it inverts the bits and adds one to obtain the magnitude. It squares the magnitudes with MUL. To scale a signed difference of squares it divides the magnitude of the difference and reapplies the sign. The product term gets its sign from the exclusive OR of the two signs. The divisor four lives at <code>$01</code>, within reach of the one-byte divide instruction <code>$E1</code>.</p>
+
+<p>These choices make the result an approximation. Integer division discards fractional bits, and intermediate sums have finite width. The loop tests the current value before the next update and writes a dot once its iteration counter reaches 12. A dot records that finite test. It provides no proof that the mathematical sequence stays bounded forever.</p>
+
+<h2>Explain why the first character is a hash</h2>
+
+<p>The escape condition compares <code>x² + y²</code> with four, the square of radius two. Since the squared quantities use scale sixteen, the integer threshold is 64. Page <code>$01</code> encodes three classes. Indices 0 through 15 return 2. Indices 16 through 64 return 1. Larger indices return 0. The binary uses the same table in two different ways.</p>
+
+<p>First it requires class 2 for each absolute component before squaring. Even the largest permitted component, 15, has a square that fits in a byte. Then it uses the sum of the two squares as an index. Class 0 indicates escape. The sum itself still has only eight bits, so the separate component checks alone do not guarantee that every possible sum is representable. For the first pixel the intermediate values are all within range.</p>
+
+<table>
+<thead><tr><th>Clock</th><th>Measured event</th><th>Reason</th></tr></thead>
+<tbody>
+<tr><td>304, 369, 467</td><td>Read $0100 three times</td><td>Both initial components and their sum of squares are zero</td></tr>
+<tr><td>718, 727</td><td>Write $F8 and $FB to $49 and $4A</td><td>The first update from zero yields the original coordinate</td></tr>
+<tr><td>817, 894</td><td>Read $0108 and $0105</td><td>Absolute components 8 and 5 both pass the component check</td></tr>
+<tr><td>927, 941</td><td>Write $40 and $19 to $4D and $4E</td><td>The squares are 64 and 25</td></tr>
+<tr><td>969</td><td>Write $59 to $4F</td><td>The sum is 89, above the threshold of 64</td></tr>
+<tr><td>992</td><td>Read $0159</td><td>The classification byte is zero, selecting escape</td></tr>
+</tbody>
+</table>
+
+<p><button type="button" data-target="machine" data-control="seek" data-value="992">Inspect the classification read</button>. Its address is <code>$0100 + $59</code>. The byte <code>$59</code> represented Y in our checksum program. Here it is a numerical index. The same wires handle both. The escape path selects the hash byte <code>$23</code> and places it at <code>$58</code>.</p>
+
+<p>At <button type="button" data-target="machine" data-control="seek" data-value="1053">clock 1,053</button> the write request at <code>$0800</code> carries <code>$23</code>. <button type="button" data-target="machine" data-control="seek" data-value="1054">Advance one edge</button> to see the character in RAM. The preview stops here. The actual CPU is still fetching instructions at <code>$056B</code>, ready to advance the cursor.</p>
+
+<h2>Follow the cursor to the last cell</h2>
+
+<p>The renderer keeps its cursor in <code>$56</code> and <code>$57</code>. It copies those bytes into the shared pointer locations for every output because the table reads reuse the same pointer. After a store, it adds one to the low byte and stores the result. A jump if nonzero skips the high-byte increment. That sequence relies on exactly the same property as the checksum program. A store leaves the registered zero flag intact.</p>
+
+<p>The first dot appears at clock 240,516, address <code>$0882</code>, row 1 column 50. RAM at <code>$46</code> contains 12, the full iteration count. The first output page ends at clock 528,940 with a write to <code>$08FF</code>. The low cursor byte becomes zero on the write request at 528,953. The high byte is written as nine at 528,971. The next character goes to <code>$0900</code> at 530,369. These writes cross a page in the middle of row 3, just as in the pointer experiment.</p>
+
+<p>The last character write is at clock 6,957,063, to <code>$0F7F</code>. CPU8 takes another 85 clocks to update the cursor and loop counters, leave both loops and halt at <code>$0588</code>. A test that stops on the final screen change misses that termination behavior.</p>
+
+<h2>Reproduce both runs</h2>
+
+<p>The Ruby download includes the original binary bytes with the zero padding restored at load time. It checks the coordinate fetches, both squares, the classification lookup and the first committed pixel. The mutation changes the character constant in the image. The same numerical result now produces the wrong glyph on the bus, separating a rendering fault from a calculation fault.</p>
+
+<p>To compare the embedded bytes against your checkout, pass the original file to the downloaded script. The lab checks all 2,048 bytes before it clocks the CPU.</p>
+
+<pre aria-label="Compare the binary from a workspace checkout"><code>RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib /path/to/example.rb examples/8bit/software/bin/mandelbrot_80x24.bin</code></pre>
+
+<p>For the complete frame, run the longer check from a workspace checkout with the web package dependencies and simulator assets available. It continues the same WebAssembly model beyond the interactive limit, verifies the cursor rollover, checks both sides of the halt edge and prints the 24 rows above. The measured run took about 86 seconds. Wall time depends on the host.</p>
+
+<pre aria-label="Run the full frame check"><code>cd packages/circt-web
+bun widgets/books/cpu8/test.ts --frame</code></pre>
+
+<p>When a cell differs, start with its address and the byte written there. A missing write points to the cursor or loop control. A wrong character at the right address leads back through the glyph choice and magnitude table. A wrong index leads back to both squares and the coordinate reads. The same small set of observations that isolated a missing checksum store is sufficient to work backward through a program that runs for nearly seven million clocks.</p>
+
+{{lab}}

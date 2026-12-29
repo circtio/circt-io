@@ -5,19 +5,21 @@ tags:
   - examples
 ---
 
-The [Ruby examples](https://github.com/circtio/circt-rb-examples) include five handwritten processor and system designs. Each guide pairs a browser trace with a local Ruby test and links to the component source. The implementation series cover instruction decoding, memory transactions and peripheral timing.
+The [Ruby examples](https://github.com/circtio/circt-rb-examples) include five handwritten processor and system designs. Each guide isolates a hardware behavior with a browser trace and a local Ruby test. The accompanying books follow longer programs through the same designs. Clock counts belong to the program named in each trace.
+
+For the logic behind instruction fetch, start with [Digital logic and the program counter](https://circt.io/blog/series/foundations/). At the [address sum](https://circt.io/blog/full-adder/#machine), CPU8 adds a two-byte instruction length to `$FFFE`. Compare `pc_next` with `pc_out` at clocks 3 and 4 to see when the register captures the wrapped address.
 
 ## Handwritten Ruby designs
 
-| System | Signals and behavior | Implementation series |
+| System | Guide | Program in the book |
 | --- | --- | --- |
-| [CPU8](./8bit-cpu) | Instruction decoder, accumulator and memory writeback | [CPU8 execution](https://circt.io/blog/series/cpu8/) |
-| [MOS 6502](./building-a-6502) | Bus reads, addressing modes and the indirect jump at a page boundary | [6502 bus cycles](https://circt.io/blog/series/mos-6502/) |
-| [Apple II](./apple-ii-system) | Keyboard, CPU, interleaved text memory and character ROM | [Apple II memory and I/O](https://circt.io/blog/series/apple-ii/) |
-| [Game Boy](./game-boy-implementation) | Clock enables, SM83, tile data, LCD and joypad wake-up | [Game Boy CPU and display](https://circt.io/blog/series/game-boy/) |
-| [RISC-V](./risc-v-rv32i) | Branches, pipeline hazards, address translation, UART and guest operating systems | [RISC-V execution and boot](https://circt.io/blog/series/risc-v/) |
+| [CPU8](./8bit-cpu) | Instruction timing and memory writeback | [Checksum and Mandelbrot renderer](https://circt.io/blog/series/cpu8/) |
+| [MOS 6502](./building-a-6502) | Indirect jump at a page boundary | [Checksum subroutine and bubble sort](https://circt.io/blog/series/mos-6502/) |
+| [Apple II](./apple-ii-system) | Text RAM, keyboard strobe and character ROM | [Keyboard echo and two-line terminal](https://circt.io/blog/series/apple-ii/) |
+| [Game Boy](./game-boy-implementation) | Tile data, LCD output and joypad wake-up | [Joypad-controlled palette and VBlank handler](https://circt.io/blog/series/game-boy/) |
+| [RISC-V](./risc-v-rv32i) | Branches, pipeline hazards, address translation and guest boot | [UART echo and the xv6 shell](https://circt.io/blog/series/risc-v/) |
 
-The [logic and state series](https://circt.io/blog/series/foundations/) covers the gates, adders and registers used in these systems. Load an individual board with the [Ruby SDK](../installation/ruby-sdk) or open a precompiled model in the [browser simulator](../simulation/browser-simulation).
+Each chapter opens at a named checkpoint. Change an input to replay the program, select a signal on the schematic to inspect its waveform, then use **Restore** to recover the opening inputs, time and probes. Load an individual board with the [Ruby SDK](../installation/ruby-sdk) or open a precompiled model in the [browser simulator](../simulation/browser-simulation).
 
 ## Imported reference designs
 

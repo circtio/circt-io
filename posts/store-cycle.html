@@ -1,0 +1,61 @@
+<p>At clock 7, <code>mem_addr</code> points to <code>$000E</code>, <code>mem_data_out</code> carries <code>$2A</code> and the CPU has asserted <code>mem_write_en</code>. The RAM reading below still shows zero. On the next clock the write signal disappears, the address changes and RAM finally contains 42. Which column belongs in a test of the store?</p>
+
+{{machine}}
+
+<p class="cursor-note"><span>Cursor · clock {{read:ticks}}</span> The CPU presents {{read:mem_data_out:2}} at {{read:mem_addr:4}}. A write is pending only when the write enable ({{read:mem_write_en}}) is high.</p>
+
+<p>Both columns matter. Clock 7 tells us what the processor asked memory to do. Clock 8 tells us what memory did with that request. Start by tracing the two inputs to the operation, the data byte and its destination. Each reaches the bus by a different route.</p>
+
+<h2>Where the data comes from</h2>
+
+<p>Move back to <button type="button" data-control="seek" data-value="4">clock 4</button>. The CPU has captured the immediate in <code>operand_lo</code>. The load instruction still occupies the instruction register. The decoder marks LDI as an instruction that loads the accumulator and indicates that its source is an immediate.</p>
+
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L308-L311}}
+
+<p>The CPU supports two ways to supply a loaded byte. LDI gets it from the instruction stream. A load from a memory location gets it from a separate register, <code>mem_data_latched</code>, after a data read. This first selector picks the byte. A second selector decides whether to use that byte or the ALU result.</p>
+
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L244-L248}}
+
+<p>The name <code>dec_is_lda</code> can be misleading. Its <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/instruction_decoder.rb#L139-L144">decoder definition</a> includes both LDA and LDI. At clock 4, the accumulator input therefore receives <code>$2A</code> through the load path. The controller permits the update in EXECUTE. At <button type="button" data-control="seek" data-value="5">clock 5</button> the accumulator holds 42 and the CPU starts fetching STA.</p>
+
+<p>Notice that <code>mem_data_out</code> can already carry 42 here. The normal output selection routes the accumulator to the bus even during a read. A call can select a return address instead. Neither value by itself authorizes a write. An observer counting changes on the data pins would report the store two clocks early and miss a second store of identical data.</p>
+
+<h2>Where the address comes from</h2>
+
+<p>At <button type="button" data-control="seek" data-value="6">clock 6</button> the instruction is <code>$2E</code>. Its low nibble <code>E</code> is decimal 14. The decoder reports a length of one, so no operand read follows. The older value in <code>operand_lo</code> is still 42. How does the CPU keep that byte from becoming the destination?</p>
+
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L290-L298}}
+
+<p>The effective operand selector takes the embedded four bits when the length is one. The resulting address has zeros in the upper positions. For a direct store with a separate address byte, the same selector takes <code>operand_lo</code>. The lifetime of a value in a register can exceed the time during which the CPU actually uses it.</p>
+
+<p>Try to construct a test that would miss a broken selector. Loading <code>$0E</code> before storing to <code>$000E</code> puts the same value on both possible inputs. Either selection would work. The default program deliberately keeps the data and address different. Selecting the stale operand would send the byte to <code>$002A</code>, a location you can distinguish from the intended destination using the address probe alone.</p>
+
+<p>On the edge into <button type="button" data-control="seek" data-value="7">clock 7</button> two things happen together. The PC advances to <code>$0001</code>, ready for HLT. The controller enters WRITE_MEM and selects the effective operand for the address bus. The PC and the memory address now differ for a good reason. A debugger that always treated the address bus as the location of the running instruction would show an apparent jump to <code>$000E</code>.</p>
+
+<table>
+  <thead><tr><th>Clock</th><th>PC</th><th>Bus address</th><th>Request</th><th>RAM[$0E]</th></tr></thead>
+  <tbody>
+    <tr><td>5</td><td><code>$0000</code></td><td><code>$0000</code></td><td>Read STA</td><td><code>00</code></td></tr>
+    <tr><td>6</td><td><code>$0000</code></td><td><code>$0000</code></td><td>Idle during decode</td><td><code>00</code></td></tr>
+    <tr><td>7</td><td><code>$0001</code></td><td><code>$000E</code></td><td>Write A</td><td><code>00</code></td></tr>
+    <tr><td>8</td><td><code>$0001</code></td><td><code>$0001</code></td><td>Read HLT</td><td><code>2A</code></td></tr>
+  </tbody>
+</table>
+
+<h2>Test the request and its effect</h2>
+
+<p>The Ruby harness takes the address and write enable from the current CPU outputs at the start of each call to <code>clock_cycle</code>. If the enable is high, it writes the data at that address. Only then does it supply the input byte and clock the processor.</p>
+
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/harness.rb#L403-L414}}
+
+<p>Advance to <button type="button" data-control="seek" data-value="8">clock 8</button> and check the destination. Change <button type="button" data-control="destination" data-value="13">the destination to $0D</button> at that same clock. Replaying the program changes the stored byte’s location while the accumulator and PC retain their values. Step back to the write request and verify the earlier change in <code>mem_addr</code>.</p>
+
+<p>Now set <button type="button" data-control="immediate" data-value="0">the immediate to zero</button>. The two RAM readings are identical before and after the write. A test of the final byte alone would also pass if the CPU issued no store at all. The Ruby test covers this case twice. In one run RAM starts at zero and the bus transaction proves the request occurred. In another the test preloads <code>$A5</code> at the destination so the memory effect is visible as well.</p>
+
+<h2>An extra operand costs a clock</h2>
+
+<p>The final Ruby case substitutes the two-byte direct store <code>21 CE</code>. This encoding can address all 256 bytes at the bottom of memory. At clock 7 the controller must fetch the address byte from <code>$0001</code>. At clock 8 it drives <code>$00CE</code> and asserts write. RAM changes by clock 9. Checking that <code>$000E</code> remains untouched catches an implementation that silently discards the high nibble of the address.</p>
+
+<p>Run the timing regression with the original short store. Sampling a clock late reports the right data byte alongside a read request for HLT. The failed transaction check identifies the timing problem even though the final RAM value is correct.</p>
+
+{{lab}}

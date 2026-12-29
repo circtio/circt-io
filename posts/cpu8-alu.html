@@ -1,79 +1,62 @@
-<p>An eight-bit adder returns <code>$80</code> for 127 + 1. That byte represents 128 as an unsigned integer and −128 as a signed integer. A test that checks only the result byte can miss an error in either of the two signals that report overflow.</p>
+<p>At clock 29 the CPU8 adder returns zero and carries a one. A clock later its output reads <code>$FD</code>, with no carry. The program has issued a single ADD. Which sample describes the answer? To tell, we need to identify the sources of both inputs, the edge that records the result and the flags the processor retains.</p>
 
-<p>CPU8 starts at clock 15 of the addition program. The arithmetic logic unit (ALU) has computed the sum, and the accumulator still holds the second operand. To reproduce this state after an edit, set the operands to <button type="button" data-target="machine" data-control="lhs" data-value="127">127</button> and <button type="button" data-target="machine" data-control="rhs" data-value="1">1</button>, then <button type="button" data-target="machine" data-control="seek" data-value="15">stop at clock 15</button>.</p>
+<h2>Collect the two operands</h2>
 
-<figure>
-  <circt-widget id="machine" demo="cpu" view="inspect" inputs="lhs=127,rhs=1" data-start-clock="15" probes="alu__a,alu__b,alu__result,alu__cout,alu__overflow,acc__en" probe="alu__overflow"></circt-widget>
-  <figcaption>At clock 15, compare <code>alu__overflow</code> with <code>alu__cout</code>. Select <strong>One clock</strong> to sample the accumulator after the rising edge. <strong>Step</strong> completes the instruction.</figcaption>
-</figure>
+<p>The first two load/store pairs constructed a pointer. The third saved the data byte <code>$FD</code> at <code>$000C</code>. Another immediate load put the check byte <code>$03</code> in ACC. At clock 26 the PC points to <code>$002B</code>, where the next opcode is <code>$3C</code>. Its two nibbles select ADD and address <code>$0C</code>.</p>
 
-<p>At the current clock, carry is <output data-target="machine" data-pin="alu__cout">0</output> and overflow is <output data-target="machine" data-pin="alu__overflow">0</output>. For 127 + 1 at clock 15, expect carry 0 and overflow 1. From there, <button type="button" data-target="machine" data-control="cycle" data-value="1">advance one clock</button> to capture <code>$80</code> in the accumulator. The <code>$</code> prefix denotes hexadecimal.</p>
+<p>The accumulator is wired directly to input A of the arithmetic logic unit. Input B comes from a register that captured the last memory operand. The following connections also specify which outputs the CPU uses. <code>alu_result</code> carries eight bits. <code>alu_zero</code> carries one.</p>
 
-<h2>Unsigned carry and signed overflow</h2>
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L250-L256}}
 
-<p>An unsigned byte represents 0 through 255. Adding two bytes can produce a nine-bit sum. The adder routes bits 7 through 0 to <code>result</code> and bit 8 to <code>cout</code>, the carry output. Since 128 fits in an unsigned byte, bit 8 is zero.</p>
+<p>At clock 28, state <code>S_READ_MEM</code> requests RAM at <code>$000C</code>. It takes the next rising edge to capture that value in <code>mem_data_latched</code>. By clock 29 the bus has moved on, but B holds <code>$FD</code>. The ALU can perform its calculation without keeping the memory address selected. This is one reason the data latch matters even on a machine without a cache or a pipeline.</p>
 
-<p>In two’s complement, bit 7 has weight −128. The signed range is −128 through 127, so 127 + 1 exceeds the maximum. The overflow detector checks whether the operands have the same sign and the result has the opposite sign.</p>
+{{machine}}
 
-<pre><code>total = a + b
-byte = total[7..0]
-result &lt;= byte
-cout &lt;= total[8]
-overflow &lt;= ((a[7] == b[7]) &amp; (byte[7] != a[7]))</code></pre>
+<p class="cursor-note"><span>Cursor · clock {{read:ticks}}</span> The ALU takes {{read:alu__a:2}} and {{read:alu__b:2}} and produces {{read:alu__result:2}}. Read carry ({{read:alu__cout}}) and signed overflow ({{read:alu__overflow}}) separately.</p>
 
-<p>Inside a Ruby <code>behavior</code> block, <code>+</code> creates an adder and <code>&lt;=</code> connects an expression to a port. Ruby constructs the circuit once. The three outputs then respond to input changes without a clock edge. The <a href="/docs/basics/signals-and-types">signal width guide</a> details how CIRCT handles slicing, signed values and concatenation.</p>
+<p>The live probes show the adder inputs, output, carry, signed overflow and the accumulator enable. Start with the default operands. Compare the selected output with ACC in the register readings. ACC still contains <code>$03</code>. The enable is high, so <button type="button" data-target="machine" data-control="seek" data-value="30">advance to clock 30</button>. ACC now contains zero and Z is one. Input A, connected to ACC, changed to zero. B still holds <code>$FD</code>. The ALU continuously evaluates its inputs, which now add to <code>$FD</code>. The enable has fallen, preventing that new answer from overwriting ACC.</p>
 
-<h2>Test vectors for all four flag combinations</h2>
+<h2>Three different questions about the same bits</h2>
 
-<p>Set the operands to <button type="button" data-target="machine" data-control="lhs" data-value="253">253</button> and <button type="button" data-target="machine" data-control="rhs" data-value="3">3</button>. <button type="button" data-target="machine" data-control="seek" data-value="15">Replay to the addition</button>. The unsigned sum is 256, so the low byte is zero and carry is 1. The same inputs represent −3 and 3 in two’s complement. Their sum fits in a signed byte, so overflow is 0.</p>
+<p>CPU8 instantiates the shared ALU with a width of eight. Its adder computes a wide intermediate sum including a carry input. The carry input defaults to zero on this path. The hardware description uses the configured width to select the low result bits and the next bit above them.</p>
 
-<figure class="alu-bits">
-  <div class="alu-panel">
-    <div class="alu-row"><strong>First</strong><div data-alu-bits="lhs" role="group" aria-label="First input bits"></div></div>
-    <div class="alu-row"><strong>Second</strong><div data-alu-bits="rhs" role="group" aria-label="Second input bits"></div></div>
-    <div class="alu-row"><strong>Sum</strong><div data-alu-bits="alu__result" role="group" aria-label="Result bits"></div></div>
-    <output data-alu-note aria-live="polite">Replay to clock 15 to sample the sum.</output>
-  </div>
-  <figcaption>Toggle a bit to rerun CPU8 to clock 15. Set only bit 7 in both inputs for 128 + 128. Both flags should be 1. For 3 + 5, both should be 0.</figcaption>
-</figure>
+{{source:circt-rb/gems/circt-components/lib/rhdl/hdl/arithmetic/alu.rb#L65-L73}}
 
-<h2>Operand routing in the CPU8 ALU</h2>
+<p><strong>Carry</strong> answers whether the unsigned addition reached 256. For the default pair, <code>$03 + $FD = $100</code>. Bit eight is one. Bits seven through zero are all zero. The instruction stores only those low eight bits.</p>
 
-<p>The <a href="https://github.com/circtio/circt-rb/blob/main/gems/circt-components/lib/rhdl/hdl/arithmetic/alu.rb#L46-L73">library ALU</a> accepts a carry input and derives the sign bit position from its width parameter. It also implements subtraction, shifts and other operations. A <a href="https://github.com/circtio/circt-rb/blob/main/gems/circt-components/lib/rhdl/hdl/arithmetic/alu.rb#L114-L133">selector</a> routes the selected result to the output. The test sets <code>op</code> to zero for addition and <code>cin</code> to zero.</p>
+<p><strong>Signed overflow</strong> depends on how the same bit patterns represent signed values. In eight-bit two’s complement, a byte with bit seven set represents its unsigned value minus 256. Thus <code>$FD</code> represents −3. Adding 3 gives zero, which fits in the signed range −128 through 127. Overflow stays clear even though carry is set. The Ruby expression detects overflow when the two input sign bits agree and the result sign differs from them.</p>
 
-<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L110-L127">ALU instance inside CPU8</a> takes input A from the accumulator and B from the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L250-L256">memory operand path</a>. The program stores the first byte at <code>$0E</code>, loads the second into the accumulator, then reads the first back. For 253 + 3, the probes therefore show <code>A = $03</code> and <code>B = $FD</code>.</p>
+<p><strong>Zero</strong> asks whether every retained result bit is clear. Adding two zero bytes and adding <code>$FD</code> to three both produce a zero result. Only the latter carries. If software treated carry as success it would reject the all-zero input even though the checksum is valid.</p>
 
-<h2>Accumulator feedback and write enable</h2>
+<table>
+<thead><tr><th>Data</th><th>Check</th><th>Low byte</th><th>Carry</th><th>Overflow</th><th>Z after capture</th></tr></thead>
+<tbody>
+<tr><td><code>FD</code></td><td><code>03</code></td><td><code>00</code></td><td>1</td><td>0</td><td>1</td></tr>
+<tr><td><code>00</code></td><td><code>00</code></td><td><code>00</code></td><td>0</td><td>0</td><td>1</td></tr>
+<tr><td><code>7F</code></td><td><code>01</code></td><td><code>80</code></td><td>0</td><td>1</td><td>0</td></tr>
+<tr><td><code>80</code></td><td><code>80</code></td><td><code>00</code></td><td>1</td><td>1</td><td>1</td></tr>
+<tr><td><code>05</code></td><td><code>03</code></td><td><code>08</code></td><td>0</td><td>0</td><td>0</td></tr>
+</tbody>
+</table>
 
-<p>In <strong>Trace</strong>, select clock 15. The controller drives <code>acc__en</code> high. Compare <code>alu__result</code> at that clock with <code>alu__a</code> at clock 16. The accumulator feeds the captured sum back to input A.</p>
+<p>For the third row, <button type="button" data-target="machine" data-control="seek" data-value="29">select clock 29</button>, set the <button type="button" data-target="machine" data-control="data" data-value="127">data byte to $7F</button> and the <button type="button" data-target="machine" data-control="check_byte" data-value="1">check byte to $01</button>. The wide unsigned sum is only 128, so there is no carry. As a signed addition, two nonnegative inputs produced a byte with its sign bit set. This is precisely the case the overflow expression catches.</p>
 
-<p>An accumulator stores the result for the next addition. Connect the sum to the data input of an eight-bit <a href="https://github.com/circtio/circt-rb/blob/main/gems/circt-components/lib/rhdl/hdl/sequential/register.rb#L14-L25">register</a> and feed its output back to input A. The register updates on a rising edge when its enable is high. With enable low, it retains its value even as the adder output changes.</p>
+<p>For the fourth row both operands represent −128. The mathematical signed sum is −256, too small for an eight-bit signed result. The unsigned sum is 256, too large for an eight-bit unsigned result. Both flags are set and the low byte is zero. The program will print Y. Its specification is about the low byte alone.</p>
 
-<pre><code>instance :adder, ByteAdder
-instance :acc, CIRCT::HDL::Register, width: 8
-port [:acc, :q] =&gt; :total
-port :total =&gt; [:adder, :a]
-port :value =&gt; [:adder, :b]
-port [:adder, :result] =&gt; [:acc, :d]</code></pre>
+<h2>Which facts survive the edge?</h2>
 
-<p>The Ruby test connects the clock, reset and enable pins. It loads 127, disables writes while the input is 5, then enables writes and adds 1. Adding 128 on the next edge wraps the total to zero. In <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L268-L272">CPU8</a>, a <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L240-L248">selector</a> on the register input also lets a load instruction bypass the adder.</p>
+<p>The CPU connects the zero test to a flip-flop. Its enable comes from the control unit. In the execute state, an instruction that writes ACC also updates Z. The compare instruction is a separate case. It can replace Z while leaving ACC alone.</p>
+
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/control_unit.rb#L200-L206}}
+
+<p>A load bypasses the ALU for its data, so checking the ALU’s zero output on every instruction would be wrong. The CPU selects a zero test on the loaded byte for LDI and LDA. For arithmetic it selects the ALU test. Carry and overflow are available as internal probes on the ALU instance. CPU8 does not copy them into status registers for later branches.</p>
+
+<p>This distinction affects how to write a regression. The lab samples the real ALU instance inside the processor at clock 29, including those two internal outputs. It then advances the harness and samples ACC and Z at clock 30. Checking every value after the edge would compare the stored answer with flags for a different set of inputs.</p>
+
+<p>To exercise the exception for compare, the lab also runs <code>A0 42 F3 0C F0</code>. This loads <code>$42</code>, compares it with RAM at <code>$0C</code> and halts. CPU8 computes a difference. At clock 9 the zero register is enabled while the accumulator is disabled. On the next edge, a comparison with <code>$42</code> sets Z and one with <code>$43</code> clears it. Both runs leave <code>$42</code> in ACC. A branch after a compare can therefore see Z set even when the accumulator contains a nonzero byte.</p>
+
+<h2>Isolate an incorrect operation</h2>
+
+<p>Change the instruction byte from <code>$3C</code> to <code>$4C</code>. The operand address remains 12. The same memory transaction supplies <code>$FD</code>, and the two ALU input checks still pass. The operation is now subtraction. The low byte of <code>3 − 253</code> is 6, which the result assertion catches before any later store or branch can obscure its source. With the original ADD restored, the next problem is proving that the zero recorded in ACC ever reaches memory.</p>
 
 {{lab}}
-
-<p>Run the vectors, then change <code>cout &lt;= total[8]</code> to <code>cout &lt;= total[7]</code>. The 3 + 5 case still passes. The 1 + 127 case fails because it now reports the sign bit as carry. Restore bit 8 before testing the adder with <a href="/blog/cpu8/">the instruction controller and memory</a>.</p>
-
-<h2>Verify the register after compilation</h2>
-
-<p>The first test runs the Ruby reference model. With the <a href="/docs/installation/dev-environment#add-native-simulation">compiler and native interpreter installed</a>, append this check to the original file and run <code>bundle exec ruby -Ilib example.rb</code> from the workspace root.</p>
-
-<pre><code>require 'circt/sim/rust'
-
-design = CIRCT.compile(RunningSum, frontend: :ruby, top: 'RunningSum')
-CIRCT::Session.open(design, backend: :interpreter) do |sim|
-  sim.reset(:rst, clock: :clk).expect(:total, 0)
-  sim.poke(:en, 1).poke(:value, 127).step(:clk).expect(:total, 127)
-  sim.poke(:en, 0).poke(:value, 5).step(:clk).expect(:total, 127)
-  sim.poke(:en, 1).poke(:value, 1).step(:clk).expect(:total, 128)
-end</code></pre>
-
-<p>The <a href="/docs/simulation/rtl-simulation">session</a> drives the compiled design through the same reset, load, hold and increment sequence. On the disabled edge, <code>total</code> must remain 127. The next enabled edge must capture 128. Each <code>expect</code> ties a mismatch to a specific pin and cycle.</p>

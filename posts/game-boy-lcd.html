@@ -1,78 +1,52 @@
-<p>The Game Boy display emits the last two pixels of a scanline after the controller enters horizontal blank. A framebuffer that records pixels only in transfer mode drops those samples. The reliable signal is the pair of enables that marks a valid LCD output.</p>
+<p>At dot 446 the LCD turns on. At dot 538 the display receives its first valid shade. During those 92 dots the CPU has jumped to the end of boot ROM, switched to cartridge code and begun polling a button. Meanwhile the video hardware has used another port of the same memory to find the first row of pixels. We can reconstruct the color of the top-left pixel from the bytes it read.</p>
 
-<p>The test ROM makes a missing pixel visible by alternating shades across all 160 columns. The <a href="/blog/game-boy-cpu/">SM83</a> writes 16 bytes to video RAM and enables the display. The picture processing unit (PPU) reads those bytes repeatedly to produce all 23,040 pixels while the CPU executes a loop.</p>
+<h2>What the control byte selects</h2>
 
-<figure>
-  <circt-widget id="machine" demo="gameboy" view="inspect" preset="stripes" probes="lcd_on,lcd_mode,lcd_ce,lcd_clkena,lcd_data_gb" probe="lcd_data_gb"></circt-widget>
-  <figcaption>The board opens at dot 70,224. Select <strong>First pixel</strong> and advance with <strong>+1 dot</strong> to sample <code>lcd_data_gb</code> during scanout. The numbered cells show the first eight pixels already captured in the framebuffer.</figcaption>
-</figure>
+<p>The value <code>$91</code> in LCDC sets bits 7, 4 and 0. These turn on the display, select unsigned tile numbers based at <code>$8000</code> and enable the background. The background map begins at <code>$9800</code> because bit 3 is clear. Both the window layer and sprite rendering are disabled. The horizontal and vertical scroll registers are zero.</p>
 
-<h2>Decode two bitplanes into eight color indices</h2>
+<p>The PPU divides a background into 32 columns by 32 rows of tiles. Each tile is eight pixels wide and eight high, so the map represents 256 × 256 pixels. The LCD shows a 160 × 144 region of it. With zero scroll the first map entry describes the first eight pixels of the first eight lines. Each entry contains one tile number. Reading the number and reading the pixel data are separate memory operations.</p>
 
-<p>An 8 × 8 tile uses two bits per pixel. Each row stores the low bits of its eight pixels in one byte and the high bits in another. These are the two bitplanes. The PPU reads both from bit 7 to bit 0. The <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/gameboy/hdl/lcd_fixture.rb#L6-L25">test firmware</a> writes <code>$55</code> to both planes. Combining the two <code>01010101</code> patterns yields alternating indices <code>00</code> and <code>11</code>.</p>
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/ppu/video.rb#L318-L328}}
 
-<p>The background palette register BGP at <code>$FF47</code> holds four two-bit shades. Index zero selects the least significant pair. The default value <code>$E6</code> (<code>11 10 01 10</code>) maps indices 0 and 3 to shades 2 and 3. First <button type="button" data-target="machine" data-control="tile" data-value="170">invert the pattern to $AA</button> to reverse the sequence. Then <button type="button" data-target="machine" data-control="palette" data-value="228">switch to the identity palette</button>. The LCD should alternate 3 and 0.</p>
+<p><code>cat</code> joins fields, highest bits first. In the map address, the leading <code>11</code> and a zero map bit put the first entry at VRAM offset <code>$1800</code>. The remaining five-bit fields select the tile row and column. Adding the CPU’s VRAM base <code>$8000</code> gives <code>$9800</code>. This is why a probe on the PPU port shows thirteen address bits and a CPU trace shows sixteen.</p>
 
-<figure class="gb-planes">
-  <div class="sys-panel">
-    <div class="sys-row">
-      <span>Both planes <strong data-target="machine" data-pin="tileByte" data-format="hex">$55</strong></span>
-      <span>BGP <strong data-target="machine" data-pin="bgpByte" data-format="hex">$E6</strong></span>
-    </div>
-    <div class="gb-byte" role="group" aria-label="Change one bit in both planes">
-      <span>Bits</span><div data-planes="bits"></div>
-      <span>Index</span><div data-planes="index"></div>
-      <span>Target</span><div data-planes="shade"></div>
-      <span>LCD</span><div data-planes="measured"></div>
-    </div>
-    <div class="sys-buttons">
-      <button type="button" data-target="machine" data-control="tile" data-value="85">Tile $55</button>
-      <button type="button" data-target="machine" data-control="palette" data-value="230">BGP $E6</button>
-      <button type="button" data-target="machine" data-control="palette" data-value="27">BGP $1B</button>
-    </div>
-  </div>
-  <figcaption>Toggle a bit to change both planes in the boot ROM. The target row shows the expected palette lookup. The LCD row shows columns 0–7 from the simulated framebuffer. Each column reads zero until the PPU writes its first pixel.</figcaption>
-</figure>
+<p>The first entry contains zero. In unsigned mode the two plane addresses for tile number <em>n</em> on row <em>r</em> are <code>16n + 2r</code> and <code>16n + 2r + 1</code>, relative to VRAM. Tile zero, row zero therefore reads offsets zero and one. On the next scanline the map entry is unchanged but the plane addresses become two and three.</p>
 
-<h2>Overlap video RAM reads with pixel output</h2>
+<h2>Fetch the next row while shifting this one</h2>
 
-<p>The background map starts at <code>$9800</code>. Each cleared entry selects tile zero. Fetching a tile row takes three synchronous memory reads, one for the tile number and one for each bitplane. The PPU presents each address before the clock edge that returns the corresponding byte.</p>
+<p>VRAM has a synchronous read port. The fetcher must present an address in time for memory to return the corresponding byte. It captures the tile number at phase one, the low plane at phase three and the high plane at phase five. At the last of these steps it also loads the pair of shift registers that will supply the color indices.</p>
 
-<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/ppu/video.rb#L316-L335">fetch circuit</a> starts the next lookup while the current row still has pixels to emit. <code>cat</code> assembles the tile address from the page, tile number, row and plane. The low address bit selects the plane.</p>
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/ppu/video.rb#L549-L559}}
 
-<pre><code>tile_addr = cat(tile_page, tile_num, row, fetch_phase[2])
-tile_read = (fetch_phase[2..1] == lit(1, width: 2)) |
-            (fetch_phase[2..1] == lit(2, width: 2))
-bg_addr = mux(tile_read &amp; ~window_start, tile_addr, map_addr)</code></pre>
+<p>The FIFO, or first-in first-out buffer, holds the two planes as eight parallel pairs of bits. Each visible step consumes the high bit of each plane. The remaining bits shift toward the high end. While those eight pairs are being consumed, the fetcher can advance the map column and read the next tile. The two activities overlap, which lets the LCD receive one pixel per dot after the initial delay.</p>
 
-<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/ppu/video.rb#L550-L570">sequential block</a> reads the tile number in fetch phase 1, captures the low plane in phase 3 and loads the row in phase 5. Two eight-bit shift registers supply the next index through <code>cat(fifo_hi[7], fifo_lo[7])</code>. The next fetch starts before the eighth bit shifts out.</p>
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/ppu/video.rb#L565-L570}}
 
-<h2>Resolve sprite priority before palette lookup</h2>
+<p>The boot loop filled both planes with <code>$55</code>, or binary <code>01010101</code>. The color index is twice the high-plane bit plus the low-plane bit. The leftmost bit is zero in both bytes, giving index zero. The next two bits, one from each byte, are both one, giving index three. The sequence repeats four times across the tile.</p>
 
-<p>With sprites enabled, the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/ppu/sprites.rb#L101-L137">sprite engine</a> searches up to 40 entries in object attribute memory and retains at most ten sprites per scanline. Fetching sprite data can interrupt the background fetch. At each column the pixel mixer checks the sprite index, background index and priority bit.</p>
+<h2>Color indices and LCD shades</h2>
 
-<pre><code>bg_color = cat(fifo_hi[7], fifo_lo[7])
-bg_opaque = lcdc_bg_ena &amp; (bg_color != lit(0, width: 2))
-obj_visible &lt;= lcdc_spr_ena &amp; (fifo_obj_0[1..0] != lit(0, width: 2)) &amp;
-               ~(bg_opaque &amp; behind)
-pixel_color &lt;= mux(obj_visible, fifo_obj_0[1..0], bg_color)</code></pre>
+<p>The index selects a two-bit field of the background palette, BGP. Number these fields from the least significant end. The boot palette <code>$E6</code> has binary fields <code>11 10 01 10</code>, with the rightmost field at index zero. The hardware therefore sends shade two for the first column and shade three for the second.</p>
 
-<p>Sprite index zero is transparent. Background index zero can produce a dark shade, including shade 2 with <code>$E6</code>. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/ppu/video.rb#L342-L355">pixel mixer</a> tests the indices before palette lookup so a palette change cannot alter transparency or priority.</p>
+<table>
+<caption>First tile row with both planes set to $55</caption>
+<thead><tr><th>Column in tile</th><th>High and low bits</th><th>Index</th><th>Shade with BGP $E6</th></tr></thead>
+<tbody>
+<tr><td>0, 2, 4, 6</td><td>00</td><td>0</td><td>2</td></tr>
+<tr><td>1, 3, 5, 7</td><td>11</td><td>3</td><td>3</td></tr>
+</tbody>
+</table>
 
-<h2>Capture the last two pixels during horizontal blank</h2>
+{{machine}}
 
-<p><button type="button" data-target="machine" data-action="reset">Restore the firmware</button>. Inspect <button type="button" data-target="machine" data-control="seek" data-value="537">dot 537</button> and <button type="button" data-target="machine" data-control="dots" data-value="1">advance one dot</button>. The first valid output is shade 2 at dot 538. With one output per dot in this fixture, column 159 should arrive at <code>538 + 159 = 697</code>.</p>
+<p><button type="button" data-target="machine" data-control="seek" data-value="537">Inspect dot 537</button>. The LCD is on and mode three indicates drawing, but <code>lcd_clkena</code> is still low. A zero on <code>lcd_data_gb</code> here represents an idle bus. At <button type="button" data-target="machine" data-control="seek" data-value="538">dot 538</button> the valid signal rises and the data is two. At <button type="button" data-target="machine" data-control="seek" data-value="539">dot 539</button> the data is three. The LCD samples the data only on valid dots. At the cursor, <code>lcd_clkena</code> reads <output data-target="machine" data-history data-pin="lcd_clkena">—</output> and the two-bit data value is <output data-target="machine" data-history data-pin="lcd_data_gb">—</output>.</p>
 
-<p><button type="button" data-target="machine" data-control="seek" data-value="697">Read dot 697</button>. The board reports mode <strong data-target="machine" data-pin="lcd_mode">1</strong>, clock enable <code>lcd_ce</code> <output data-target="machine" data-pin="lcd_ce">1</output> and pixel enable <code>lcd_clkena</code> <output data-target="machine" data-pin="lcd_clkena">0</output>. At dot 697, mode should be 0 and both enables should be 1. Mode 3 includes setup cycles and ends before the final two outputs leave the pipeline. Sample whenever both enables are high, including when the shade is zero.</p>
+<p><button type="button" data-target="machine" data-control="tile" data-value="170">Change the pattern to $AA</button>. Bit seven of both planes now equals one. <button type="button" data-target="machine" data-control="seek" data-value="546">Inspect the first nine samples</button> in the waveform. The initial pair has reversed and the ninth sample repeats the first. The display is reading the next map entry, which also points at tile zero. To see the entire pattern, <button type="button" data-target="machine" data-control="seek" data-value="66107">advance to the first VBlank</button>.</p>
 
-<p>A steady frame contains 144 visible lines and ten lines of vertical blank, for <strong>456 × 154 = 70,224 dots</strong>. The first line after LCD enable skips sprite search and lasts 453 dots. To compare consecutive frames, <button type="button" data-target="machine" data-control="seek" data-value="70224">run the first 70,224 dots</button> and <button type="button" data-target="machine" data-control="dots" data-value="70224">add another 70,224</button>. The Frame control instead stops at the next vertical blank, so the number of dots depends on the starting phase.</p>
+<h2>A pattern that detects swapped planes</h2>
 
-<h2>Test video RAM latency and palette aliasing</h2>
+<p>There is a blind spot in this diagnostic. Swapping the low and high bytes of a row leaves identical planes unchanged. Even the reversed pattern would pass. The Ruby lab exercises the real <code>Video</code> component with <code>$55</code> in the low plane, <code>$33</code> in the high plane and <code>$E4</code> as an identity palette. The expected first four indices are zero, one, two and three. Reversing the planes interchanges the middle two.</p>
 
-<p>The Ruby test isolates <code>Video</code> and returns the byte requested one clock earlier. It counts dots from LCD enable and records 160 valid samples at offsets 92 through 251. Set <code>ram[1] = 0xFF</code> after initializing the tile. This forces the high bit of each pixel in the first row to one.</p>
+<p>The test supplies the previous dot’s requested byte on each step, matching a synchronous memory. Its local counter starts when the LCD begins advancing, so its first pixel at local dot 92 corresponds to board dot 538. It checks the request sequence and all 160 output samples. The precise end of that window matters. The final pixels travel through a palette stage after the PPU has already announced horizontal blanking.</p>
 
 {{lab}}
-
-<p>With <code>$E6</code>, indices 0 and 2 both produce shade 2. The modified row still passes. Restore the original planes, set BGP to <code>0xE4</code> and change the expected sequence to <code>[0, 3] * 80</code>. Verify that baseline, then repeat the change to <code>ram[1]</code>. The shade assertion now fails because every even column changes from 0 to 2. The timing assertion should still pass.</p>
-
-<p>The <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/gameboy/hdl/ppu/scanout_spec.rb#L9-L24">full-board regression</a> checks every pixel in two frames. The <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/gameboy/hdl/ppu/video_pipeline_spec.rb#L88-L126">PPU tests</a> also change the palette mid-line. To isolate input-dependent changes in a running cartridge, <a href="/blog/game-boy/">compare two aligned framebuffers</a> from the same checkpoint.</p>

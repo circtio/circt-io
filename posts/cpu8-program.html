@@ -1,0 +1,64 @@
+<p>At <code>$0020</code> the first two bytes in RAM are <code>A0 0B</code>. The processor reads both, but it executes a single instruction. At <code>$002B</code> it reads only one instruction byte, <code>3C</code>, and still needs another memory transaction to do the addition. Instruction length and the number of memory accesses answer different questions. Keeping them separate is the first step in reading this program.</p>
+
+<h2>Arrange the work around one accumulator</h2>
+
+<p>Consider the order of operations. A load overwrites ACC. Loading the data byte followed by the check byte would lose the data before ADD could use it. The program saves the data at <code>$0C</code>, loads the check byte into ACC, then issues an ADD whose operand names <code>$0C</code>. The eight-bit result returns to ACC. It has to be stored at <code>$0D</code> before ACC can hold the output letter.</p>
+
+<p>The output address competes for the same register. The first four instructions set up its two bytes before the checksum calculation starts. Doing this after the addition would change ACC and the zero flag needed for the branch. A different ordering could work, but it would require additional saves, reloads or duplicated code on both paths.</p>
+
+<p>This is the complete Ruby program builder used by the browser fixture and by the lab. It produces bytes for CPU8. The comments on the right give the address and the assembly mnemonic for each group. An immediate value is a byte in the instruction itself. A memory operand names a location from which the CPU will read a value.</p>
+
+{{program:L7-L25}}
+
+<p>Notice what changes with the inputs. The high and low destination bytes occupy offsets 1 and 4. The data and check bytes occupy offsets 7 and 10. Every branch target stays fixed. For the default settings the input bytes end up at addresses <code>$0027</code> and <code>$002A</code>. With the data byte set to five, the first change to any instruction byte is at <code>$0027</code>. The earlier clock samples should be identical.</p>
+
+<h2>Read the encoding from the decoder</h2>
+
+<p>The decoder splits an instruction byte into two groups of four bits, or nibbles. A hexadecimal digit represents exactly four bits. In <code>$3C</code> the upper digit selects addition. The lower digit represents memory address 12. This is why the data byte is stored so close to address zero. The one-byte ADD form can name only 16 locations.</p>
+
+<p>The store at <code>$0028</code> is <code>$2C</code>. The same lower digit now selects the destination of a write. Two encodings in the store family have special meanings. The full opcode <code>$21</code> takes the address from the next byte. The full opcode <code>$20</code> takes two bytes that specify where to read a pointer. Treating <code>$20</code> as a one-byte store to zero would shift every later boundary in the disassembly.</p>
+
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/instruction_decoder.rb#L159-L171}}
+
+<p>The decoder returns a two-bit length. The processor uses it to decide whether to fetch operands and whether to use an embedded nibble. In the following wiring, <code>mux</code> selects between two inputs. The first value after the condition is used when that condition is true.</p>
+
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L291-L298}}
+
+<p>At the initial checkpoint the decoder sees <code>$A0</code>. The upper nibble is hexadecimal A, decimal 10, so the length expression produces 2. Follow the selected probe and <code>dec_instr_length</code> as the CPU progresses. At clock 2 the operand has yet to arrive.</p>
+
+{{machine}}
+
+<p class="cursor-note"><span>Cursor · clock {{read:ticks}}</span> The decoder sees {{read:decoder__instruction:2}} and reports a length of {{read:dec_instr_length}}. Check whether the low operand ({{read:operand_lo:2}}) belongs to this instruction or to a previous one.</p>
+
+<p><button type="button" data-target="machine" data-control="seek" data-value="4">Inspect clock 4</button>. The first fetched operand, <code>operand_lo</code>, now contains <code>$0B</code>. The PC already points to <code>$0022</code>. <button type="button" data-target="machine" data-control="seek" data-value="6">Inspect clock 6</button>. The opcode has changed to <code>$2E</code> and its length is 1. The old <code>$0B</code> can remain in the operand register because this instruction uses the embedded E. Seeing a stale value on a wire is normal when the selector chooses the other input.</p>
+
+<h2>Locate both branches in the image</h2>
+
+<p>Count the bytes starting at the load of the check byte. All addresses and instruction bytes in the table are hexadecimal. Each address in the last column is the next opcode the CPU will fetch after finishing the current instruction.</p>
+
+<table>
+<thead><tr><th>PC</th><th>Bytes</th><th>Operation</th><th>Next fetch</th></tr></thead>
+<tbody>
+<tr><td><code>0029</code></td><td><code>A0 03</code></td><td>Load 3 into ACC</td><td><code>002B</code></td></tr>
+<tr><td><code>002B</code></td><td><code>3C</code></td><td>Add RAM at $0C</td><td><code>002C</code></td></tr>
+<tr><td><code>002C</code></td><td><code>2D</code></td><td>Save the sum at $0D</td><td><code>002D</code></td></tr>
+<tr><td><code>002D</code></td><td><code>F8 00 35</code></td><td>Jump if Z is set</td><td><code>0035</code> or <code>0030</code></td></tr>
+<tr><td><code>0030</code></td><td><code>A0 4E</code></td><td>Load N</td><td><code>0032</code></td></tr>
+<tr><td><code>0032</code></td><td><code>F9 00 37</code></td><td>Jump over the Y load</td><td><code>0037</code></td></tr>
+<tr><td><code>0035</code></td><td><code>A0 59</code></td><td>Load Y</td><td><code>0037</code></td></tr>
+<tr><td><code>0037</code></td><td><code>20 0E 0F</code></td><td>Store through the pointer</td><td><code>003A</code></td></tr>
+<tr><td><code>003A</code></td><td><code>F0</code></td><td>Halt</td><td>No further fetch</td></tr>
+</tbody>
+</table>
+
+<p>Both long jumps encode an absolute address, high byte first. For <code>F8 00 35</code>, the first byte after the opcode is zero and the second is <code>$35</code>. The resulting target is <code>$0035</code>. The internal register names can mislead you here. <code>operand_lo</code> means the first operand slot. When the CPU joins the slots, that first slot supplies the most significant byte. A branch to <code>$3500</code> would point to a byte-order error.</p>
+
+<p>The program contains 15 instructions. The zero path skips both the N load and its following jump, so it decodes 13 instructions. The other path skips only the Y load, decoding 14. This difference matters for timing. The extra instruction is a three-byte jump that must fetch both operand bytes.</p>
+
+<h2>Find an instruction swallowed as data</h2>
+
+<p>The lab prints a listing from the CPU itself. On every visit to the decode state it records the PC, the instruction register and the length reported by the decoder. It reads that many bytes from RAM for display. There is no second decoder in the test. The expected list of boundaries comes from the program layout above.</p>
+
+<p>Replace <code>$2C</code> at <code>$0028</code> with <code>$21</code>. Both encodings request a store. This time the store consumes the following <code>$A0</code> as its address. The next opcode is fetched from <code>$002A</code>, where the check byte used to be data. The trace has already diverged before any arithmetic runs. If you inspect only the final answer, a perfectly functioning adder can appear responsible for the error.</p>
+
+{{lab}}

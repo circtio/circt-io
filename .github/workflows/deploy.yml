@@ -97,6 +97,7 @@ jobs:
       - name: Assemble the site and exercise the published files
         run: |
           node site/build.mjs
+          node site/test-books.mjs
           node site/test-labs.mjs --compiled
           ruby site/test-docs.rb --compiled
           bun site/test-recordings.ts

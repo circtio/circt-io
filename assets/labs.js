@@ -58,7 +58,7 @@ function copier(control, source, feedback) {
 }
 
 for (const control of root.querySelectorAll('[data-copy-text]')) {
-  const source = control.closest('.install, .lab-command, .agent-task, .lab-source, [data-stage]')?.querySelector('code');
+  const source = control.closest('.install, .lab-command, .agent-task, .lab-source, .source-excerpt, [data-stage]')?.querySelector('code');
   if (source) copier(control, source);
 }
 
@@ -112,6 +112,7 @@ function configure(slot) {
   const pick = option('Circuit', 'pick-code', Object.fromEntries(catalog.map(c => [c.demo, c.title])));
   const view = option('View', 'pick-view', { inspect: 'Inspect · schematic and waveforms', compact: 'Compact', cutaway: 'Cutaway' });
   const preset = option('Program', 'pick-preset', {});
+  const checkpoint = option('Checkpoint', 'pick-checkpoint', {});
   const format = option('HTML format', 'pick-format', { element: 'Custom element', iframe: 'iframe' });
   const height = make('input');
   height.type = 'number';
@@ -140,18 +141,27 @@ function configure(slot) {
   let previous = '';
   let selection = {};
   let listening;
+  let program;
+  let currentPreset;
   function update() {
     reset();
     const request = ++revision;
     const demo = pick.value;
-    const options = { view: view.value, preset: preset.value, ...selection };
-    const fields = [...pins.querySelectorAll('input')];
-    const custom = fields.filter(el => el.value !== el.defaultValue);
+    const options = { view: view.value, preset: preset.value, checkpoint: checkpoint.value, ...selection };
+    const controls = [...pins.querySelectorAll('input, select')];
+    const values = Object.fromEntries(controls.map(el => [el.name, Number(el.value)]));
+    const fields = controls.filter(el => {
+      const when = program?.inputs.find(item => item.name === el.name)?.visibleWhen;
+      const hidden = when && !Object.entries(when).every(([key, expected]) => values[key] === expected);
+      el.parentElement.hidden = el.disabled = !!hidden;
+      return !hidden;
+    });
+    const custom = fields.filter(el => el.value !== el.dataset.initial);
     resetPins.hidden = !custom.length;
-    if (custom.length) options.inputs = fields.map(el => el.name + '=' + el.valueAsNumber).join(',');
+    if (custom.length) options.inputs = (program ? custom : fields).map(el => el.name + '=' + values[el.name]).join(',');
     const iframe = format.value === 'iframe';
     frameSize.hidden = height.disabled = !iframe;
-    const valid = form.checkValidity();
+    const valid = form.checkValidity() && validOptions(demo, options);
     copy.disabled = !valid;
     if (!valid) {
       listening?.abort();
@@ -212,15 +222,25 @@ function configure(slot) {
   function refreshPins() {
     const model = lookup(pick.value);
     pins.replaceChildren();
-    const inputs = model.demo === 'cpu' && preset.value ? {} : model.inputs;
-    notice.hidden = !Object.keys(inputs).length;
-    for (const [name, [min, max, value]] of Object.entries(inputs)) {
-      const label = make('label', name + ' (' + min + '…' + max + ')');
-      const input = make('input');
-      Object.assign(input, { type: 'number', min, max, defaultValue: value, name, required: true });
+    const point = program?.checkpoints.find(item => item.id === checkpoint.value);
+    const generic = model.demo === 'cpu' && preset.value ? {} : model.inputs;
+    const inputs = program?.inputs ?? Object.entries(generic).map(([name, [min, max, value]]) =>
+      ({ name, label: name, min, max, value }));
+    notice.hidden = !inputs.length;
+    for (const { name, min, max, value, choices, label: title } of inputs) {
+      const caption = name === 'program' ? 'Workload' : title;
+      const label = make('label', choices ? caption : caption + ' (' + min + '…' + max + ')');
+      const input = make(choices ? 'select' : 'input');
+      const initial = point?.inputs?.[name] ?? value;
+      if (choices) {
+        for (const [id, text] of choices) input.add(new Option(text, id, initial === id, initial === id));
+      } else Object.assign(input, { type: 'number', min, max, defaultValue: initial });
+      Object.assign(input, { name, required: true });
+      input.dataset.initial = String(initial);
       label.append(input);
       pins.append(label);
     }
+    pins.classList.toggle('program-pins', !!program);
   }
   function refresh() {
     selection = {};
@@ -238,8 +258,16 @@ function configure(slot) {
     height.value = frameHeight(model.demo, view.value, preset.value);
     height.required = true;
     // Switching between views doesn't reset the experiment a reader set up.
-    const showOperands = model.demo === 'cpu' && !preset.value;
-    if (!sameModel || (model.demo === 'cpu' && showOperands !== pins.hasChildNodes())) refreshPins();
+    if (!sameModel || currentPreset !== preset.value) {
+      currentPreset = preset.value;
+      program = model.programs.find(p => p.preset === currentPreset);
+      checkpoint.parentElement.hidden = checkpoint.disabled = !program;
+      checkpoint.replaceChildren();
+      for (const point of program?.checkpoints ?? []) {
+        checkpoint.add(new Option(point.tick + ' · ' + point.label, point.id));
+      }
+      refreshPins();
+    }
     update();
   }
   show.addEventListener('click', () => {
@@ -252,6 +280,11 @@ function configure(slot) {
   pick.addEventListener('change',refresh);
   view.addEventListener('change',refresh);
   preset.addEventListener('change', refresh);
+  checkpoint.addEventListener('change', () => {
+    selection = {};
+    refreshPins();
+    update();
+  });
   format.addEventListener('change',update);
   height.addEventListener('input', update);
   pins.addEventListener('input', update);

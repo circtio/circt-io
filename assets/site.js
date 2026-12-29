@@ -116,7 +116,8 @@ for (const element of document.querySelectorAll('[data-target]')) {
     widget.addEventListener(element.hasAttribute('data-history') ? 'inspect' : 'sample', ({ detail }) => {
       const value = pin === 'ticks' ? detail.ticks : detail.pins[pin];
       if (value === undefined) { element.textContent = '—'; return; }
-      element.textContent = format === 'hex' ? '$' + value.toString(16).toUpperCase().padStart(
+      const hexPrefix = widget.getAttribute('demo') === 'riscv' ? '0x' : '$';
+      element.textContent = format === 'hex' ? hexPrefix + (value >>> 0).toString(16).toUpperCase().padStart(
         element.dataset.width ? Number(element.dataset.width) : ['pc', 'addr', 'pc_out', 'mem_addr', 'operand', 'nextAddr', 'target', 'latch'].includes(pin) ? 4 : 2, '0') : String(value);
     });
     continue;
@@ -129,7 +130,7 @@ for (const element of document.querySelectorAll('[data-target]')) {
       widget.runUntil(element.dataset.until, Number(element.dataset.value));
     } else if (action) {
       widget.action(action);
-      if (action === 'run' || action === 'step') {
+      if (!widget.hasAttribute('checkpoint') && (action === 'run' || action === 'step')) {
         const rect = widget.getBoundingClientRect();
         // A step above the fold should reveal its result. Later paragraphs
         // already visualize the same sample nearby, so retain their position.
@@ -142,28 +143,4 @@ for (const element of document.querySelectorAll('[data-target]')) {
       widget.control(control, Number.isFinite(Number(value)) ? Number(value) : value);
     }
   });
-}
-
-const outline = document.querySelector('.essay-toc details');
-if (outline) {
-  const desktop = matchMedia('(min-width:1510px)');
-  outline.open = desktop.matches;
-  desktop.addEventListener('change', () => { outline.open = desktop.matches; });
-  const sections = [...outline.querySelectorAll('a')].map(link => [link, document.querySelector(link.hash)]);
-  let selected = -1;
-  let scheduled = false;
-  function currentSection() {
-    scheduled = false;
-    const index = Math.max(0, sections.findLastIndex(([, node]) => node.getBoundingClientRect().top <= innerHeight * .24));
-    if (index === selected || !sections.length) return;
-    sections[selected]?.[0].removeAttribute('aria-current');
-    sections[index][0].setAttribute('aria-current', 'location');
-    selected = index;
-  }
-  currentSection();
-  document.addEventListener('scroll', () => {
-    if (!scheduled) requestAnimationFrame(currentSection);
-    scheduled = true;
-  }, { passive: true });
-  new ResizeObserver(currentSection).observe(document.querySelector('.essay-body'));
 }

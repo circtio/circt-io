@@ -52,7 +52,10 @@ function cpu() {
     ${bank}<g transform="rotate(180)">${bank}</g>
     ${repeat(5,i=>path(`M${(i-2)*12} -50V-130 M${(i-2)*12} 50V130`,'#91b5ff',1.1))}
     ${qfp(0,0,100,'CPU8','CIRCT · U1')}
-    ${label(-115,71,'ACC[7:0]',10,ceramic)}${label(115,-64,'D[7:0]',10,ceramic)}
+    <g color="${ink}">
+      ${block(-151,-80,72,20,3,'#e8edff')}${label(-115,-66,'ACC[7:0]',12)}
+      ${block(86,60,58,20,3,'#e8edff')}${label(115,74,'D[7:0]',12)}
+    </g>
   </g>`;
 }
 

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -50,6 +51,18 @@ export async function checkLinks(browser, web) {
   const errors = new Set();
   let checked = 0;
   const github = new Set();
+  // Build outputs can exist on disk without ever having been published.
+  // List each pinned tree once, including directories used in /tree/ links.
+  const trees = new Map();
+  function tracked(root, revision, path) {
+    const key = root + '@' + revision;
+    if (!trees.has(key)) {
+      const files = execFileSync('git', ['-C', root, 'ls-tree', '-r', '-t', '-z', '--name-only', revision],
+        { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+      trees.set(key, new Set(files.split('\0')));
+    }
+    return trees.get(key).has(path.replace(/\/$/, ''));
+  }
   for (const [file, { links }] of docs) {
     const path = origin + '/' + file.replace(/index\.html$/, '');
     for (const link of links) {
@@ -63,7 +76,7 @@ export async function checkLinks(browser, web) {
         }
         const root = repo === 'circt-io' ? '.' : repo === 'circt-workspace' ? resolve(web, '../..') : resolve(web, '..', repo);
         const fullPath = join(root, source);
-        if (!existsSync(fullPath)) {
+        if (!existsSync(fullPath) || (revision !== 'main' && !tracked(root, revision, source))) {
           errors.add(file + ' → ' + link);
         } else if (hash.startsWith('#L')) {
           const [, first, last = first] = hash.match(/^#L(\d+)(?:-L(\d+))?$/) || [];

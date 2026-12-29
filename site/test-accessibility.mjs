@@ -77,6 +77,25 @@ async function checkDebugger(page, demo) {
   await scan(page, path + '#tests');
 }
 
+// The default article snapshot has no expanded source, live assertions or
+// failing comparison. Check those states on a real chapter from each book.
+async function checkChapter(page, article) {
+  const path = '/blog/' + article.slug + '/';
+  await page.goto(base + path + '#machine');
+  await page.addScriptTag({ path: axe });
+  const checks = page.locator('.checkpoint-checks');
+  await checks.locator('[data-result=pass]').waitFor();
+  await checks.locator('summary').press('Enter');
+  await checks.locator('input').first().fill('invalid');
+  await checks.locator('[data-result=Invalid]').waitFor();
+  await scan(page, path + '#machine');
+  await checks.locator('[data-reset-checks]').press('Enter');
+  await checks.locator('[data-result=pass]').waitFor();
+  await page.locator('.lab-source summary').press('Enter');
+  await page.locator('.agent-task summary').press('Enter');
+  await scan(page, path + '#lab');
+}
+
 async function checkSimulator(page) {
   const path = '/simulator/';
   await page.goto(base + path, { waitUntil: 'commit' });
@@ -164,6 +183,7 @@ try {
       for (const path of site) await check(page, path);
       await checkDebugger(page, 'cpu');
       if (full) {
+        for (const article of articles.filter(a => a.number === 1)) await checkChapter(page, article);
         await checkDebugger(page, 'riscv&preset=store');
         await checkSimulator(page);
       }

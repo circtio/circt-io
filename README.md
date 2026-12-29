@@ -1,15 +1,16 @@
 # circt.io
 
 [Simulate a circuit](https://circt.io/#examples), [read the engineering blog](https://circt.io/blog/)
-or [open the simulator](https://circt.io/simulator/). Six interactive series
-start with gates and follow the handwritten CPU8, MOS 6502, Apple II, Game
-Boy and RISC-V projects. Each of the 20 articles includes a running hardware model, a
-downloadable Ruby test and a [coding agent task](https://circt.io/docs/tools/coding-agents)
+or [open the simulator](https://circt.io/simulator/). Six engineering books
+follow programs through digital logic, CPU8, MOS 6502, Apple II, Game Boy
+and RISC-V. Each of the 56 chapters includes a running hardware model with a
+named checkpoint, editable assertions, a downloadable Ruby test and a
+[coding agent task](https://circt.io/docs/tools/coding-agents)
 that reproduces a specific failure.
 Front ends are swappable. Ruby is the first one featured on the site.
 JavaScript, Python and Rust appear only as upcoming front ends.
 
-Choose a model, program, input pins and a view in the
+Choose a model, program, checkpoint, inputs and view in the
 [embed builder](https://circt.io/#embed). The articles use the same public
 widgets. This example traces signed overflow with adjustable operands.
 
@@ -75,6 +76,7 @@ the browser's system libraries. Now run these commands in `circt-io`.
 ```sh
 (cd quartz && npm ci && npx --no-install quartz build -o ../quartz-output)
 node site/build.mjs
+node site/test-books.mjs
 node site/test-labs.mjs --compiled
 ruby site/test-docs.rb --compiled
 bun site/test-recordings.ts
@@ -93,47 +95,61 @@ artwork used for social previews.
 checks all four half-adder inputs. To repeat the exercises against RubyGems,
 install `circt` and `circt-examples` at `0.1.0.pre.1` and run
 `node site/test-labs.mjs --installed`. Both modes verify the baseline
-and the failing assertion for each of the 20 agent tasks.
+and the failing assertion for each of the 56 agent tasks.
 `--compiled` also exports and verifies Verilog. `ruby site/test-docs.rb` checks component pins and runs lightweight
 examples without building a native backend. Add `--compiled` with a compiler
 installed or `--native` to run every example with the interpreter extensions
 built. These checks use the same `CIRCT_WEB` setting as the build.
 
-## Author an interactive article
+## Author a chapter
 
-1. Add the slug, title, description and optional demo override to the
-   correct series in [site/articles.mjs](site/articles.mjs). Order sets
-   chapter numbers and previous/next links. The same metadata supplies the
-   homepage, blog, link previews, RSS, sitemap and search results.
-2. Write the article body in `posts/<slug>.html`. Insert `{{lab}}`
-   exactly once and place the runnable example at `labs/<slug>/example.rb`.
-   The build highlights and distributes that exact source. Add companion
-   `assets/essays/<slug>.js` and `.css` files as needed. The template supplies
-   the heading, navigation and next article. Use the shared
-   [site controls](assets/site.js) to connect text to a model. Link
-   to implementations using GitHub’s `blob/main` URLs. The build pins
-   those links to the exact workspace and component revisions, and
-   the link checker verifies the referenced files and line ranges.
-3. Add a reader interaction to [site/test-articles.mjs](site/test-articles.mjs).
-   Use the model’s sample or trace events for interactive output. Reference
-   measurements in `site/fixtures/` are only for regression tests.
-4. Add a focused failure case in `site/processor-cases.mjs` or
-   `site/system-cases.mjs`. The lab test checks that the edit applies once
-   to a copy of the example and triggers the intended assertion.
+1. Define the program, checkpoint IDs and tests in the
+   [web package](https://github.com/circtio/circt-web/tree/main/widgets/books).
+   The Ruby program emits the same image used by the compiled simulator.
+   In a workspace, run `bundle exec ruby web/tools/compile_widgets.rb --check`
+   and the program tests before updating `site/workspace.rev`.
+2. Register the chapter in [site/books](site/books). Give it a stable slug,
+   a specific title, a short description, the checkpoint ID and a mutation
+   with the exact failure it must produce. The order in each book controls
+   the chapter menu, previous and next links, search results, previews,
+   RSS and sitemap.
+3. Write the chapter in `posts/<slug>.html`. Start with the observation to
+   explain. Use `{{machine}}` and `{{lab}}` once each. Reference a Ruby
+   implementation with an exact source range, such as
+   `{{source:circt-rb/gems/circt-components/lib/rhdl/hdl/sequential/program_counter.rb#L16-L33}}`.
+   Use `{{program:L1-L6}}` for lines in the shared Ruby program. The build
+   inserts the actual source text and links to the revision in the workspace.
+   For a supplemental component experiment, use a tag such as
+   `{{widget:adder}}`. Keep the main program visible.
+4. Include `{{architecture}}` in chapter one. Supply the named blocks,
+   responsibilities, Ruby locations, chapter links and directed connections
+   in the book definition. Lay out their ports and routes in
+   [site/maps.mjs](site/maps.mjs). The series page and first chapter use
+   the same topology. Simulated values come from the worker in the live lab.
+5. Put the chapter checks in `labs/<slug>/check.rb`. The build appends them
+   to the book's `program.rb` and publishes the generated file at
+   `/labs/<slug>/example.rb`. The lab test runs the exact download, makes
+   the proposed mutation in memory and requires the expected failure.
+6. Run `node site/build.mjs --series=cpu8` to preview one book in an
+   existing build. Run the full build and test commands before publishing.
+
+Inside a chapter, target the main model with a button. The host wires it
+to the same public API available to other publishers.
 
 ```html
-<p>Take <button data-target="machine" data-action="step">one step</button>.
-   The accumulator now holds <output data-target="machine" data-pin="acc_out">…</output>.</p>
-<circt-widget id="machine" demo="cpu" view="inspect" data-start-clock="15"
-  probes="acc_out,mem_addr,mem_write_en" probe="acc_out"></circt-widget>
+<p>At <button type="button" data-control="seek" data-value="32">clock 32</button>,
+   observe the CPU8 write strobe <output data-pin="mem_write_en">…</output>.</p>
+<p class="cursor-note"><span>Cursor · clock {{read:ticks}}</span>
+   The address bus reads {{read:mem_addr:4}} and write enable is {{read:mem_write_en}}.</p>
 ```
 
-In a processor article, `data-start-clock` tells the site's host script to
-seek to a clock after the worker starts. Use it on models that support
-`seek`. The public `probes` attribute sets the order of the schematic wires
-and waveform lanes. `probe` selects the initial signal. See the
-[embedding guide](https://circt.io/docs/tools/embedding) for fixed circuits,
-available signals and time units.
+`{{read:signal}}` follows the selected waveform sample. An optional digit
+count formats the value in hexadecimal. Use a signal from the chapter's
+opening probes. An ordinary `data-pin` output follows the live worker.
+
+The [embedding guide](https://circt.io/docs/tools/embedding) covers program
+IDs, time units, input settings, replay and the distinction between the
+live run and the independent reference suite.
 
 The fixture check replays two CPU8 programs one clock at a time and
 compares two Game Boy runs with and without input. The browser suite

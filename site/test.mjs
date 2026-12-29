@@ -7,8 +7,6 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from './serve.mjs';
 import { articles } from './articles.mjs';
-import { testCpuSeries } from './test-cpu-series.mjs';
-import { testSystemsSeries } from './test-systems-series.mjs';
 import { testArticles } from './test-articles.mjs';
 import { checkLinks } from './test-links.mjs';
 import { testSearch } from './test-search.mjs';
@@ -310,97 +308,47 @@ async function navigation() {
   await fits(page);
   await page.close();
 
-  // On tablets the top of this experiment can be visible while the bus
-  // address is still below the fold. Keep it in view with the prose control.
   const tablet = await open('/blog/mos-6502/', 768, 1024);
-  const step = tablet.getByRole('button', { name: 'Step', exact: true });
-  const jump = widget(tablet, 'mos6502');
-  await jump.locator('#widget article').waitFor();
-  for (const address of ['$12FF', '$1200']) {
-    await step.click();
-    await pin(jump, 'addr', address);
-    const box = await jump.locator('[data-pin=addr]').boundingBox();
-    assert.ok(box.y >= 0 && box.y + box.height <= tablet.viewportSize().height);
-  }
+  await tablet.locator('.essay-meta a[href="#machine"]').click();
+  await tablet.frameLocator('#machine iframe').locator('.waves').waitFor();
+  await fits(tablet);
   await tablet.close();
+
+  // Enter the text directly, with the lazy iframe above the viewport.
+  const passage = await open('/blog/cpu8-alu/', 390, 740);
+  const reading = passage.locator('.cursor-note');
+  await reading.evaluate(el => el.scrollIntoView({ block: 'start' }));
+  await reading.locator('[data-pin=ticks]').filter({ hasText: /^29$/ }).waitFor();
+  await passage.close();
 
   const blog = await open('/blog/', 1320, 1010);
   await screenshot(blog, 'blog');
+  const filter = blog.locator('[data-book-search]');
+  await filter.fill('mem_write_en');
+  await blog.locator('a.story[href="/blog/cpu8/"] p').waitFor();
+  await filter.fill('cpu8  alu__overflow');
+  await blog.locator('a.story[href="/blog/cpu8-alu/"] p').waitFor();
+  await filter.fill('  mAndELBroT ');
+  await blog.locator('.story:visible[href="/blog/cpu8-mandelbrot/"]').waitFor();
+  await filter.fill('no such instruction zzz');
+  await blog.getByText('No chapters match this search.').waitFor();
+  assert.equal(await blog.locator('.journal-group:visible').count(), 0);
+  await filter.fill('');
+  assert.equal(await blog.locator('.story p:visible').count(), 0);
+  assert.equal(await blog.locator('a.story:visible').count(), articles.length);
   for (const article of articles) {
     const path = '/blog/' + article.slug + '/';
     assert.equal(await blog.locator('a.story[href="' + path + '"]').count(), 1);
     if (process.env.CIRCT_SCREENSHOTS) {
       const post = await open(path, 1200, 1150);
-      await ready(post, article.demo);
+      await post.locator('#machine').scrollIntoViewIfNeeded();
+      await post.frameLocator('#machine iframe').locator('.waves').waitFor();
       await post.evaluate(() => scrollTo(0, 0));
       await screenshot(post, article.slug);
       await post.close();
     }
   }
   await blog.close();
-}
-
-async function foundations() {
-  for (const width of [320, 1360]) {
-    for (const [slug, demo] of [['gates','gates'], ['full-adder','adder'], ['counter','counter']]) {
-      const page = await open('/blog/' + slug + '/', width, 920);
-      const frame = await ready(page, demo);
-      if (slug === 'gates') {
-        await frame.locator('.waves [data-signal=xor_out] [data-tick="3"]').click();
-        await pin(page, 'b', '1');
-        await pin(page, 'xor_out', '0');
-        await frame.getByRole('button', { name: 'Live', exact: true }).click();
-        await pin(page, 'b', '0');
-        await page.locator('[data-control=b]').first().click();
-        await pin(page, 'xor_out', '0');
-        await page.locator('[data-value=or]').click();
-        await pin(frame, 'or_out', '1');
-        await frame.locator('.inspection [data-signal=or_out]').first().waitFor();
-        await page.locator('[data-value=not]').click();
-        await page.locator('[data-control=b][data-value="0"]').click();
-        await pin(page, 'not_out', '0');
-        await page.locator('[data-control=b][data-value="1"]').last().click();
-        await pin(page, 'not_out', '0');
-        await page.locator('[data-control=a][data-value="0"]').click();
-        await pin(page, 'not_out', '1');
-      } else if (slug === 'full-adder') {
-        await frame.locator('.waves [data-signal=cout] [data-tick="4"]').click();
-        await pin(page, 'cout', '0');
-        await pin(page, 'carry_in_bit', '0');
-        await frame.getByRole('button', { name: 'Live', exact: true }).click();
-        await pin(page, 'cout', '1');
-        await page.locator('[data-value=generate_bit]').click();
-        await frame.locator('[data-signal=generate_bit][data-probe=output]').first().waitFor();
-        await page.locator('[data-control=b][data-value="1"]').click();
-        await pin(frame, 'sum', '1');
-      } else {
-        for (let i=0; i<7; i++) await frame.locator('[data-action=step]').click();
-        await pin(page,'count','0');
-        await frame.getByRole('slider', { name: 'Inspect sampled history' }).press('ArrowLeft');
-        await pin(frame,'count','15');
-        await pin(page,'count','0');
-        await frame.locator('.inspect-value').filter({ hasText: 'History' }).waitFor();
-        await frame.getByRole('button', { name: 'Mark', exact:true }).click();
-        const cursor = frame.getByRole('slider', { name: 'Inspect sampled history' });
-        await cursor.press('ArrowRight');
-        await frame.locator('.inspect-value output').getByText('15 @ 15 → 0').waitFor();
-        await cursor.press('ArrowLeft');
-        await frame.locator('[data-action=step]').click();
-        await pin(page,'count','1');
-        await pin(page,'ticks','17');
-        await frame.getByRole('button', { name: 'Live', exact:true }).click();
-        await pin(frame,'count','1');
-      }
-      await page.locator('#lab .agent-task summary').click();
-      const prompt = page.locator('#lab .agent-task code');
-      await prompt.waitFor();
-      assert.ok((await prompt.innerText()).includes('/labs/' + slug + '/example.rb'));
-      await page.locator('#lab .lab-source summary').click();
-      await page.locator('#lab code .line').first().waitFor();
-      await fits(page);
-      await page.close();
-    }
-  }
 }
 
 async function guides() {
@@ -441,6 +389,25 @@ async function guides() {
   await iframe.locator('.schematic [data-signal=negative][data-probe=active]').waitFor();
   await iframe.locator('.schematic [data-signal=overflow]').click();
   await page.locator('#code-sample').filter({ hasText: 'probe=overflow' }).waitFor();
+  await page.locator('#pick-code').selectOption('cpu');
+  await page.locator('#pick-preset').selectOption('wrap');
+  await page.locator('#pick-checkpoint').selectOption('write');
+  await page.locator('.embed-pins input[name=immediate]').fill('256');
+  assert.ok(await page.locator('#copy-code').isDisabled());
+  await page.locator('.embed-pins input[name=immediate]').fill('255');
+  await page.locator('#code-sample').filter({ hasText: 'checkpoint=write' }).waitFor();
+  const example = page.frameLocator('.embed-preview iframe');
+  await example.locator('[data-ticks="7"]').waitFor();
+  assert.equal(await example.getByLabel('Immediate', { exact: true }).inputValue(), '0xFF');
+  await page.locator('#pick-format').selectOption('element');
+  assert.match(await page.locator('#code-sample').innerText(), /checkpoint="write".*inputs="immediate=255"/);
+  await page.locator('.embed-pins select[name=program]').selectOption('1');
+  assert.ok(!await page.locator('.embed-pins input[name=immediate]').isVisible());
+  await page.locator('.embed-pins select[name=glyph]').selectOption('88');
+  assert.match(await page.locator('#code-sample').innerText(), /inputs="program=1,glyph=88"/);
+  await page.locator('.reset-pins').click();
+  assert.doesNotMatch(await page.locator('#code-sample').innerText(), /inputs=/);
+  await page.locator('#pick-format').selectOption('iframe');
   await page.locator('#pick-code').selectOption('gameboy');
   assert.doesNotMatch(await page.locator('#code-sample').innerText(), /negative|overflow/);
   await page.locator('#pick-preset').selectOption('stop');
@@ -556,12 +523,8 @@ try {
   console.log('All twelve widgets responded to commands from a second origin.');
   await navigation();
   await testArticles(browser, base);
-  console.log('Mobile navigation, deep links and original article interactions passed.');
-  await foundations();
+  console.log('Mobile navigation, architecture diagrams and all chapter checkpoints passed.');
   await guides();
-  await testCpuSeries(browser, base);
-  await testSystemsSeries(browser, base);
-  await testSystemsSeries(browser, base, { width: 1360 });
   console.log('All', articles.length, 'chapters, documentation labs and embed configurations passed.');
   await testSearch(browser, base);
   console.log('Documentation search, previews and article navigation passed.');

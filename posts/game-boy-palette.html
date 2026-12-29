@@ -1,0 +1,58 @@
+<p>The program has now read Right as a zero in bit zero of A. The first frame is complete. To change the next frame the processor needs to execute one conditional branch and write a single byte. It can leave the tile map, the pattern bytes and the display control register exactly as they are.</p>
+
+<h2>Branch on the masked switch</h2>
+
+<p>The cartridge uses <code>$E6</code> in two different ways. In the boot program it was data, the initial background palette. Here at address <code>$0106</code> it is an opcode, <code>AND</code> with an immediate byte. The following byte, one, is the mask. An opcode fetch into IR gives the byte its role.</p>
+
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/cpu/sm83.rb#L558-L569}}
+
+<p>The decoder recognizes the immediate arithmetic group from the outer bits of the opcode. The middle bits of <code>$E6</code> are binary <code>100</code>, selecting operation four, AND. The second machine cycle supplies the mask. With Right pressed, <code>$EE &amp; $01</code> yields zero and sets Z. AND also sets H while clearing N and C. The resulting flags byte is <code>$A0</code>.</p>
+
+<p>The relative branch at <code>$0108</code> jumps six bytes back from <code>$010A</code> if Z is clear. A released switch takes the jump to the P1 read at <code>$0104</code>. With Right pressed the CPU instead reaches <code>LD A,$E4</code> followed by <code>LDH ($47),A</code>.</p>
+
+{{program:L19-L23}}
+
+<h2>Separating a store from its visible effect</h2>
+
+<p>The inspector starts at the first valid pixel of frame two. Save its two signals mentally. The data is zero and the valid line is high. To explain that zero, go back into the preceding vertical blanking interval.</p>
+
+{{machine}}
+
+<p><button type="button" data-target="machine" data-control="seek" data-value="66123">Inspect the mask result</button>. A is zero. Select <button type="button" data-target="machine" data-control="probe" data-value="debug_f">the flags register</button> to verify <code>$A0</code>. At <button type="button" data-target="machine" data-control="seek" data-value="66139">dot 66,139</button> A holds the new palette. At <button type="button" data-target="machine" data-control="seek" data-value="66150">dot 66,150</button> the CPU is in the write cycle. The high address bit and the lower fifteen bits combine to give <code>$FF47</code>. The video unit receives the low byte of that address. At the waveform cursor, bit 15 reads <output data-target="machine" data-history data-pin="ext_bus_a15">—</output>, the low fifteen bits are <output data-target="machine" data-history data-pin="ext_bus_addr" data-format="hex" data-width="4">—</output> and the CPU data output is <output data-target="machine" data-history data-pin="cart_di" data-format="hex" data-width="2">—</output>.</p>
+
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/ppu/video.rb#L633-L640}}
+
+<p>The BGP register accepts CPU data when the clock enable, register select, write control and address test all agree. No VBlank test appears in this assignment. Our polling program happens to write during VBlank because the host schedules the button press at that boundary. If a physical input arrived halfway through a visible line, a later part of that line could use the new mapping. The interrupt-driven program in the next chapter addresses that timing problem.</p>
+
+<p>The CPU finishes with <code>JR -2</code>. The instruction occupies two bytes, so adding negative two to the PC after reading them sends execution back to the same opcode. It never checks P1 again. Releasing Right will have no effect on this program’s palette.</p>
+
+<h2>Find the next visible sample</h2>
+
+<p>The display enters line 144 at dot 66,107. Lines 144 through 153 are the ten blank lines. Multiplying ten by 456 gives 4,560 dots, so line zero of the next frame begins at dot 70,667. The <code>lcd_vsync</code> output is a short pulse early on line 144. It falls at dot 66,187 in this run, well before visible scanning resumes. Waiting only for the falling edge would give the wrong frame boundary.</p>
+
+<p>The second frame begins with a full object search. Another 94 dots pass before its first visible output. Compare <button type="button" data-target="machine" data-control="seek" data-value="70760">dot 70,760</button> and <button type="button" data-target="machine" data-control="seek" data-value="70761">dot 70,761</button>. The data is zero at both dots. Only the second is a pixel. At <button type="button" data-target="machine" data-control="seek" data-value="70762">dot 70,762</button> the next pixel is still shade three.</p>
+
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/ppu/video.rb#L348-L355}}
+
+<h2>Predict a whole frame from one byte</h2>
+
+<p>Changing BGP from <code>$E6</code> to <code>$E4</code> changes only bits one and zero. Color index zero used to map to shade two and now maps to shade zero. Index three keeps shade three. The default tile repeats four zero indices and four threes across each eight-pixel row. Twenty tiles across 144 lines give <code>4 × 20 × 144 = 11,520</code> changed pixels.</p>
+
+<p><button type="button" data-target="machine" data-control="seek" data-value="136331">Compare the two completed frames</button>. The runner counts unequal two-bit shade values at matching coordinates. A count of zero can mean several things. Try these changes in order at the same dot.</p>
+
+<table>
+<caption>Predicted changes between frame one and frame two</caption>
+<thead><tr><th>Tile byte</th><th>Pressed BGP</th><th>Changed pixels</th><th>Reason</th></tr></thead>
+<tbody>
+<tr><td>$55</td><td>$E4</td><td>11,520</td><td>Every even column changes.</td></tr>
+<tr><td>$00</td><td>$E4</td><td>23,040</td><td>Every pixel selects index zero.</td></tr>
+<tr><td>$FF</td><td>$E4</td><td>0</td><td>No pixel selects index zero.</td></tr>
+<tr><td>$55</td><td>$1B</td><td>23,040</td><td>Both used indices map to new shades.</td></tr>
+</tbody>
+</table>
+
+<p><button type="button" data-target="machine" data-control="tile" data-value="0">Fill with $00</button>, then <button type="button" data-target="machine" data-control="tile" data-value="255">fill with $FF</button>. In both cases A holds <code>$E4</code>. The second run changes no pixels despite executing the store. <button type="button" data-target="machine" data-control="tile" data-value="85">Restore the stripes</button> and <button type="button" data-target="machine" data-control="palette" data-value="27">write $1B on a press</button> to test both palette fields at once. The measured difference for the last complete frame is <output data-target="machine" data-history data-pin="changed">—</output> pixels.</p>
+
+<p>The Ruby test shortens the schedule so it can run directly on the board model. It selects Right, executes the original poll and palette store, enables the LCD and halts with a zero-filled tile. The first eight valid outputs must all be zero. The test checks their exact dots as well. Without the validity check, an LCD that never started would pass a test looking only for zeros.</p>
+
+{{lab}}

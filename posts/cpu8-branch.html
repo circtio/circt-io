@@ -1,0 +1,63 @@
+<p>Two runs reach <code>$002D</code> on the same clock. One writes Y and halts at clock 51. The other writes N and halts at clock 56. Both halt at exactly the same address. The difference comes from a single extra instruction executed on the nonzero path. We can account for all five clocks by watching the input to the program counter.</p>
+
+<h2>Preserve the condition until the branch uses it</h2>
+
+<p>The checksum ADD updated ACC and Z at clock 30. The store at <code>$002C</code> wrote ACC to RAM without enabling the flag register. At clock 33 the processor requested the next opcode, <code>$F8</code>. By clock 34 its decoder was looking at the instruction for a long jump if zero, <code>JZ_LONG</code>. Its other input was the same Z captured four clocks earlier.</p>
+
+<p>This code chooses where the program counter should obtain its next value. A source code of 0 means continue in sequence. Code 1 selects a short address. Code 2 selects a long address formed from two fetched bytes. The opcode and Z together determine this choice.</p>
+
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/instruction_decoder.rb#L118-L128}}
+
+<p>The source selection is available as soon as the opcode is decoded. The target itself still has to be fetched. Advancing the PC at the first hint of a taken branch would use stale operand bytes. The control unit suppresses the normal increment while the branch is in progress. It enables a load of the selected address in the execute state.</p>
+
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/control_unit.rb#L211-L221}}
+
+<h2>Read the PC input and output together</h2>
+
+<p>The checkpoint opens on clock 37. <code>pc_out</code> is the stored address. <code>pc_next</code> is the value offered to the register. <code>pc_update_en</code> says whether the next edge will accept that offer. On the default run Z is one, <code>decoder__pc_src</code> is 2 and the offered address is <code>$0035</code>.</p>
+
+{{machine}}
+
+<p class="cursor-note"><span>Cursor · clock {{read:ticks}}</span> The zero flag is {{read:zero}}. The PC holds {{read:pc_out:4}}, its input is {{read:pc_next:4}} and its update enable is {{read:pc_update_en}}. Decide which address survives the next edge.</p>
+
+<p><button type="button" data-target="machine" data-control="seek" data-value="34">Inspect clock 34</button>. The decoder already selects source 2, while the PC update is disabled. Clocks 35 and 36 fetch the bytes at <code>$002E</code> and <code>$002F</code>. The first is <code>$00</code>, the second <code>$35</code>. At clock 37 the full address is ready. <button type="button" data-target="machine" data-control="seek" data-value="38">Inspect clock 38</button> to verify that the PC now holds the proposed value and the next fetch is underway.</p>
+
+<p>Return to <button type="button" data-target="machine" data-control="seek" data-value="37">clock 37</button> and <button type="button" data-target="machine" data-control="data" data-value="5">change the data byte to five</button>. With the check byte still three, the sum is eight and Z is zero. The CPU has collected exactly the same target bytes. This time the decoder selects source 0. The input to the PC becomes <code>$002D + 3 = $0030</code>, the byte immediately after the branch.</p>
+
+<p>A subtle point in the wiring explains this result. Even an untaken conditional branch activates the branch load path in execute. The selected source within that path provides the sequential address. Watching only a PC load pulse cannot tell you whether the branch was taken.</p>
+
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L345-L357}}
+
+<h2>Account for five extra clocks</h2>
+
+<p>Both paths start by loading a letter, so they take the same amount of time up to clock 42. The N path then has to skip the instruction that loads Y. Otherwise it would immediately replace N with Y. The jump at <code>$0032</code> does exactly that.</p>
+
+<table>
+<thead><tr><th>Event</th><th>Zero sum</th><th>Nonzero sum</th></tr></thead>
+<tbody>
+<tr><td>First fetch after JZ</td><td>38 at $0035</td><td>38 at $0030</td></tr>
+<tr><td>Letter captured in ACC</td><td>42, $59 (Y)</td><td>42, $4E (N)</td></tr>
+<tr><td>Fetch the indirect store at $0037</td><td>42</td><td>47</td></tr>
+<tr><td>Display write request</td><td>48</td><td>53</td></tr>
+<tr><td>Display byte visible</td><td>49</td><td>54</td></tr>
+<tr><td>Halt at $003A</td><td>51</td><td>56</td></tr>
+</tbody>
+</table>
+
+<p>Keep the nonzero input and <button type="button" data-target="machine" data-control="seek" data-value="46">inspect clock 46</button>. The opcode is <code>$F9</code>, an unconditional long jump. Starting at clock 42, the controller has spent one clock each on opcode fetch, decode, first operand fetch, second operand fetch and execution. The new PC takes effect at clock 47. From there both paths perform the same work with different bytes in ACC.</p>
+
+<p>Replacing the conditional opcode at <code>$002D</code> with <code>$F9</code> makes the Y path unconditional. A zero-only test would still agree at every PC in that path. The Ruby regression checks both choices before either letter loads, which localizes this failure to the instruction and its control inputs.</p>
+
+<h2>What a call saves</h2>
+
+<p>The checksum uses jumps because both paths join at a known address. A subroutine needs to resume at a different address for each caller. CPU8 provides CALL and RET for this case. The PC is sixteen bits wide, but the stack pointer and the return byte on the memory interface are only eight bits wide. The expression that produces the return value makes the limitation explicit.</p>
+
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L337-L343}}
+
+<p>The lab adds a separate call experiment. The bytes <code>C0 40</code> call a short routine at <code>$0040</code>. It loads <code>$42</code> into ACC and executes RET. With the caller at <code>$0020</code>, the push at clock 4 writes <code>$22</code> to address <code>$00FF</code> and the stack pointer falls to <code>$FE</code>. The pop at clock 12 reads from the current stack pointer plus one. The pointer returns to <code>$FF</code>. By clock 14 the PC holds <code>$0022</code>.</p>
+
+<p>Move the caller to <code>$0120</code>. A full-width return would lead to <code>$0122</code>. The hardware explicitly slices the return address down to bits seven through zero. It writes the same <code>$22</code> and resumes at <code>$0022</code> again. The lab places a halt at both addresses and checks the actual PC so this difference cannot disappear behind a successful halt. Finally it executes RET with an empty stack. The controller halts before attempting a pop.</p>
+
+<p>The practical constraint is on the return site. A program that depends on these calls must arrange for each saved return to fit in the first page of memory. Long jumps are free to target higher pages. The Mandelbrot renderer will use that distinction to run code at <code>$0400</code> while keeping arithmetic operands close to address zero.</p>
+
+{{lab}}

@@ -7,7 +7,7 @@ tags:
   - tutorial
 ---
 
-CPU8 executes a six-instruction addition program in 21 clocks. The accumulator changes at clock 16, three clocks before the store completes. Compare the [instruction trace](https://circt.io/blog/series/cpu8/) with the Ruby harness to distinguish arithmetic from memory writeback.
+CPU8 executes a six-instruction addition program in 21 clocks. The accumulator changes at clock 16, three clocks before the store completes. Compare the instruction trace below with the Ruby harness to distinguish arithmetic from memory writeback.
 
 ## Instruction encoding and memory layout
 
@@ -70,7 +70,9 @@ Each row follows one instruction. The clock count is cumulative. The [control un
 
 Change `a, b = 5, 3` to `a, b = 253, 3` and run the block again. The sum is 256, or `$0100`. The 8-bit accumulator keeps the low byte, so both ACC and the result in memory end at zero. The check in the last line applies the same eight-bit mask to the Ruby sum.
 
-In the [interactive trace](https://circt.io/blog/series/cpu8/), memory at `$0F` stays zero. The built-in test checks `mem_write_en = 1` at clock 18 to distinguish a zero-value write from an idle bus.
+In the simulator above, set the left operand to 253 and the right to 3. Memory at `$0F` stays zero. The built-in test checks `mem_write_en = 1` at clock 18 to distinguish a zero-value write from an idle bus.
+
+The [checksum store](https://circt.io/blog/cpu8/#machine) uses the same operands in a longer program. At clock 32, `mem_write_en = 1` selects a write of zero to `$0D`. Set **Data byte** to `$05` and check that `mem_data_out` changes to `$08` while the address and write enable stay fixed.
 
 ## Indirect stores to display memory
 
@@ -78,4 +80,6 @@ In the drawing programs, `$0E` and `$0F` hold the high and low bytes of a displa
 
 <div data-lab="cpu" data-preset="x"></div>
 
-The [processor series](https://circt.io/blog/series/cpu8/) follows the instruction decoder, ALU and display write. [Open a fresh CPU8 board](https://circt.io/simulator/?runner=cpu) to use the full signal, memory and schematic views.
+The [checksum verdict](https://circt.io/blog/cpu8-display/#machine) uses the same address as **X**. At clock 48 the bus carries `$59` (Y) while **Cell byte** still reads zero. Advance to clock 49 to see the committed byte. The [Mandelbrot renderer](https://circt.io/blog/cpu8-mandelbrot/#machine) uses the same indirect store for its first character at `$0800`.
+
+Read the [CPU8 book](https://circt.io/blog/series/cpu8/) or [open a fresh CPU8 board](https://circt.io/simulator/?runner=cpu) to use the full signal, memory and schematic views.

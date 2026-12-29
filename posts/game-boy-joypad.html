@@ -1,92 +1,59 @@
-<p>The Game Boy’s <code>STOP</code> instruction disables the SM83 CPU clock. Software can no longer poll the joypad, so the board must detect a pressed switch and restore the clock without executing an instruction.</p>
+<p>At dot 66,107 the runner presses Right. The input pin changes from <code>$FF</code> to <code>$FE</code>. Eight dots later the running program has <code>$EE</code> in A. The two bytes disagree because the CPU is reading a row of a switch matrix with a pair of selection bits. Understanding that read also explains which buttons can restart a stopped CPU.</p>
 
-<p>The test ROM reaches <code>STOP</code> on the monochrome Game Boy (DMG). The simulation opens at dot 40, after the <a href="/blog/game-boy-cpu/">two machine cycles</a> that fetch the opcode and its padding byte. The program counter (PC) points to <code>$0008</code>.</p>
+<h2>Eight switches on four input lines</h2>
 
-<figure>
-  <circt-widget id="machine" demo="gameboy" view="inspect" preset="stop" probes="joystick,debug_clken,debug_pc,debug_ir,debug_acc" probe="debug_clken"></circt-widget>
-  <figcaption>Watch <code>debug_clken</code> while the CPU is stopped. The board clock still advances one dot at a time. Each switch stays low until released. <strong>Reset</strong> replays the boot ROM through STOP.</figcaption>
-</figure>
+<p>The host supplies eight independent bits, numbered from the least significant end. Bits zero through three are Right, Left, Up and Down. Bits four through seven are A, B, Select and Start. Each one reads high when released. The original controller interface exposes four shared lines under software control through the register P1 at <code>$FF00</code>.</p>
 
-<p><button type="button" data-target="machine" data-control="seek" data-value="168">Wait through dot 168</button>. The CPU enable should remain zero for all 128 dots. Next, <button type="button" data-target="machine" data-control="switches" data-value="1">hold Right</button>. The joystick input changes to <code>$FE</code> while PC remains at <code>$0008</code>. <button type="button" data-target="machine" data-control="dots" data-value="8">Advance eight dots</button> to execute <code>LD A,$5A</code>. The expected state is <code>PC = $000A</code> and accumulator <code>A = $5A</code>.</p>
+<p>The first cartridge instructions load <code>$20</code> into A and write it to P1. Only bits five and four of this write become row selectors. Bit four is low, selecting the direction switches. Bit five is high, disconnecting the action switches. At dot 504 the CPU starts its first read with this configuration.</p>
 
-<p>At dot <output data-target="machine" data-pin="ticks">40</output> the board reports <strong>PC <output data-target="machine" data-pin="pc" data-format="hex">$0008</output></strong>, A <output data-target="machine" data-pin="debug_acc" data-format="hex">$FF</output> and joystick <output data-target="machine" data-pin="joystick" data-format="hex">$FF</output>. Compare the state at dot 176 <button type="button" data-target="machine" data-control="wake" data-value="0">without input</button> and <button type="button" data-target="machine" data-control="wake" data-value="1">with Right</button>.</p>
+{{program:L17-L24}}
 
-<h2>Select the joypad rows through P1</h2>
+<p>The board wrapper masks an unselected row by ORing each of its four bits with a one. It then ANDs the two rows. A selected switch pulling a line low wins over any disconnected switch on that line. If software selects both rows, the low four bits tell it that a line was pulled low, but the identity of the row is lost.</p>
 
-<p>The CPU reads eight switches through four input bits in the P1 register at <code>$FF00</code>. Bit 4 selects directions and bit 5 selects actions. The circuit uses active-low signals. Writing zero selects a row, and reading zero in a selected column indicates a pressed switch.</p>
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gameboy.rb#L254-L262}}
 
-<p>Right and A share column 0. With only Right pressed, selecting Directions gives <code>$EE</code>. Select Actions to mask Right. Bit 0 returns to one and P1 reads <code>$DF</code>. Press A to pull the same bit low and produce <code>$DE</code>.</p>
+<p>The core prefixes those four lines with the two selection bits and two constant ones. With directions selected, a released controller reads <code>11 10 1111</code>, or <code>$EF</code>. Right clears the low bit and produces <code>$EE</code>. Pressing A alone also clears a physical input, but P1 still returns <code>$EF</code> until the action row is selected.</p>
 
-<figure class="gb-pad">
-  <div class="gb-panel">
-    <div class="gb-heading"><strong>P1 row mask · $FF00</strong><span>0 = pressed</span></div>
-    <div class="gb-select" role="group" aria-label="CPU write to the joypad register">
-      <button type="button" data-select="32" aria-pressed="true">Directions <b>$20</b></button>
-      <button type="button" data-select="16" aria-pressed="false">Actions <b>$10</b></button>
-      <button type="button" data-select="0" aria-pressed="false">Both <b>$00</b></button>
-      <button type="button" data-select="48" aria-pressed="false">Neither <b>$30</b></button>
-    </div>
-    <div class="gb-matrix">
-      <div class="gb-row" role="group" aria-label="Direction switches" data-row="4">
-        <span>P14<b>0</b></span>
-        <button type="button" data-bit="3" aria-pressed="false">Down<b>1</b></button>
-        <button type="button" data-bit="2" aria-pressed="false">Up<b>1</b></button>
-        <button type="button" data-bit="1" aria-pressed="false">Left<b>1</b></button>
-        <button type="button" data-bit="0" aria-pressed="true">Right<b>0</b></button>
-      </div>
-      <div class="gb-row" role="group" aria-label="Action switches" data-row="5">
-        <span>P15<b>1</b></span>
-        <button type="button" data-bit="7" aria-pressed="false">Start<b>1</b></button>
-        <button type="button" data-bit="6" aria-pressed="false">Select<b>1</b></button>
-        <button type="button" data-bit="5" aria-pressed="false">B<b>1</b></button>
-        <button type="button" data-bit="4" aria-pressed="false">A<b>1</b></button>
-      </div>
-      <div class="gb-row gb-lines" aria-hidden="true">
-        <span>Out</span><b>1</b><b>1</b><b>1</b><b>0</b>
-      </div>
-    </div>
-    <div class="gb-heading gb-output" aria-live="polite" aria-atomic="true">
-      <span>Joystick <b data-joystick>$FE</b></span>
-      <span>Expected P1 <b data-binary>11 10 1110</b> = <b data-hex>$EE</b></span>
-    </div>
-  </div>
-  <figcaption>The matrix predicts P1 for a given row mask and set of switch levels. Dashed outlines mark switches excluded from the calculation. The boot ROM controls the actual row mask on the board.</figcaption>
-</figure>
+<table>
+<caption>P1 readback for each row selection</caption>
+<thead><tr><th>Switch</th><th>Host pins</th><th>P1 directions</th><th>P1 actions</th><th>P1 neither</th></tr></thead>
+<tbody>
+<tr><td>None</td><td>$FF</td><td>$EF</td><td>$DF</td><td>$FF</td></tr>
+<tr><td>Right</td><td>$FE</td><td>$EE</td><td>$DF</td><td>$FF</td></tr>
+<tr><td>A</td><td>$EF</td><td>$EF</td><td>$DE</td><td>$FF</td></tr>
+</tbody>
+</table>
 
-<p><button type="button" data-gb-replay data-target="machine" data-control="wake" data-value="1">Replay those physical switches</button> to test the wake circuit at dot 176. The ROM keeps both rows selected, the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L631-L638">reset state of P1</a>. A low on either row should resume execution. Release every switch and replay to check that the CPU stays stopped.</p>
+<h2>Finding the sample that saw the press</h2>
 
-<p><output data-wake-check aria-live="polite">Replay to compare PC and A with the expected values.</output></p>
+{{machine}}
 
-<h2>Combine two active-low rows in Ruby</h2>
+<p>The waveform includes the previous iteration. <button type="button" data-target="machine" data-control="seek" data-value="66083">Inspect the previous read</button>. The accumulator contains <code>$EF</code>. A normal pass through the loop takes twelve dots for <code>LDH A,($00)</code>, eight for <code>AND 1</code> and twelve for the taken branch back to the load. The CPU samples P1 every 32 dots while the switch is released.</p>
 
-<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gameboy.rb#L244-L262">Game Boy board</a> accepts an eight-bit <code>joystick</code> input. The low four bits encode directions and the high four encode actions. The GB core returns the row selection as <code>joy_p54</code>. Its bits 0 and 1 correspond to P1 bits 4 and 5, also called P14 and P15.</p>
+<p>At <button type="button" data-target="machine" data-control="seek" data-value="66107">the first VBlank</button> the host sets the input for the following frame. The CPU already has the read opcode <code>$F0</code> in IR. A still holds one from the previous mask operation. The CPU reads the offset byte in M2 and selects <code>$FF00</code> in M3. At <button type="button" data-target="machine" data-control="seek" data-value="66114">M3 T3</button> the input is low but A is unchanged. <button type="button" data-target="machine" data-control="seek" data-value="66115">On the next edge</button> A captures the selected row.</p>
 
-<pre><code>joy_dir = joystick[3..0]
-joy_btn = joystick[7..4]
-joy_dir_masked = joy_dir | cat(joy_p54[0], joy_p54[0], joy_p54[0], joy_p54[0])
-joy_btn_masked = joy_btn | cat(joy_p54[1], joy_p54[1], joy_p54[1], joy_p54[1])
+<p><button type="button" data-target="machine" data-control="button" data-value="16">Press A instead</button>. The waveform now shows <code>$EF</code> at both the joystick and accumulator. The values match by coincidence. <button type="button" data-target="machine" data-control="row" data-value="16">Select the action row</button> and the same physical press gives <code>$DE</code> in A. With <button type="button" data-target="machine" data-control="row" data-value="48">neither row selected</button> every switch is masked and P1 reads <code>$FF</code>. Each control replays the same dot with one change to the stimulus or program. Compare the raw byte <output data-target="machine" data-history data-pin="joystick" data-format="hex" data-width="2">—</output> with the P1 result <output data-target="machine" data-history data-pin="debug_acc" data-format="hex" data-width="2">—</output> at the read checkpoint.</p>
 
-joy_din_computed &lt;= joy_dir_masked &amp; joy_btn_masked</code></pre>
+<h2>Remembering an edge between reads</h2>
 
-<p><code>cat</code> repeats each selection bit four times. OR with <code>1111</code> forces an unselected row high. OR with <code>0000</code> preserves the switch levels. AND combines the two rows so a zero on either selected row pulls the column low. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L573-L581">P1 read circuit</a> prefixes the four results with two fixed ones and the two selection bits.</p>
+<p>Polling can miss a short press that begins and ends between two reads. The core also takes two successive samples of the selected lines on display clock enables. For a falling edge, a bit must have been high in the previous sample and low in the current one. A reduction OR combines the four comparisons into one request.</p>
 
-<h2>Detect a wake condition while the CPU clock is disabled</h2>
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L573-L581}}
 
-<p>The joypad interrupt circuit compares <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L689-L694">consecutive samples</a> to detect a falling edge on a selected column. The STOP wake circuit uses the current level. Any selected column held low makes <code>joy_din</code> differ from <code>0x0F</code>.</p>
+<p>The request sets bit four of IF at <code>$FF0F</code>. Releasing the switch returns the line to one, but the request can remain pending. The bits in IE at <code>$FFFF</code> determine which requests reach the processor. The polling program leaves IE clear. To test edge capture independently, the Ruby lab releases Right after the P1 read and then executes a read of IF. The expected value is <code>$F0</code>, with the joypad request still set.</p>
 
-<pre><code>ce_cpu &lt;= mux(cpu_speed, ce_2x, ce) &amp; ~stopped
+<h2>When a selected line restarts the clock</h2>
 
-stop = cpu_clken &amp; cpu_stop
-switch = stop &amp; is_gbc &amp; prepare_switch
-stopped &lt;= mux(stop, ~switch,
-               mux(ce &amp; (joy_din != lit(0x0f, width: 4)), lit(0, width: 1), stopped))</code></pre>
+<p>The processor can also execute STOP, encoded as <code>10 00</code>. In this monochrome configuration the board sets <code>stopped</code> and suppresses CPU clock enables. The display clock continues to let the board observe the controller. A selected line at zero clears the stop condition. This wake condition uses the current input level. It can work even with the interrupt mask clear.</p>
 
-<p>Setting <code>stopped</code> suppresses the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L532-L535">CPU enable</a>. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L641-L650">wake condition</a> runs on the board enable <code>ce</code>, so the next enabled board edge can clear <code>stopped</code>. Using <code>ce_cpu</code> in that condition would deadlock the CPU. The signal required to leave STOP would remain disabled throughout STOP.</p>
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L641-L650}}
 
-<h2>Assert the program counter and accumulator after wake-up</h2>
+<p>The separate experiment below starts at dot 40 of a short boot image. It attempts a color speed switch, which the monochrome board ignores, then executes STOP. The PC points to <code>$0008</code> and the CPU enable is zero. Both rows retain their reset selection in this version.</p>
 
-<p>The ROM first requests a speed change through KEY1 at <code>$FF4D</code>. The Game Boy Color can use STOP to complete that request. The monochrome board ignores the write and reads back <code>$FF</code>. The Ruby test checks that PC stays at <code>$0008</code> for 128 clocks, then drives Right low and checks the result of <code>LD A,$5A</code> eight clocks later.</p>
+{{widget:gameboy:stop}}
+
+<p>Advance 128 dots with every switch released. The PC should stay at eight. Use <strong>Replay with Right</strong> to drive the input low and run eight more dots. The PC advances to <code>$000A</code> and A becomes <code>$5A</code>. This confirms that execution resumed at the instruction after the STOP padding byte.</p>
+
+<p>The downloadable test adds row selection to that experiment. It checks that A cannot wake the CPU while only directions are selected and that Right can. Later we will use HALT to wait for a display interrupt. HALT leaves the CPU clock enabled, so the distinction is visible in the debug signals even when both programs have a stationary PC.</p>
 
 {{lab}}
-
-<p>Change the final joystick input to <code>0xFF</code> to keep all switches released. The wake assertion should fail with PC still at <code>$0008</code>. This fixture sets <code>speedup</code> to one for one dot per step. The <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/gameboy/hdl/clock_enable_spec.rb#L73-L104">clock regression</a> also covers the normal divider. The <a href="/blog/game-boy-lcd/">LCD scanout test</a> uses the same board clock to measure pixel timing.</p>

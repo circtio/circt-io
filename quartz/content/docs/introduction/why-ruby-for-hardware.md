@@ -69,6 +69,6 @@ The [Ruby SDK](https://github.com/circtio/circt-rb) uses this pattern in its [co
 
 ## Counter rollover in the simulator
 
-The simulator uses a four-bit counter. At the sixteenth increment the output transitions from `1111` to `0000`. Compare the samples before and after that edge with the [source and timing trace](https://circt.io/blog/counter/).
+The simulator uses a four-bit counter. At the sixteenth increment the output transitions from `1111` to `0000`. Compare the samples before and after that edge, then study [feedback and priority in the CPU8 program counter](https://circt.io/blog/counter/).
 
 <div data-lab="counter"></div>

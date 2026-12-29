@@ -13,8 +13,8 @@ export async function renderCards(web, out, articles, series) {
     await page.goto(base + '/blog/');
     const covers = [
       { slug: 'site', topic: 'circt.io', title: 'Hardware design for developers and agents', demo: 'gates' },
-      { slug: 'blog', topic: 'Engineering blog', title: 'Hardware design and simulation', demo: 'gameboy' },
-      ...series.map(({ id, demo, name }) => ({ slug: 'series-' + id, demo, title: name, topic: 'Engineering blog' })),
+      { slug: 'blog', topic: 'Engineering blog', title: 'Hardware architecture in Ruby', demo: 'gameboy' },
+      ...series.map(({ id, art, name, title }) => ({ slug: 'series-' + id, demo: art, title, topic: name })),
       ...articles.map(a => ({...a, demo: a.art}))
     ];
     await page.addStyleTag({ content: `
@@ -43,6 +43,11 @@ export async function renderCards(web, out, articles, series) {
         document.querySelector('.topic').textContent = topic;
         for (const art of document.querySelectorAll('.art')) art.hidden = !art.classList.contains('art-' + demo);
         await document.fonts.ready;
+        const heading = document.querySelector('h1');
+        heading.style.fontSize = '';
+        for (let size = 61; size >= 39 && document.body.scrollHeight > innerHeight; size -= 2) {
+          heading.style.fontSize = size + 'px';
+        }
         if (document.body.scrollHeight > innerHeight) throw new Error('Link preview too tall for ' + title);
       }, { title, topic, demo });
       await page.screenshot({ path: join(out, 'assets/cards', slug + '.png') });

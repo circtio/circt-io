@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { articles, series } from './articles.mjs';
+import { labSource } from './labs.mjs';
 import { halfAdder, workflow } from './workflow.mjs';
 import { agentTask, cases } from './agent-tasks.mjs';
 
@@ -62,23 +63,24 @@ for (const group of series) {
   assert.ok(chapters.length >= 3, group.name);
   const path = '_site/blog/series/' + group.id + '/index.html';
   const index = await readFile(path, 'utf8');
-  for (const { slug, demo } of chapters) {
+  for (const chapter of chapters) {
+    const { slug, demo } = chapter;
     const page = await readFile('_site/blog/' + slug + '/index.html', 'utf8');
     const example = resolve('_site/labs', slug, 'example.rb');
     assert.ok(index.includes('/blog/' + slug + '/'), path);
     assert.ok(page.includes('demo="' + demo + '"'), slug);
     assert.ok(page.includes('/labs/' + slug + '/example.rb'), slug);
     assert.ok(!page.includes('{{lab}}'), slug);
-    assert.equal(await readFile(example, 'utf8'), await readFile('labs/' + slug + '/example.rb', 'utf8'));
+    assert.equal(await readFile(example, 'utf8'), await labSource(chapter));
     assert.ok(page.includes('<code>ruby example.rb</code>'), slug);
     const result = execFileSync('ruby', [...ruby, example], options);
     const { from, to, failure } = cases[slug];
-    assert.ok(page.includes(agentTask(slug).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')), slug);
+    assert.ok(page.includes(agentTask(slug).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')), slug);
     const source = await readFile(example, 'utf8');
     assert.equal(source.split(from).length, 2, slug + ' needs a unique edit');
     const modified = spawnSync('ruby', [...ruby, '-'], { ...options, input: source.replace(from, () => to) });
     assert.equal(modified.status, 1, slug + ' must catch the documented regression');
-    assert.match(modified.stderr, failure, slug);
+    assert.ok(failure && modified.stderr.includes(failure), slug + ' expected ' + failure + ' in ' + modified.stderr);
     console.log(slug, '→', result.trim().split('\n').at(-1));
   }
 }

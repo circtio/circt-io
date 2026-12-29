@@ -1,0 +1,64 @@
+<p>A kernel needs to decide which memory an application may access and what should happen when it asks for a service. If the application can simply grant itself permission, the checks have little value. This chapter separates three decisions that a small bare-metal program can ignore. Where should execution resume? At what privilege? Which address space should that code see?</p>
+
+<h2>Separate the current mode from the return mode</h2>
+
+<p>The core tracks three privilege levels. Machine mode (M, encoded as 3) controls the initial platform setup. Supervisor mode (S, 1) can run an operating system. User mode (U, 0) runs application code with fewer privileges. The current level is a two-bit register. Ordinary arithmetic leaves the register untouched, even when it happens to produce one of these numbers.</p>
+
+{{source:circt-rb-examples/gems/circt-riscv/lib/circt/examples/riscv/hdl/priv_mode_reg.rb#L16-L25}}
+
+<p>The processor also contains a bank of control and status registers. These CSRs have their own twelve-bit addresses and instructions. A CSR write does not use the board’s load/store bus. In particular, writing a trap vector does not write code to the address of the handler. The loader must have placed the handler there already.</p>
+
+<p>Our experiment starts in M mode and uses a return instruction to enter S mode. It prepares the same saved state that a future return would consume. No prior exception is required. The current mode remains M until that return takes effect.</p>
+
+<h2>Construct a supervisor entry point</h2>
+
+<p>The <strong>Sv32 writable</strong> image begins with a short boot stub. At offset <code>+0x80</code> the loader installs a handler for unexpected faults. The first three instructions compute that absolute address and put it in <code>mtvec</code>, the machine trap vector. The low two bits are zero for direct entry.</p>
+
+{{program:L36-L50}}
+
+<p>In <code>ASM.csrrw(0, 0x305, 1)</code> the first argument selects a destination for the old CSR value, the second names the CSR, and the third selects the register holding the new value. A destination of x0 discards the old value. The update to the CSR still happens.</p>
+
+<table>
+<caption>Control registers written by the supervisor boot stub</caption>
+<thead><tr><th>CSR</th><th>Address</th><th>Value written</th><th>Purpose</th></tr></thead>
+<tbody>
+<tr><td><code>mtvec</code></td><td><code>0x305</code></td><td><code>0x80000080</code></td><td>Enter the machine handler here</td></tr>
+<tr><td><code>mstatus</code></td><td><code>0x300</code></td><td><code>0x00000800</code></td><td>Select supervisor mode in the previous privilege field, MPP</td></tr>
+<tr><td><code>mepc</code></td><td><code>0x341</code></td><td><code>0x80000028</code></td><td>Resume at the first supervisor instruction</td></tr>
+<tr><td><code>satp</code></td><td><code>0x180</code></td><td><code>0x80000001</code></td><td>Turn on Sv32 translation with root physical page 1</td></tr>
+</tbody>
+</table>
+
+<p>The value <code>0x800</code> is a useful check on the signed-immediate rule. Positive 2048 is outside the range of ADDI. The boot code first builds 4096, then adds −2048. In binary, the resulting <code>01</code> in bits 12 and 11 selects S. The stub writes a complete status word on a freshly reset machine. An operating system that needs to preserve other configured fields would have to read and update the relevant bits.</p>
+
+<h2>Observe two independent transitions</h2>
+
+<p>The first sample below is the receive load with translation active. Its instruction address is still in the high region where we installed the program. The virtual data address is now <code>0x1000</code>. The board still sees <code>0x10000000</code>.</p>
+
+{{machine}}
+
+<p class="cursor-note"><span>Cursor · clock {{read:ticks}}</span> Privilege is {{read:priv_mode}} and translation enable is {{read:satp_translate}}. On a data read, compare the virtual address ({{read:data_vaddr:8}}) with the physical address ({{read:data_addr:8}}).</p>
+
+<p><button type="button" data-control="seek" data-value="9">Inspect MRET at clock 9</button>. The instruction is <code>0x30200073</code>, the current privilege is 3 and translation is off. The return PC happens to equal the next sequential address. A test that looked only for a jump would miss this mode change. <button type="button" data-control="seek" data-value="10">Follow the return</button>. The privilege is now 1 while <code>satp_translate</code> remains zero. The next two operations construct the value for <code>satp</code>.</p>
+
+<p><button type="button" data-control="seek" data-value="12">Inspect the SATP write</button>, then <button type="button" data-control="seek" data-value="13">advance one edge</button>. The translation flag becomes one. Changing privilege did not by itself enable translation. The mode bit in <code>satp</code> had to be set as well. This core applies translation outside machine mode and uses a 20-bit physical page number to form a 32-bit root address.</p>
+
+{{source:circt-rb-examples/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb#L1305-L1311}}
+
+<p><button type="button" data-control="seek" data-value="17">Inspect the translated receive load</button>. Since the byte arrived during boot, the first status check found it ready. The program begins thirteen instructions later than the polling-only image, yet reaches the receive register only seven clocks later. Moving initialization earlier or later can also change how many retries the program performs.</p>
+
+<h2>What a trap has to save</h2>
+
+<p>A trap transfers control because of an exception associated with an instruction or an interrupt from the system. The implementation uses a privilege-specific set of saved registers. An undelegated store page fault in our supervisor program enters the machine handler. A delegated event can enter a supervisor handler using the corresponding <code>s</code> registers instead.</p>
+
+{{source:circt-rb-examples/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb#L1719-L1734}}
+
+<p>Four writes can occur on the same edge. <code>mepc</code> records the interrupted PC, <code>mcause</code> identifies the event, <code>mstatus</code> records the previous mode and interrupt state, and <code>mtval</code> carries additional information such as a faulting virtual address. The PC chooses the handler and the privilege register changes on that edge. A normal writeback from a faulting instruction would corrupt the state the handler needs, so the core suppresses it.</p>
+
+<p>For a machine trap the old interrupt enable moves to the previous-enable bit and the current enable clears. MRET restores the saved enable and selects the mode in MPP. For a supervisor return, SRET selects U or S from the saved supervisor state. Neither instruction restores all general-purpose registers. Code in a kernel must preserve any application registers it will use before returning.</p>
+
+<p><button type="button" data-control="program" data-value="2">Switch to the read-only mapping</button> and <button type="button" data-control="seek" data-value="22">inspect handler entry</button>. The processor should be back at privilege 3 with translation off and PC <code>0x80000080</code>. The next chapter locates the single permission bit that made the control transfer necessary.</p>
+
+<p>The Ruby lab drives the real CSR file and privilege register directly. It supplies the values that the CPU control logic would present during setup, return and trap entry. This lets us test that the state survives the edge independently of the decisions that generated it. The live machine above tests those decisions with complete instructions.</p>
+
+{{lab}}

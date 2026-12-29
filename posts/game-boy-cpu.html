@@ -1,64 +1,60 @@
-<p>The Game Boy’s SM83 CPU reads a memory-mapped register over several clocks. If the LCD line counter advances from 152 to 153 during a read, the value loaded into the accumulator depends on the clock edge that samples the data bus.</p>
+<p>The first three bytes in the boot ROM are <code>21 00 80</code>. By the time the SM83 needs its first memory destination, those bytes must have put <code>$8000</code> into a pair of registers. There is only one eight-bit input to the CPU. It will take three reads to set up this one pointer.</p>
 
-<p>First trace an instruction whose bytes stay constant. The boot ROM starts with <code>$21 $00 $80</code>, where <code>$</code> denotes hexadecimal. The opcode <code>$21</code> tells the CPU to load a 16-bit address into the register pair HL. The low byte arrives first, so the instruction is <code>LD HL,$8000</code>. That address points to video RAM.</p>
+{{program:L3-L8}}
 
-<figure>
-  <circt-widget id="machine" demo="gameboy" view="inspect" preset="fetch" probes="debug_pc,debug_t_state,boot_rom_addr,boot_rom_do,debug_ir" probe="debug_ir"></circt-widget>
-  <figcaption>The board opens at dot 12. In <strong>Trace</strong>, compare <code>boot_rom_do</code> and <code>debug_ir</code> at dots 1 and 2 to locate the opcode capture. Select <strong>Reset vector</strong> to replay from address zero.</figcaption>
-</figure>
+<p>In the comments, <code>LD HL,$8000</code> means “load the literal value $8000 into HL.” The processor can treat H and L as individual eight-bit registers or as the high and low halves of a 16-bit address. The destination will eventually be the first tile in video RAM. For now, all three reads come from boot ROM.</p>
 
-<h2>Trace the three machine cycles of LD HL</h2>
+<h2>From reset to the first read</h2>
 
-<p>Each enabled CPU clock advances one timing state. Four states, T1 through T4, form a machine cycle. This instruction takes three machine cycles. M1 fetches the opcode, M2 reads the low byte into L and M3 reads the high byte into H.</p>
+<p>The runner asserts the board’s <code>reset</code> input for one clock edge and releases it before dot zero. The board inverts this signal for the CPU’s <code>reset_n</code> input. The suffix <code>_n</code> means active low. The program counter starts at zero. The instruction register (IR) and the two timing counters start in a known state too.</p>
 
-<p>Inspect <button type="button" data-target="machine" data-control="seek" data-value="1">dot 1</button>. The CPU is in M1 T2. The ROM drives <code>$21</code> onto the bus while the instruction register (IR) still reads zero. <button type="button" data-target="machine" data-control="dots" data-value="1">Advance one dot</button>. IR now contains <code>$21</code> and the program counter (PC) still points to the opcode.</p>
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/cpu/sm83.rb#L1258-L1272}}
 
-<figure class="gb-fetch">
-  <div class="sys-panel">
-    <div class="sys-row">
-      <label for="gb-clock">Replay dots 0–12</label>
-      <span>Board dot <output data-target="machine" data-pin="ticks">12</output></span>
-    </div>
-    <div class="gb-cycles" role="group" aria-label="Replay the three machine cycles of LD HL">
-      <button type="button" data-target="machine" data-control="seek" data-value="4" aria-pressed="false"><span>M1 <strong>$21</strong></span><span aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>
-      <button type="button" data-target="machine" data-control="seek" data-value="8" aria-pressed="false"><span>M2 <strong>$00</strong></span><span aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>
-      <button type="button" data-target="machine" data-control="seek" data-value="12" aria-pressed="true"><span>M3 <strong>$80</strong></span><span aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>
-    </div>
-    <input id="gb-clock" type="range" min="0" max="12" step="1" value="12" data-target="machine" data-control="seek">
-    <dl>
-      <div><dt>Next phase</dt><dd>M<span data-target="machine" data-pin="debug_m_cycle">1</span> T<span data-target="machine" data-pin="debug_t_state">1</span></dd></div>
-      <div><dt>Opcode (IR)</dt><dd data-target="machine" data-pin="debug_ir" data-format="hex">$21</dd></div>
-      <div><dt>Program counter</dt><dd data-target="machine" data-pin="pc" data-format="hex">$0003</dd></div>
-      <div><dt>H and L</dt><dd><span data-target="machine" data-pin="debug_h" data-format="hex">$80</span> <span data-target="machine" data-pin="debug_l" data-format="hex">$00</span></dd></div>
-    </dl>
-  </div>
-  <figcaption>Select a byte to advance to the end of its machine cycle. Drag the slider to sample the board after an individual clock edge. The phase shown is the state for the next edge.</figcaption>
-</figure>
+<p>A <strong>T-state</strong> is one enabled processor clock interval. A <strong>machine cycle</strong> groups four such intervals, T1 through T4. On this monochrome run the CPU receives one enabled clock per dot. The first machine cycle of each ordinary instruction, M1, fetches the opcode. The opcode tells the controller how many more cycles to schedule. For this load, M2 reads the low byte of the address and M3 reads the high byte.</p>
 
-<p>PC increments at dots 3, 7 and 11. H changes to <code>$80</code> at dot 11. At dot 12, the CPU returns to M1 T1 with <code>PC = $0003</code> and <code>HL = $8000</code>. A test that stops as soon as HL changes will miss the last state of the instruction.</p>
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/cpu/sm83.rb#L1278-L1290}}
 
-<h2>Sample the opcode at T2 and read data at T3</h2>
+<p>Read the Ruby expression <code>mux(condition, a, b)</code> as a selector whose output is <code>a</code> when the condition is true and <code>b</code> otherwise. Within this sequential block the left arrow written <code>&lt;=</code> specifies the value a register will take on the clock edge. Both counters use their old values to make that decision. When T4 ends, the T counter returns to one and the machine cycle either advances or begins a new instruction.</p>
 
-<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/cpu/sm83.rb#L1329-L1346">SM83 register updates</a> use different conditions for the opcode register <code>ir</code> and the data register <code>di_hold</code>. Both require the clock enable <code>clken</code>.</p>
+<h2>Which edge loaded $21?</h2>
 
-<pre><code>di_hold &lt;= mux(clken &amp; (t_state == lit(3, width: 3)), data_in, di_hold)
+<p>Compare the opcode on <code>boot_rom_do</code> with <code>debug_ir</code>. The ROM output responds to the address. The instruction register keeps the value it captured on an earlier edge. The inspector opens at the first dot when the register contains the opcode.</p>
 
-ir &lt;= mux(clken &amp; (m_cycle == lit(1, width: 3)) &amp; (t_state == lit(2, width: 3)),
-          mux(halt_ff | locked | int_cycle, lit(0x00, width: 8), data_in),
-          ir)</code></pre>
+{{machine}}
 
-<p>The expressions on the right read the state immediately before the rising edge. During a normal fetch, M1 T2 selects <code>data_in</code> for IR. The new value becomes visible in T3. At the end of T3, <code>di_hold</code> captures the input byte. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/cpu/sm83.rb#L262-L269">data input selector</a> routes the live byte to the CPU during T3 and the stored byte afterward, when the bus can change.</p>
+<p><button type="button" data-target="machine" data-control="seek" data-value="1">Examine dot 1</button>. The phase reads T2 and the byte is already available. IR is still zero. At <button type="button" data-target="machine" data-control="seek" data-value="2">dot 2</button> IR becomes <code>$21</code>, and the displayed phase reads T3. Why does the source code test for T2?</p>
 
-<h2>Trace the switch from boot ROM to cartridge</h2>
+<p>Move the waveform cursor across the first three samples. At dot <output data-target="machine" data-history data-pin="ticks">—</output>, the data input is <output data-target="machine" data-history data-pin="boot_rom_do" data-format="hex" data-width="2">—</output>, IR is <output data-target="machine" data-history data-pin="debug_ir" data-format="hex" data-width="2">—</output> and the phase is M<output data-target="machine" data-history data-pin="debug_m_cycle">—</output> T<output data-target="machine" data-history data-pin="debug_t_state">—</output>.</p>
 
-<p>Both ROMs expose data pins. To determine which byte the CPU reads, inspect the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L558-L571">read multiplexer</a>, the circuit that selects one of those inputs. The test firmware writes to <code>$FF50</code> to <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gb.rb#L653-L657">disable the boot ROM mapping</a>.</p>
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/cpu/sm83.rb#L1335-L1338}}
 
-<p><button type="button" data-target="machine" data-control="seek" data-value="569">Replay to dot 569</button>. The cartridge supplies <code>$18</code> at <code>$0100</code>. <button type="button" data-target="machine" data-control="dots" data-value="4">Advance four dots</button> to read <code>$FE</code> at <code>$0101</code>. Together they encode <code>JR −2</code>. The CPU adds the signed displacement to the address after the instruction, <code>$0102</code>. Repeated fetches at <code>$0100</code> confirm that the cartridge loop executes.</p>
+<p>The register samples its inputs on the edge <em>leaving</em> T2. The inspector reports the state <em>after</em> that edge. The same clock edge advanced the phase to T3. You can apply this convention to every sequential assignment in the CPU. If you compared the test in the source with just the post-edge phase, you would report a one-dot error on every instruction.</p>
 
-<h2>Test a line counter update during a bus read</h2>
+<p>At <button type="button" data-target="machine" data-control="seek" data-value="3">dot 3</button> the PC becomes one. The ROM has followed the new address to <code>$00</code> while IR still holds <code>$21</code>. The processor can now use its only input bus to fetch an operand without forgetting the instruction that requested it.</p>
 
-<p>The Ruby test drives the SM83 directly. It loads HL with <code>$FF44</code>, the LCD line counter address, then executes <code>LD A,(HL)</code>. After two clocks at 152, assert that the CPU is in M2 T3, the address is still <code>$FF44</code> and <code>rd_n</code> is zero. The suffix <code>_n</code> denotes an active-low signal, so zero means a read is in progress.</p>
+<h2>Assembling a little-endian address</h2>
+
+<p>The lower byte comes first in program memory. M2 saves it in the low half of a temporary register pair called WZ. M3 takes the upper byte from the read path while copying the saved lower byte to L. This ordering lets the core update both halves of HL on one edge. There is no instant at which the program can observe a partially updated pointer.</p>
+
+<table>
+<caption>The first twelve dots of LD HL,$8000</caption>
+<thead><tr><th>Dot</th><th>Phase after edge</th><th>PC</th><th>Observation</th></tr></thead>
+<tbody>
+<tr><td>2</td><td>M1 T3</td><td>$0000</td><td>IR captures $21.</td></tr>
+<tr><td>4</td><td>M2 T1</td><td>$0001</td><td>The bus supplies the low operand $00.</td></tr>
+<tr><td>7</td><td>M2 T4</td><td>$0002</td><td>The low operand is saved. The ROM now supplies $80.</td></tr>
+<tr><td>10</td><td>M3 T3</td><td>$0002</td><td>HL still reads $0000.</td></tr>
+<tr><td>11</td><td>M3 T4</td><td>$0003</td><td>HL reads $8000. The next opcode is $06.</td></tr>
+<tr><td>12</td><td>M1 T1</td><td>$0003</td><td>The next instruction begins.</td></tr>
+</tbody>
+</table>
+
+<p><button type="button" data-target="machine" data-control="seek" data-value="10">Stop before the update</button>. Select <button type="button" data-target="machine" data-control="probe" data-value="debug_h">the H register</button> and advance one dot. H becomes <code>$80</code>. L remains zero, which is why this example alone gives weak evidence that the low-byte latch works. To test it separately, use <code>21 34 80</code> in the Ruby fixture and expect H and L to hold <code>$80</code> and <code>$34</code>. The timing should be identical.</p>
+
+<h2>Testing the bus separately from the board</h2>
+
+<p>The Ruby lab instantiates the SM83 directly. It supplies the three bytes for four clocks each and observes the read strobe, address and machine cycle at T3. Those extra pins let us prove the CPU requested a read at the expected location. Simply finding the right final pointer would miss a fault where the test supplied each byte by schedule while the CPU asked for the wrong address.</p>
+
+<p>The check also requires IR to stay at <code>$21</code> through both operand reads. If that check fails, investigate the M1 qualification first. If all the reads pass but HL contains <code>$0080</code>, inspect byte order before changing clock timing. The next two instructions will use the same fetch mechanism to set up a loop counter and a pattern byte.</p>
 
 {{lab}}
-
-<p>Drive 153 during T3 and release the bus to <code>0xFF</code> in T4. The accumulator must retain 153. As a negative test, drive 152 through T3 and move 153 to T4. The accumulator now holds 152 and the <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/gameboy/hdl/cpu/sm83_bus_spec.rb#L331-L344">sampling assertion</a> fails. The <a href="/blog/game-boy-joypad/">joypad and STOP experiment</a> tests what happens when the CPU clock enable stays low at T1.</p>

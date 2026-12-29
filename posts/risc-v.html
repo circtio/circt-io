@@ -1,130 +1,68 @@
-<p>Changing bit 13 of one RV32 branch instruction changes the byte written to the serial port. The two input registers keep the same bits. The branch switches from a signed comparison to an unsigned comparison, which changes the next program counter (PC).</p>
+<p>At clock 6 a byte is already available to the board and the processor still jumps back to read status. At clock 9 the same branch at the same address chooses the other path. The branch uses a value loaded two instructions earlier and masked by the intervening instruction. The comparator has no direct connection to the UART.</p>
 
-<p>The program starts at <code>0x80000000</code>. Its first three instructions load −1 into <code>x10</code>, 1 into <code>x11</code> and the ASCII code for <strong>Y</strong> (<code>0x59</code>) into <code>x1</code>. A branch at offset <code>+0c</code> can skip the instruction at <code>+10</code> that replaces Y with N (<code>0x4e</code>). The offsets are hexadecimal byte counts from the start of the program.</p>
+<h2>Reduce a status byte to one decision</h2>
 
-<p>Press <strong>Step</strong> once to commit the branch. Check which address becomes the next PC.</p>
+<p>The polling loop consists of three instructions. LBU reads the line status into x1. ANDI computes a bitwise AND between x1 and an immediate, overwriting x1. BEQ compares the masked result to x0 and branches when they are equal.</p>
 
-<figure>
-  <circt-widget id="machine" demo="riscv" view="inspect" probes="debug_pc,debug_inst,rs1_data,branch_target,branch_taken,pc_next" probe="branch_taken"></circt-widget>
-  <figcaption>At clock 3, inspect <code>branch_taken</code> and <code>pc_next</code>. After the next edge, compare <code>debug_pc</code> at clock 4 with the address sampled on <code>pc_next</code>. The slider replays the program to the selected edge.</figcaption>
-</figure>
+{{program:L24-L26}}
 
-<p>With the default signed comparison, PC advances from <code>+0c</code> to <code>+14</code>. Press <strong>Run</strong> to transmit Y. Switch from <strong>Signed</strong> to <strong>Unsigned</strong>. The simulator replays the edited program, this time executing the instruction at <code>+10</code> and transmitting N.</p>
+<p>The mask <code>1</code> keeps bit 0 and removes every transmit flag. With no input, <code>0x60 &amp; 1</code> produces zero. With one byte waiting, <code>0x61 &amp; 1</code> produces one. The operation deliberately destroys information. That is safe because the program needs another status read before deciding whether to transmit.</p>
 
-<p>Check the source registers after each run. In both cases <code>x10 = 0xffffffff</code> and <code>x11 = 0x00000001</code>. The difference originates in the branch decoder.</p>
+<p>There is no saved zero flag between these instructions. The branch names the two registers to compare. One is the previous instruction’s destination, the other is the hardwired zero register. The comparison unit produces a one-bit result for whichever operation the instruction’s function field selects.</p>
 
-<h2>Decode BLT and BLTU at bit 13</h2>
+<h2>Reconstruct the backward displacement</h2>
 
-<p>The instruction at <code>0x8000000c</code> is <code>0x00b54463</code> for BLT and <code>0x00b56463</code> for BLTU. Toggle the highlighted bit and compare the captured branch result with the selected address.</p>
+<p>The branch instruction sits at <code>0x8000000C</code>. We want to return to <code>0x80000004</code>. Subtract the branch’s own address to get −8 bytes. Subtracting the next sequential address instead would give −12 and send the processor back through the base initialization on every retry.</p>
 
-<figure class="rv-word">
-  <div class="rv-panel">
-    <div class="rv-row"><strong data-rv="op">BLT</strong><span data-rv="word">0x00b54463</span></div>
-    <div class="rv-fields" aria-label="Branch instruction, highest bit first">
-      <div class="rv-field"><span>0000000</span><small>offset</small></div>
-      <div class="rv-field"><span>01011</span><small>x11</small></div>
-      <div class="rv-field"><span>01010</span><small>x10</small></div>
-      <div class="rv-field">
-        <button type="button" class="rv-toggle" aria-label="Flip bit 13, unsigned comparison" aria-pressed="false">1<b data-rv="bit">0</b>0</button>
-        <small>funct3</small>
-      </div>
-      <div class="rv-field"><span>01000</span><small>offset</small></div>
-      <div class="rv-field"><span>1100011</span><small>branch</small></div>
-    </div>
-    <div class="rv-row rv-wire" aria-live="polite">
-      <span>branch_taken = <b data-rv="taken">1</b></span>
-      <span>pc_next = <b data-rv="next">0x80000014</b></span>
-    </div>
-  </div>
-  <figcaption>Bit 13 is the middle bit of the three-bit funct3 field. The simulator saves branch_taken and pc_next while the decoder holds the branch. Those readings remain available after the core advances.</figcaption>
-</figure>
+<p>In <code>0xFE008CE3</code> the displacement is split across the instruction. RISC-V branches target multiples of two bytes. The bottom address bit is therefore implicit, and its space in the encoding can carry another part of the displacement. The immediate generator assembles these pieces with a fixed zero at the bottom.</p>
 
-<p>Opcode <code>1100011</code> selects a conditional branch. The register fields select <code>x10</code> as the left operand and <code>x11</code> as the right. The two offset fields <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/imm_gen.rb#L38-L44">encode a displacement</a> of eight bytes in both words.</p>
+{{source:circt-rb-examples/gems/circt-riscv/lib/circt/examples/riscv/hdl/imm_gen.rb#L38-L44}}
 
-<p>Within <code>funct3</code>, <code>100</code> selects <strong>BLT</strong> (signed less than) and <code>110</code> selects <strong>BLTU</strong> (unsigned less than). A true comparison selects PC + 8. A false comparison continues at PC + 4.</p>
+<p>For this word the pieces, from high to low, are <code>1</code>, <code>1</code>, <code>111111</code>, <code>1100</code> and the appended <code>0</code>. The thirteen-bit value is <code>0x1FF8</code>. Its sign bit is one. Extending it to 32 bits gives <code>0xFFFFFFF8</code>. The low 32 bits of the sum with the branch address give exactly <code>0x80000004</code>.</p>
 
-<h2>Interpret the same register as signed and unsigned</h2>
+<h2>Read the decision in context</h2>
 
-<p>Move the input from −1 to 0 and back. The 32 cells show the stored value of <code>x10</code>. Bit 31, on the left, determines the sign in two’s complement.</p>
+{{machine}}
 
-<figure class="rv-number">
-  <div class="rv-panel">
-    <div class="rv-row">
-      <label for="rv-left">Load x10</label>
-      <input id="rv-left" type="range" min="-8" max="8" value="-1" step="1" data-target="machine" data-control="lhs">
-      <output for="rv-left" data-rv="lhs">−1</output>
-    </div>
-    <div class="rv-bits" aria-hidden="true"></div>
-    <div class="rv-row rv-wire"><span>x10</span><span data-rv="reg">0xffffffff</span></div>
-    <dl class="rv-values">
-      <div><dt>Signed</dt><dd><span data-rv="signed-weight">−2,147,483,648</span> + <span data-rv="low">2,147,483,647</span> = <strong data-rv="signed">−1</strong></dd></div>
-      <div><dt>Unsigned</dt><dd><span data-rv="unsigned-weight">2,147,483,648</span> + <span data-rv="low">2,147,483,647</span> = <strong data-rv="unsigned">4,294,967,295</strong></dd></div>
-    </dl>
-  </div>
-  <figcaption>The first term in each sum is the contribution of bit 31. The second is the numeric value of bits 30–0. Editing the input reruns the processor and samples x10 again.</figcaption>
-</figure>
+<p class="cursor-note"><span>Cursor · clock {{read:ticks}}</span> The branch target is {{read:branch_target:8}} and the next PC is {{read:pc_next:8}}. Check the taken signal ({{read:branch_taken}}) before deciding whether the loop repeats.</p>
 
-<p>The <a href="/blog/risc-v-registers/">first instruction</a>, <code>addi x10, x0, -1</code>, adds a constant to <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/register_file.rb#L49-L74">the zero register</a>. The immediate field for −1 contains twelve ones. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/imm_gen.rb#L22-L28">immediate generator</a> extends the sign bit through the upper 20 positions to produce <code>0xffffffff</code>.</p>
+<p>At clock 6, <code>branch</code> and <code>branch_taken</code> are both high. The load at clock 4 had read <code>0x60</code> before the host queued the character. The mask at clock 5 produced zero. The comparator now sees two zeros. <button type="button" data-control="seek" data-value="7">Follow the taken branch</button> to the load that finally sees <code>0x61</code>.</p>
 
-<p>The lower 31 bits contribute 2,147,483,647 in both interpretations. Bit 31 contributes −2,147,483,648 in two’s complement and +2,147,483,648 in unsigned arithmetic. The signed value is −1, which is less than 1. The unsigned value is 4,294,967,295, which exceeds 1.</p>
+<p><button type="button" data-control="seek" data-value="9">Inspect the next comparison</button>. The target calculation still gives <code>0x80000004</code>, but the first operand is one. The selected next PC is <output data-pin="pc_next" data-format="hex" data-width="8">…</output>. Falling through reaches the receive buffer at offset <code>+0x10</code>. If the target signal were the only probe on the schematic, both visits would look identical.</p>
 
-<h2>Test the comparator with equal and opposite signs</h2>
+<p>Now <button type="button" data-control="seek" data-value="0">look at clock zero</button>. The comparator can report equality during LUI because the same wires carry candidate register values and a function field even when the instruction has a different purpose. The PC control explicitly combines <code>branch</code> with <code>branch_taken</code>. It considers higher-priority redirects first.</p>
 
-<p>Load <button type="button" data-target="machine" data-control="lhs" data-value="-2">−2 in x10</button> and <button type="button" data-target="machine" data-control="rhs" data-value="-1">−1 in x11</button>. Both operands now have bit 31 set. The branch should be taken under either interpretation.</p>
+{{source:circt-rb-examples/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb#L1758-L1762}}
 
-<p>Compare <button type="button" data-target="machine" data-control="bit13" data-value="0">BLT</button> with <button type="button" data-target="machine" data-control="bit13" data-value="1">BLTU</button>. The current comparison is <strong data-rv="comparison">−1 &lt; 1</strong>. The branch selects <code data-rv="next">0x80000014</code>.</p>
+<p>Read the multiplexers from the outside inward. A trap chooses a handler. A privilege return chooses a saved address. A jump chooses its target. A conditional branch gets to use its target only when its condition holds. The remaining choice is sequential execution. Later the interrupt experiment will make a trap override an unconditional jump.</p>
 
-<p>Reading both negative values as unsigned adds 4,294,967,296 to each, preserving their order. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/branch_cond.rb#L25-L48">branch comparator</a> therefore needs special handling only when the signs differ.</p>
+<h2>Measure the cost of polling</h2>
 
-<pre><code>mux(rs1_sign != rs2_sign,
-    rs1_sign,
-    rs1_data &lt; rs2_data)</code></pre>
+<p>The processor samples status at clocks 1, 4, 7, 10 and so on while waiting. A byte queued immediately after a sample has to wait for the next opportunity. Use the same observation point for several arrival times to see the effect.</p>
 
-<p>With matching signs, the signed comparison can reuse the unsigned result. With opposite signs, the left operand is smaller exactly when its sign bit is one. Set <button type="button" data-target="machine" data-control="lhs" data-value="0">x10 to zero</button> while <code>x11</code> remains −1. BLT now falls through and BLTU skips the instruction that writes N.</p>
+<table>
+<caption>Single-byte input with the polling firmware</caption>
+<thead><tr><th>Queue after clock</th><th>First ready status</th><th>Branch falls through</th><th>First TX byte visible</th></tr></thead>
+<tbody>
+<tr><td><button type="button" data-control="arrival" data-value="3">3</button></td><td>4</td><td>6</td><td>12</td></tr>
+<tr><td><button type="button" data-control="arrival" data-value="4">4</button></td><td>7</td><td>9</td><td>15</td></tr>
+<tr><td><button type="button" data-control="arrival" data-value="6">6</button></td><td>7</td><td>9</td><td>15</td></tr>
+<tr><td><button type="button" data-control="arrival" data-value="7">7</button></td><td>10</td><td>12</td><td>18</td></tr>
+</tbody>
+</table>
 
-<h2>Inspect the store before the UART commits it</h2>
+<p><button type="button" data-control="seek" data-value="6">Observe clock 6</button> and change the arrival using the table. Moving the byte from just after clock 3 to just after clock 4 adds three clocks to the time of the first output. Moving it from 4 to 6 has no effect. The maximum interval between checks here is three clocks because the processor executes one instruction per clock and polls continuously. That number changes with scheduling, memory latency or another processor implementation.</p>
 
-<p>Restore the original operands and pause at the store using the <button type="button" data-target="machine" data-control="store" data-value="0">signed path</button> or the <button type="button" data-target="machine" data-control="store" data-value="1">unsigned path</button>. The CPU asserts <code>data_we</code> and drives the address and byte. The board’s serial interface (UART) has yet to sample them.</p>
+<h2>Change the comparison while keeping the operands</h2>
 
-<figure class="rv-bus">
-  <div class="rv-panel">
-    <div class="rv-row"><strong>Edge <span data-rv="edge">3</span></strong><button type="button" data-target="machine" data-action="step">Advance one edge</button></div>
-    <dl class="rv-signals">
-      <div><dt>data_we</dt><dd data-rv="we">0</dd></div>
-      <div><dt>Address</dt><dd data-rv="address">—</dd></div>
-      <div><dt>Write byte</dt><dd data-rv="byte">—</dd></div>
-      <div><dt>UART TX</dt><dd data-rv="serial">—</dd></div>
-    </dl>
-  </div>
-  <figcaption>The address and byte appear while data_we is high. Advance one edge to commit the store. UART TX then displays the character that the board received.</figcaption>
-</figure>
+<p>Equality ignores signedness. Ordering depends on it. This independent branch experiment initializes <code>x10</code> to −1 and <code>x11</code> to 1. It prepares the output Y, then skips the instruction that would replace it with N if the left operand is smaller.</p>
 
-<p>Both paths reach <code>+14</code>. There <code>lui x2, 0x10000</code> shifts the constant left by 12 bits to form <code>0x10000000</code>, the <a href="https://github.com/circtio/circt-runtime/blob/main/ir/common/riscv.rs#L38-L45">UART address</a>. At <code>+18</code>, <code>sb x1, 0(x2)</code> stores the low byte of <code>x1</code>. The <a href="https://github.com/circtio/circt-runtime/blob/main/ir/common/riscv.rs#L626-L645">board model</a> captures the byte directly, without an operating system.</p>
+{{widget:riscv}}
 
-<p><button type="button" data-target="machine" data-control="example" data-value="0">Run signed</button> or <button type="button" data-target="machine" data-control="example" data-value="1">run unsigned</button> to compare the full executions. The UART reports <strong data-rv="serial">—</strong> at edge <strong data-rv="edge">3</strong>.</p>
+<p>Choose <strong>Signed</strong> and inspect the branch at offset <code>+0x0C</code>. The word <code>0xFFFFFFFF</code> represents −1, so the branch skips ahead eight bytes. Run to the UART write and check Y. Choose <strong>Unsigned</strong> to interpret those identical bits as 4,294,967,295. The processor falls through, replaces Y with N and reaches the same store one instruction later.</p>
 
-<p>Y arrives on edge 6 and N on edge 7. Both branches take one cycle in this core. The extra cycle executes the ADDI at <code>+10</code>. On the signed path, the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb#L1758-L1762">next-address selector</a> loads <code>+14</code> into the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/program_counter.rb#L27-L29">program counter</a> and skips that instruction.</p>
+<p>The two instructions differ at bit 13. That bit changes the comparator selection from BLT to BLTU. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/branch_cond.rb#L23-L48">comparison logic</a> checks sign bits for signed ordering. When the signs match, comparing the bit patterns as unsigned numbers already gives the right relative order.</p>
 
-<h2>Run the Ruby core in WebAssembly</h2>
-
-<p>The <a href="https://github.com/circtio/circt-workspace/blob/main/examples/riscv/config.json">workspace runner</a> selects the Ruby <code>RISCV::CPU</code>. The <a href="https://github.com/circtio/circt-workspace/blob/main/lib/rhdl/cli/tasks/web_generate_task.rb#L664-L671">web build</a> elaborates the design in CIRCT and <a href="https://github.com/circtio/circt-workspace/blob/main/lib/rhdl/cli/tasks/web_generate_task.rb#L742-L751">saves its execution plan</a> for the WebAssembly interpreter. The <a href="https://github.com/circtio/circt-web/blob/main/widgets/riscv/machine.ts">widget</a> loads the 32-byte program, samples the core and pauses after the first UART byte. Without that breakpoint, the final <code>jal x0, 0</code> would jump to itself indefinitely.</p>
-
-<h2>Gate the branch result with the instruction decoder</h2>
-
-<p><button type="button" data-target="machine" data-control="seek" data-value="0">Rewind to the first ADDI</button>. With the default operands, the comparator sees equal inputs and asserts <code>branch_taken</code>. The decoder sets <code>branch</code> to zero because the current instruction is ADDI. The PC must advance sequentially even when the comparator output is high.</p>
-
-<p>The live decoder reports <code>branch = <span data-target="machine" data-pin="branch">1</span></code> and the comparator reports <code>branch_taken = <span data-target="machine" data-pin="branch_taken">1</span></code>. <button type="button" data-target="machine" data-control="seek" data-value="3">Return to edge three</button> to inspect both signals while the branch is in the decoder.</p>
-
-<pre><code>pc_next &lt;= mux(trap_taken, trap_target,
-               mux(is_mret | is_sret, ret_vector,
-                   mux(jump,
-                       mux(jalr, jalr_target, jal_target),
-                       mux(branch &amp; branch_taken, branch_target, pc_plus4))))</code></pre>
-
-<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb#L1742-L1762">PC selector</a> prioritizes traps, returns from traps and unconditional jumps. Only the last selector checks <code>branch &amp; branch_taken</code>. All instructions in this program occupy four bytes, so the sequential address is PC + 4. The core also supports compressed instructions and derives the increment from the decoder.</p>
-
-<p>The Ruby component below isolates the final selector for 32-bit branch words. It instantiates the core’s immediate generator and comparator. The assembler produces both instructions, and an XOR assertion verifies that only bit 13 differs. The test then checks both next addresses.</p>
+<p>The local regression tests both comparisons and the actual polling branch. Changing its mask from one to 32 substitutes transmitter readiness for receiver readiness. The resulting branch can authorize a read from an empty receive buffer, which makes the next chapter’s distinction between a byte and a valid byte essential.</p>
 
 {{lab}}
-
-<p>Change both branch displacements to −8. Update the expected signed target to <code>0x80000004</code> and retain <code>0x80000010</code> for the unsigned fall-through. In the <a href="/blog/risc-v-pipeline/">five-stage core</a>, two younger instructions can already be in flight when the target becomes known. The pipeline must discard them before either can write state.</p>

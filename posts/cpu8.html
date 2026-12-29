@@ -1,97 +1,69 @@
-<p>CPU8 loads the result of 5 + 3 into its accumulator at clock 16 and writes it to memory at clock 19. That three-clock delay matters when debugging a store. A correct sum in the accumulator proves that the arithmetic worked. Verifying the store requires a separate check on the memory bus.</p>
+<p>Suppose a test boots CPU8, waits for the halt and checks three facts. RAM at <code>$000D</code> contains zero. The display contains Y. The PC points to <code>$003A</code>. All three assertions pass on the checksum program. They also pass if we remove the one instruction whose job is to save the checksum.</p>
 
-<p>Run the six-instruction program with the default inputs. Press <button type="button" data-target="machine" data-action="step">Step</button> four times and compare <strong>ACC</strong>, the accumulator register, with RAM at <strong>$0F</strong>, the destination address. The <code>$</code> prefix denotes hexadecimal.</p>
+<p>There are two reasons for the false positive. The harness initializes RAM to zero, which is also the sum of the default inputs modulo 256. And the branch reads the saved zero flag directly. Nothing in the rest of the program reads the saved sum. A missing store has no effect on either the output letter or the final program counter.</p>
 
-<figure>
-  <circt-widget id="machine" demo="cpu" view="inspect" probes="alu__result,acc_out,mem_addr,mem_data_out,mem_write_en" probe="mem_write_en"></circt-widget>
-  <figcaption>Each <strong>Step</strong> completes one instruction. After the fifth step, select clock 18 in <strong>Trace</strong>. Check <code>mem_write_en</code> alongside the address and data for the store to <code>$0F</code>.</figcaption>
-</figure>
+<h2>Watch the transaction that leaves RAM unchanged</h2>
 
-<p>After the fourth instruction, <code>ACC = $08</code> and <code>[$0F] = $00</code>. The PC points to <code>STA $0F</code>, the next instruction to execute. Advance <button type="button" data-target="machine" data-action="step">one more step</button> to store the accumulator. RAM at <code>$0F</code> should now contain <code>$08</code>.</p>
+<p>At clock 32 locate the write enable, the address and the data output. The processor is in state <code>$07</code>, a direct memory write. At this instant <code>mem_addr</code> must be <code>$000D</code> and <code>mem_data_out</code> must be <code>$00</code>. The read request should be low. A zero on the data line alone says nothing about whether RAM is being modified.</p>
 
-<p>For a case where the store leaves RAM unchanged, set the operands to <button type="button" data-target="machine" data-control="lhs" data-value="253">253</button> and <button type="button" data-target="machine" data-control="rhs" data-value="3">3</button>, then <button type="button" data-target="machine" data-action="run">run the program</button>. Each edit resets the processor. The eight-bit sum wraps to zero, the same value already in RAM at <code>$0F</code>.</p>
+{{machine}}
 
-<h2>Instruction encoding and operand storage</h2>
+<p class="cursor-note"><span>Cursor · clock {{read:ticks}}</span> The outgoing byte is {{read:mem_data_out:2}} and the address is {{read:mem_addr:4}}. Watch write enable ({{read:mem_write_en}}) as you move between clocks 31 and 32.</p>
 
-<p>The <a href="/blog/cpu8-alu/">accumulator</a> feeds one input of the adder. Loading the second operand overwrites the first, so the program saves the first operand in RAM at <code>$0E</code>. This Ruby array encodes the default program starting at <code>$20</code>.</p>
+<p><button type="button" data-target="machine" data-control="seek" data-value="31">Inspect clock 31</button>. The data line is already zero, but the write enable is low. <button type="button" data-target="machine" data-control="seek" data-value="32">Return to 32</button> to see the request. <button type="button" data-target="machine" data-control="seek" data-value="33">Advance to 33</button>. The address has returned to <code>$002D</code> and the next instruction fetch is active. The displayed value at <code>$0D</code> has remained zero through all three samples.</p>
 
-<pre><code>program = [
-  0xa0, 5,  # $20  Load 5 into ACC
-  0x2e,     # $22  Save ACC at $0E
-  0xa0, 3,  # $23  Load 3 into ACC
-  0x3e,     # $25  Add the byte at $0E
-  0x2f,     # $26  Save ACC at $0F
-  0xf0      # $27  Halt
-]</code></pre>
+<p>Repeat this with <button type="button" data-target="machine" data-control="data" data-value="5">data set to $05</button> and the check byte left at three. The sum is now eight. Go back to <button type="button" data-target="machine" data-control="seek" data-value="32">clock 32</button>. ACC and the output bus both show eight while RAM still contains zero. The <button type="button" data-target="machine" data-control="seek" data-value="33">next sample</button> shows eight in RAM. The write request obeys exactly the same timing in both runs.</p>
 
-<p>The six instructions occupy eight bytes. The immediate load <code>A0 05</code> encodes the value in a second byte. The addition <code>3E</code> uses a single byte. The upper four bits select <code>ADD</code> and the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L291-L298">lower four bits</a> encode the address <code>$0E</code>. The decoder can <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/instruction_decoder.rb#L78-L90">request a memory read</a> without fetching another instruction byte.</p>
+<table>
+<thead><tr><th>Clock</th><th>Strobe</th><th>Address</th><th>Output byte</th><th>RAM at $0D</th></tr></thead>
+<tbody>
+<tr><td>31</td><td>Idle</td><td><code>$002C</code></td><td><code>$08</code></td><td><code>$00</code></td></tr>
+<tr><td>32</td><td>Write</td><td><code>$000D</code></td><td><code>$08</code></td><td><code>$00</code></td></tr>
+<tr><td>33</td><td>Read</td><td><code>$002D</code></td><td><code>$08</code></td><td><code>$08</code></td></tr>
+</tbody>
+</table>
 
-<h2>Memory access during ADD</h2>
+<p>The term <em>strobe</em> here means the one-clock assertion of a request signal. The data output keeps carrying the accumulator value while the bus is idle or performing a read. The strobe tells you when that byte has a consumer.</p>
 
-<p><button type="button" data-target="machine" data-control="seek" data-value="14">Replay the live program to clock 14</button>. The PC has advanced to <code>$26</code>, the address of the next instruction. The memory bus still serves the current instruction, <code>ADD $0E</code>.</p>
+<h2>Follow the request across the CPU boundary</h2>
 
-<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/control_unit.rb#L158-L169">state machine</a> selects the source of the address. In <code>S_FETCH</code> a <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L323-L335">multiplexer</a> routes the PC to the address bus. In <code>S_READ_MEM</code> it routes the operand address instead. At clock 14, expect the read enable to be high and the bus address to be <code>$0E</code>.</p>
+<p>The CPU uses a selector to drive its outgoing byte. Most writes take data from ACC. The stack operation for a call takes a return address instead. Both sources can change independently of the write enable.</p>
 
-<figure class="cpu8-trace">
-  <div class="cpu8-scope">
-    <div class="cpu8-top">
-      <span>CPU8 clock trace</span>
-      <div role="group" aria-label="CPU8 trace controls">
-        <button type="button" data-run="5" aria-pressed="false">5 + 3</button>
-        <button type="button" data-run="253" aria-pressed="false">253 + 3</button>
-        <button type="button" data-end>Run to halt</button>
-      </div>
-    </div>
-    <div class="cpu8-plot" aria-hidden="true">
-      <div class="cpu8-labels">
-        <span>Clock</span>
-        <span data-signal="pc_out">PC</span>
-        <span data-signal="acc_out">ACC</span>
-        <span data-signal="temp">[$0E]</span>
-        <span data-signal="result">[$0F]</span>
-        <span data-signal="mem_addr">Addr</span>
-        <span data-signal="mem_data_out">D out</span>
-        <span data-signal="mem_read_en" data-bit>Read</span>
-        <span data-signal="mem_write_en" data-bit>Write</span>
-        <span data-signal="zero" data-bit>Z</span>
-      </div>
-      <svg class="cpu8-chart" width="100%" height="300"></svg>
-    </div>
-    <div class="cpu8-scrub">
-      <button type="button" data-delta="-1" aria-label="Previous clock">−</button>
-      <input type="range" min="0" max="21" value="0" aria-label="Inspect a CPU8 clock">
-      <button type="button" data-delta="1" aria-label="Next clock">+</button>
-    </div>
-    <div aria-live="polite" aria-atomic="true">
-      <div class="cpu8-status"><strong data-clock></strong><span data-state></span><span data-bus></span></div>
-      <p data-event>Waiting for CPU8 samples.</p>
-      <span data-registers></span>
-    </div>
-  </div>
-  <figcaption>The trace samples registers, RAM and bus pins on the same CPU8 instance. Either operand preset runs to clock 14. <strong>Run to halt</strong> completes the current program. Drag the cursor or use the arrow keys to replay to a specific clock. Blank columns have no samples yet.</figcaption>
-</figure>
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L337-L343}}
 
-<p>Advance to clock 15. The read enable falls and <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L212-L217"><code>mem_data_reg</code></a> holds the byte just read from <code>$0E</code>. The arithmetic logic unit (ALU) can use that byte after the read ends. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L250-L256">Ruby port connections</a> identify both inputs.</p>
+<p>The control unit decides when the value should be stored. There are three states in which it asserts the write line. The direct store we are tracing uses the first. A subroutine call uses the second. The final display access will use the third.</p>
 
-<pre><code>port :acc_out     =&gt; [:alu, :a]
-port :alu_b_input =&gt; [:alu, :b]</code></pre>
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/control_unit.rb#L184-L189}}
 
-<p>Input A receives the accumulator. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L290-L301">wire for input B</a> carries the latched memory byte. The four clocks of <code>ADD</code> fetch the instruction, decode it, read its operand and execute the addition. Only the final edge, at clock 16, updates ACC.</p>
+<p>At the other end of the interface the Ruby harness implements each clock in a definite order. Read the address and request bits from the settled CPU outputs. If a write is active, copy the output byte into memory. Supply the byte at the selected address to the CPU input. Then drive the clock through a rising edge.</p>
 
-<p>The program takes <strong>21 clocks</strong>. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/control_unit.rb#L134-L152">control unit</a> leaves reset in one clock. Each load takes four clocks and each store takes three. <code>ADD</code> takes four and <code>HLT</code> takes two. The second store accounts for the delay between the update to ACC and the write to RAM.</p>
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/harness.rb#L403-L425}}
 
-<h2>Detecting a write of zero</h2>
+<p>This ordering explains why a store requested in sample 32 appears in RAM in sample 33. It also exposes a useful detail for debugging reads. The harness obtains a byte for the input even when the read request is low. A register must be enabled to use it. An arbitrary value observed on the input is weak evidence of a read. Check the request, the address, and the receiving register on the next sample.</p>
 
-<p>For 253 + 3, the sum is 256, or <code>1 0000 0000</code> in binary. The accumulator keeps the low eight bits. At clock 16 all eight are zero, so the processor sets its zero flag, <strong>Z</strong>.</p>
+<p>The browser uses a WebAssembly runner for the same CPU. It services memory inside the runner. The downloaded lab executes the Ruby harness above. Matching the request at clock 32 and the RAM effect at clock 33 checks the interface across both execution paths.</p>
 
-<p>Select <strong>253 + 3</strong> in the trace and advance to clock 18. The value at <code>[$0F]</code> is zero before and after the store. A test reading only that byte would pass even if the processor skipped the write. Check all three output pins together. Write enable must be high, the address must be <code>$0F</code> and the data must be <code>$00</code>.</p>
+<h2>Write a test for the event and its effect</h2>
 
-<p>Seek to <button type="button" data-target="machine" data-control="seek" data-value="18">clock 18</button> and inspect the live pins. The data bus carries <output data-target="machine" data-pin="mem_data_out" data-format="hex">$00</output> to address <output data-target="machine" data-pin="mem_addr" data-format="hex">$0020</output> with write enable <output data-target="machine" data-pin="mem_write_en">0</output>. <button type="button" data-target="machine" data-control="cycle" data-value="1">Advance one edge</button> to commit the write. RAM at <code>$0F</code> now holds <output data-target="machine" data-pin="result" data-format="hex">$00</output> and write enable drops as the controller returns to instruction fetch.</p>
+<p>Collect a pair of values on each write to the sum address. In this program the expected list has exactly one entry. Comparing the entire list detects duplicate stores as well as absent or late ones. Sampling only the first match would miss an unexpected second write later in the run.</p>
 
-<h2>Assert write timing, address and data in Ruby</h2>
+<pre><code>requests = []
+trace(board, 60) do |clock|
+  next unless pin(board, :mem_write_en) == 1
+  next unless pin(board, :mem_addr) == 0x0d
 
-<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/harness.rb#L403-L430">Ruby harness</a> connects a 64 KiB memory array to CPU8. Each call to <code>clock_cycle</code> applies the pending write, supplies read data and pulses the clock. Sampling the pins after each call identifies the write that will commit on the following call. The test expects two requests, at clocks 7 and 18.</p>
+  requests &lt;&lt; [clock, pin(board, :mem_data_out)]
+end
+raise 'sum write' unless requests == [[32, expected_sum]]</code></pre>
+
+<p>The lab adds a second check. Before starting the CPU it writes <code>$A5</code> to the destination and leaves the inputs unchanged. This distinctive starting byte makes the zero result visible in RAM. If the correct request is present but the starting byte remains at clock 33, investigate memory handling. If ACC is right and the request is absent, inspect decode and control. If there is a write to a different address, inspect the operand and the address selector.</p>
+
+<p>The exact clock is part of this regression because we are testing a specific implementation. A test for programs intended to run on several compatible processors could instead require one write with the right address and data before the first character is displayed. This would let the processors take different numbers of clocks.</p>
+
+<h2>Remove the store without moving the branch</h2>
+
+<p>In the failing version of the lab, a one-byte no-operation instruction replaces <code>STA $0D</code>. Deleting the byte entirely would shift all subsequent instructions and introduce an unrelated branch-target error. The replacement preserves addresses. It also preserves Z and takes the same number of clocks on CPU8. The program still halts with Y on the screen.</p>
+
+<p>Inspect the printed transaction list before reading the assertion failure. On the first run the list is empty. That one observation distinguishes the broken execution from the correct one when the initial and final states of the sum byte are identical. The next chapter examines the independent signal that allowed the branch to succeed despite the missing store.</p>
 
 {{lab}}
-
-<p>For the second run only, replace <code>0x2f</code> with <code>0x2d</code>. The store now targets <code>$0D</code>. The final byte at <code>$0F</code> still matches the expected zero, but the address assertion fails. The <a href="/blog/cpu8-display/">CPU8 display program</a> extends this test to a 16-bit destination assembled from two bytes in RAM.</p>

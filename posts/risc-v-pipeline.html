@@ -1,88 +1,87 @@
-<p>The following RV32 program has a read-after-write dependency. The second ADDI reads <code>x1</code> to compute <code>x2</code>. A <a href="/blog/risc-v/">single-cycle core</a> finishes the first write before the second instruction starts. In a five-stage pipeline, the second instruction can read <code>x1</code> two cycles before that write commits.</p>
+<p>Keep the same ten instruction words and put A in the receive queue just after clock 4. On the single-cycle core the first byte appears at clock 15. On the five-stage implementation it appears at clock 20. Both results are correct. Comparing those numbers alone tells us little about the time a physical board would take. It tells us exactly where to start looking for the cost of overlapping instructions.</p>
 
-<pre><code>asm = CIRCT::Examples::RISCV::Assembler
-program = [asm.addi(1, 0, 10), asm.addi(2, 1, 20)]</code></pre>
+<h2>Establish a reference execution</h2>
 
-<p>The <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/riscv/pipelined_cpu_spec.rb#L78-L106">pipeline regression</a> requires <code>x2 = 30</code>. To meet that requirement, the core must forward a pending result directly to the next operation or stall until the value becomes available.</p>
+<p>The first instrument runs the single-cycle core. At the checkpoint it has completed the store and is evaluating the jump back to the status load. <button type="button" data-control="seek" data-value="14">Inspect the preceding store</button>, then <button type="button" data-control="seek" data-value="15">return to the jump</button>. The program must send exactly one A and resume waiting. Neither the PC value at clock 15 nor a fixed clock budget is a portable definition of success.</p>
 
-<figure>
-  <circt-widget id="machine" demo="pipeline" view="inspect" probes="ex_rs1_addr,mem_rd_addr,wb_rd_addr,forward_a,stall,flush_if_id" probe="forward_a"></circt-widget>
-  <figcaption>The simulator evaluates the forwarding and hazard units as separate combinational circuits. Select <strong>EX/MEM wins</strong> and <strong>MEM/WB wins</strong>, then compare <code>forward_a</code> in <strong>Trace</strong>. Each row represents one input vector.</figcaption>
-</figure>
+{{machine}}
 
-<h2>Forward the most recent matching write</h2>
+<p class="cursor-note"><span>Cursor · clock {{read:ticks}}</span> On the single-cycle reference, the PC is {{read:debug_pc:8}} and write enable is {{read:data_we}}. Use the store event to align this trace with the five-stage measurements below.</p>
 
-<p>The five stages are instruction fetch (IF), decode and register read (ID), execute (EX), memory access (MEM) and writeback (WB). A register between each pair of stages holds the data and control bits for one instruction. EX/MEM denotes the register between execute and memory.</p>
+<p>The single-cycle design must give a load enough time to fetch and decode an instruction, read a register, add an offset, access a device and present the response to a register file. A physical clock period has to accommodate its slowest required path. In the alternative core, registers divide that work into stages. Several instructions can move through different parts of the machine during one clock.</p>
 
-<p>In cycle three the first ADDI computes 10 in EX. The second ADDI reads the old value of <code>x1</code> in ID. In cycle four the new value is available in EX/MEM. The selector at the arithmetic logic unit (ALU) input can substitute 10 for the stale register value. This bypass is called forwarding.</p>
+{{source:circt-rb-examples/gems/circt-riscv/lib/circt/examples/riscv/hdl/pipeline/cpu.rb#L395-L406}}
 
-<p>Select <button type="button" data-target="machine" data-control="example" data-value="0">two pending writes to x5</button>. Both destinations match the first source register. The newer result in EX/MEM must take priority. Then <button type="button" data-target="machine" data-control="example" data-value="1">change the younger destination to x6</button>. Only the older result in MEM/WB now matches. The live selector <code>forward_a</code> reads <output data-target="machine" data-pin="forward_a">1</output>. A value of 0 uses the original operand, 1 selects EX/MEM and 2 selects MEM/WB.</p>
+<table>
+<caption>Work in the five-stage integer path</caption>
+<thead><tr><th>Stage</th><th>Work</th><th>What must survive the edge</th></tr></thead>
+<tbody>
+<tr><td>IF, fetch</td><td>Read and expand the instruction</td><td>Instruction, PC, sequential address and instruction fault</td></tr>
+<tr><td>ID, decode</td><td>Read registers and form controls</td><td>Indices, operand values, constants, PC and enables</td></tr>
+<tr><td>EX, execute</td><td>Select operands, calculate results and resolve redirects</td><td>Address or result, store data, destination and surviving permissions to write</td></tr>
+<tr><td>MEM, memory</td><td>Drive the board interface for loads and stores</td><td>Load response or arithmetic result and destination</td></tr>
+<tr><td>WB, writeback</td><td>Update the register file</td><td>The architectural register value</td></tr>
+</tbody>
+</table>
 
-<pre><code>forward_a_from_mem = mem_reg_write &amp;
-                     (mem_rd_addr != lit(0, width: 5)) &amp;
-                     (mem_rd_addr == ex_rs1_addr)
+<p>Each instruction needs its own copy of the control signals. When the store is in MEM, the decoder is looking at a younger instruction. Using the current decoder’s write enable for the older store would let the wrong program operation control a device.</p>
 
-forward_a_from_wb = wb_reg_write &amp;
-                    (wb_rd_addr != lit(0, width: 5)) &amp;
-                    (wb_rd_addr == ex_rs1_addr) &amp;
-                    ~forward_a_from_mem</code></pre>
+<h2>Resolve three consecutive dependencies</h2>
 
-<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/pipeline/forwarding_unit.rb#L42-L70">forwarding unit</a> checks the write enable as well as the destination address. Instructions that store to memory use the same instruction bits for a displacement. Without the enable check, that field could trigger a false match. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/pipeline/cpu.rb#L1245-L1260">execute stage</a> selects the two forwarded operands independently before choosing whether ALU input B takes an immediate.</p>
+<p>The base setup, status load, mask and branch form a chain of four instructions. Each consumes the immediately preceding result. In the pipeline a consumer can reach the ALU before its producer reaches WB. The solution depends on when the needed result actually exists.</p>
 
-<h2>Stall one cycle for a load-use dependency</h2>
+<p><strong>LUI to LBU.</strong> At clock 3 the load needs x11 to calculate its address. The preceding LUI has already calculated the base. Select that value from the EX/MEM register, bypassing the old register-file value. The selector <code>forward_a = 1</code> names this path.</p>
 
-<p>Replace the first ADDI with a load. EX now computes a memory address. Forwarding the ALU output would add 20 to the address. The value the next instruction needs arrives from memory one stage later.</p>
+<p><strong>LBU to ANDI.</strong> At the same clock, the load in EX has an address but no status byte. The ANDI in ID needs that status. Forwarding the address as if it were the response would mask the wrong bits. Hold the fetch PC and IF/ID register for one clock. Clear ID/EX to insert a bubble, an empty slot with no instruction effects. The older load continues into MEM.</p>
 
-<p>Open <strong>Probes</strong>, add <code>ex_mem_read</code> and <code>flush_id_ex</code>, then select <strong>Apply</strong>. Compare these signals with <code>stall</code> and <code>flush_if_id</code> as the hazard changes.</p>
+{{source:circt-rb-examples/gems/circt-riscv/lib/circt/examples/riscv/hdl/pipeline/hazard_unit.rb#L36-L56}}
 
-<p><button type="button" data-target="machine" data-control="example" data-value="2">Make decode depend on a load</button>. The program counter (PC) and IF/ID register must hold their current values while the load advances to MEM. The hazard unit clears the next ID/EX entry, creating an empty slot called a bubble. Its disabled write controls prevent it from changing memory or register state.</p>
+<p>The hazard unit compares the destination of an EX-stage load against the decode indices. A zero source cannot depend on a preceding write. The comparisons are conservative. Even an immediate instruction can present a matching number in the bit positions used for the second source. For our ANDI, the first source really is x1, so this hold is necessary.</p>
 
-<figure class="rv-hazards">
-  <div class="sys-panel">
-    <div class="sys-row"><strong>Next register update</strong><span data-pipe="reason">No stall or flush</span></div>
-    <div class="rv-stages" aria-live="polite">
-      <div><span>PC</span><strong data-pipe="pc">Advance</strong></div>
-      <div><span>IF/ID</span><strong data-pipe="if">Load</strong></div>
-      <div><span>ID/EX</span><strong data-pipe="id">Load</strong></div>
-    </div>
-    <div class="sys-buttons">
-      <button type="button" data-target="machine" data-control="example" data-value="2">Load-use</button>
-      <button type="button" data-target="machine" data-control="example" data-value="3">Add redirect</button>
-      <button type="button" data-target="machine" data-control="example" data-value="4">Use x0</button>
-    </div>
-    <dl>
-      <div><dt>stall</dt><dd data-target="machine" data-pin="stall">0</dd></div>
-      <div><dt>flush_if_id</dt><dd data-target="machine" data-pin="flush_if_id">0</dd></div>
-      <div><dt>flush_id_ex</dt><dd data-target="machine" data-pin="flush_id_ex">0</dd></div>
-      <div><dt>ex_mem_read</dt><dd data-target="machine" data-pin="ex_mem_read">0</dd></div>
-    </dl>
-  </div>
-  <figcaption>The register actions follow the current stall and flush outputs. The Ruby test below clocks an IF/ID register with these controls to verify that a stalled instruction survives the edge.</figcaption>
-</figure>
+<p>At clock 4 the status arrives from the board. At clock 5 the mask reaches EX and gets the result from MEM/WB through <code>forward_a = 2</code>. The delay moving ANDI into EX was one clock. No software no-operation was inserted into the program.</p>
 
-<p>As the load completes MEM, the dependent instruction can advance from ID to EX. It now receives the loaded value through MEM/WB. The <a href="https://github.com/circtio/circt-workspace/blob/main/spec/examples/riscv/pipelined_cpu_spec.rb#L127-L154">complete CPU test</a> stores 42 at address <code>0x100</code>, loads it into <code>x1</code> and immediately adds 8. The expected result is <code>x2 = 50</code>. A result of 264 would indicate that the core forwarded the address.</p>
+<p><strong>ANDI to BEQ.</strong> At clock 6 the branch needs the masked value. It selects the most recent result from EX/MEM. If two older instructions both write the same register, the younger of those two must win. The forwarding network encodes that priority explicitly.</p>
 
-<h2>Give a control redirect priority over a stall</h2>
+{{source:circt-rb-examples/gems/circt-riscv/lib/circt/examples/riscv/hdl/pipeline/forwarding_unit.rb#L42-L56}}
 
-<p>Taken branches, jumps, traps and returns can <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/pipeline/cpu.rb#L2275-L2294">redirect the program counter</a>. Any younger instructions on the old path become invalid. If a load triggers a trap while a dependent instruction waits in decode, the core must discard that instruction and fetch from the trap handler.</p>
+<h2>Test the control units in isolation</h2>
 
-<pre><code>load_use_hazard = ex_mem_read &amp; (
-  (rs1_used &amp; (ex_rd_addr == id_rs1_addr)) |
-  (rs2_used &amp; (ex_rd_addr == id_rs2_addr))
-)
-redirect = branch_taken | jump
-stall &lt;= load_use_hazard &amp; ~redirect
-flush_if_id &lt;= redirect
-flush_id_ex &lt;= redirect | load_use_hazard</code></pre>
+<p>This second instrument evaluates the actual hazard and forwarding units with selected input vectors. Its example uses x5 for the register match so that the same decision can be tested independently of the program. Each selection presents a new set of inputs to combinational logic.</p>
 
-<p><button type="button" data-target="machine" data-control="example" data-value="3">Assert both conditions</button>. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/pipeline/hazard_unit.rb#L36-L56">hazard unit</a> clears <code>stall</code> and asserts both flush outputs. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/pipeline/cpu.rb#L885-L890">PC write enable</a> is <code>~stall</code>. If the stall persisted, the PC would retain the old address even with the trap target selected.</p>
+{{widget:pipeline}}
 
-<p>To check the zero-register case, <button type="button" data-target="machine" data-control="example" data-value="4">set the source and destination to x0</button>. The hazard unit excludes <code>x0</code> as a dependency and the forwarding unit rejects writes to it. Both checks preserve the <a href="/blog/risc-v-registers/">zero-register invariant</a> when a bypass path is available.</p>
+<p>Select <strong>EX/MEM wins</strong> and then <strong>MEM/WB wins</strong>. The first vector presents two matching destinations. The second changes the newer destination so only WB matches. Compare <code>forward_a</code>. Next choose <strong>Load-use</strong> and check for a stall and an ID/EX flush, with IF/ID preserved. <strong>Ignore x0</strong> makes the destination match zero and should produce neither a bypass nor a hold.</p>
 
-<h2>Verify IF/ID state across stall and flush edges</h2>
+<p><strong>Redirect</strong> presents a conflict. Even with a load match, an older redirect makes the younger operations irrelevant. The PC must be free to accept the target. The hold goes away and both younger slots are cleared. One real way to produce both signals is a trap on a load whose result the following instruction would have used. The full core feeds jumps, traps and privilege returns into this same <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/pipeline/cpu.rb#L2287-L2293">redirect decision</a>.</p>
 
-<p>The Ruby test uses <code>x1</code> for the dependency and connects the hazard outputs to the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/pipeline/if_id_reg.rb#L31-L51">IF/ID register</a>. A stall must preserve the pending instruction. A flush must replace it with a zero word. The core uses opcode zero to recognize an empty slot and <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/pipeline/cpu.rb#L1986-L1992">suppress interrupts in that slot</a>. A software NOP has opcode <code>0x13</code> and counts as a valid instruction.</p>
+<h2>Check which instructions reached a device</h2>
+
+<p>The following observations come from the optional two-core run in the downloadable Ruby lab. Both local harnesses start the image at address zero. The polling program uses PC-relative control flow and an absolute UART base, so relocating it leaves its behavior unchanged. The PC columns below are hexadecimal offsets and clock numbers are decimal.</p>
+
+<table>
+<caption>Selected clocks from the pipelined IR execution</caption>
+<thead><tr><th>Clock</th><th>Fetch PC</th><th>Decode PC</th><th>Execute PC</th><th>Observed effect</th></tr></thead>
+<tbody>
+<tr><td>3</td><td>0C</td><td>08</td><td>04</td><td>Hold fetch and decode, forward the base</td></tr>
+<tr><td>4</td><td>0C</td><td>08</td><td>Bubble</td><td>MEM reads status <code>0x60</code></td></tr>
+<tr><td>5</td><td>10</td><td>0C</td><td>08</td><td>Mask receives the load from WB</td></tr>
+<tr><td>6</td><td>14</td><td>10</td><td>0C</td><td>Taken branch discards both younger loads</td></tr>
+<tr><td>10</td><td>0C</td><td>08</td><td>Bubble</td><td>MEM reads status <code>0x61</code></td></tr>
+<tr><td>12</td><td>14</td><td>10</td><td>0C</td><td>Branch falls through, preserving the receive load</td></tr>
+<tr><td>14</td><td>1C</td><td>18</td><td>14</td><td>MEM reads <code>0x41</code> at the UART base</td></tr>
+<tr><td>19</td><td>2C</td><td>28</td><td>24</td><td>MEM writes A while EX redirects the fetch PC</td></tr>
+<tr><td>20</td><td>04</td><td>Bubble</td><td>Bubble</td><td>TX history contains one byte</td></tr>
+</tbody>
+</table>
+
+<p>The receive load already in decode at clock 6 would have consumed a real byte had it reached MEM. Canceling it is part of correctness. At clock 19 the store is older than the jump, so the redirect must preserve it. A design that clears every stage on a redirect would lose the character.</p>
+
+<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/pipeline/if_id_reg.rb#L33-L50">IF/ID register</a> uses an all-zero instruction for a flushed slot. An ordinary encoded NOP is a real instruction with a PC. Treating a cleared slot as executable could let an interrupt save a placeholder PC. The pipeline <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/pipeline/cpu.rb#L1989-L1992">checks the bubble encoding</a> before admitting an asynchronous interrupt.</p>
+
+<h2>Reproduce the two-core measurement</h2>
+
+<p>The default lab clocks the IF/ID register and drives the two control units. For the complete trace, use a workspace with the <a href="/docs/installation/dev-environment#add-native-simulation">native IR interpreter installed</a>. From its root run <code>RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib /path/to/example.rb --cores</code>. The optional run prints the two sets of probes and checks the MMIO write, its timing and the transmitted history.</p>
+
+<p>The earlier output in the single-cycle trace is a latency measurement in clocks. To compare physical performance we would also need clock periods, a memory timing model and a representative workload. What the trace establishes is more specific. Both cores consume one A and produce one A, even though one has to discard two speculative loads before the first successful poll.</p>
 
 {{lab}}
-
-<p>Set the first <code>wb_rd_addr</code> to 2. The first selector should remain 1. After disabling the younger write, the WB destination no longer matches <code>x1</code>, so change the second assertion to expect selector 0. The <a href="/blog/risc-v-xv6/">Sv32 store test</a> exercises another source of redirects, a page permission fault that blocks a write and transfers control to a trap handler.</p>

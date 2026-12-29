@@ -1,34 +1,73 @@
-<p>Changing opcode <code>$4C</code> to <code>$6C</code> turns an absolute jump into an indirect jump on the 6502. Both instructions carry the operand <code>$12FF</code>. The decoder determines whether the processor loads that value into the program counter or uses it as a pointer to read a destination from memory.</p>
+<p>Two instructions can leave PC at <code>$8008</code> with the same values in A, X, Y and P. One leaves the subroutine able to return. The other gives it no way to recover the caller’s address. The difference between <code>JSR $8008</code> and <code>JMP $8008</code> is visible on the stack before the first byte of the subroutine is fetched.</p>
 
-<p>The simulator starts after four reads. The instruction register contains opcode <code>$4C</code> and operand <code>$12FF</code>. <button type="button" data-target="machine" data-control="seek" data-value="7">Run to the next fetch</button>. The program counter (PC) should now hold <code>$12FF</code>.</p>
+<h2>Find the decision in the decoder</h2>
 
-<figure>
-  <circt-widget id="machine" demo="mos6502" view="inspect" preset="absolute" probes="opcode,mode,baseCycles,operand,pc" probe="mode"></circt-widget>
-  <figcaption>Both programs start at <code>$8000</code>. Compare <code>mode</code> and <code>baseCycles</code> at read 4 for each opcode. The processor stops when it requests the next opcode at the jump destination.</figcaption>
-</figure>
+<p>At clock 4, the instruction register holds opcode <code>$20</code> and operand <code>$8008</code>. The PC is <code>$8003</code>. At this point the core has enough information to enter the routine. Why does it spend two more clocks writing memory first?</p>
 
-<p>Now <button type="button" data-target="machine" data-control="program" data-value="0">switch to indirect</button>. This replaces the first byte with <code>$6C</code>, resets the CPU and replays the same five reads. The PC still holds <code>$8003</code>. <button type="button" data-target="machine" data-control="seek" data-value="7">Finish the indirect jump</button> to complete the last two bus reads. With the default memory contents, the PC should reach <code>$7856</code>.</p>
+<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/instruction_decoder.rb#L279-L283">jump entries in the decoder</a> describe each opcode as a record. The fields that matter here are the instruction type, addressing mode and write indication. All four entries below have type <code>TYPE_JUMP</code>.</p>
 
-<p>At read <output data-target="machine" data-pin="ticks">4</output>, opcode <output data-target="machine" data-pin="opcode" data-format="hex">$4C</output> selects addressing mode <output data-target="machine" data-pin="mode">6</output> and a base cost of <output data-target="machine" data-pin="baseCycles">3</output> cycles. The PC holds <output data-target="machine" data-pin="pc" data-format="hex">$8003</output>.</p>
+<table>
+  <caption>Decode fields that route control transfers</caption>
+  <thead><tr><th scope="col">Opcode</th><th scope="col">Operation</th><th scope="col">Mode</th><th scope="col"><code>is_write</code></th><th scope="col"><code>cycles_base</code></th></tr></thead>
+  <tbody>
+    <tr><td><code>$20</code></td><td>JSR</td><td>Absolute</td><td>1</td><td>6</td></tr>
+    <tr><td><code>$4C</code></td><td>JMP</td><td>Absolute</td><td>0</td><td>3</td></tr>
+    <tr><td><code>$6C</code></td><td>JMP</td><td>Indirect</td><td>0</td><td>5</td></tr>
+    <tr><td><code>$60</code></td><td>RTS</td><td>Implied</td><td>0</td><td>6</td></tr>
+  </tbody>
+</table>
 
-<h2>Opcode matching and addressing modes</h2>
+<p>Ruby builds a set of lookup tables from these records when the class loads. Each table maps opcode to one field. Inside <code>behavior</code>, the calls to <code>case_select</code> describe parallel logic. The instruction register presents the opcode once and all of the fields become available to the rest of the CPU.</p>
 
-<p>A decoder maps an instruction byte to control signals. Both <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/instruction_decoder.rb#L279-L284">JMP entries</a> select <code>TYPE_JUMP</code> and leave the general-purpose registers unchanged. The <code>addr_mode</code> output determines how the processor resolves the destination.</p>
+{{source:circt-rb-examples/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/instruction_decoder.rb#L371-L384}}
 
-<pre><code>absolute = [0x4c, 0xff, 0x12]
-indirect = [0x6c, 0xff, 0x12]
-changed = absolute.first ^ indirect.first  # 0x20</code></pre>
+<p>The field <code>is_write</code> stays asserted throughout this call, including the operand reads. It tells the controller what kind of work is required. A different signal, <code>mem_write</code>, tells the memory interface exactly which clock should modify a byte. Confusing those two signals would turn an entire instruction into writes.</p>
 
-<p>The exclusive OR of the two opcodes is <code>0x20</code>, so they differ only in bit 5. Testing that bit alone would also match <code>$6D</code>, which encodes add with carry. The decoder must distinguish the full opcode.</p>
+<h2>From an opcode to two bus requests</h2>
 
-<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/instruction_decoder.rb#L371-L383">full decoder</a> constructs a Ruby hash for each output when the class loads. Within <code>behavior</code>, <code>case_select</code> converts those tables into selection logic driven by the opcode input. The mode values are <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/instruction_decoder.rb#L38-L51">internal encodings</a>. Mode 6 uses the operand directly. Mode 9 dereferences it.</p>
+<p>The controller decides what follows the second operand byte. Read the nested selectors from the outside in. An indirect operand needs pointer reads. A jump that writes needs a call frame. Other instructions may need an operand read, a store or just execution.</p>
+
+{{source:circt-rb-examples/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/control_unit.rb#L211-L218}}
+
+<p>The <code>JSR</code> row selects <code>STATE_JSR_PUSH_HI</code>. The next state is unconditionally <code>STATE_JSR_PUSH_LO</code>, followed by <code>STATE_EXECUTE</code>. Both push states enable a memory write and a stack decrement. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/control_unit.rb#L373-L405">address and write-data selectors</a> choose the stack address on both clocks and a different byte of the saved PC on each.</p>
+
+<p>A stack needs an agreed convention for the saved value. The 6502 saves the address of the final byte of the call instruction. On return, <code>RTS</code> adds one. The PC has already advanced past the operand, so this core subtracts one from <code>$8003</code> to obtain <code>$8002</code>. The subtraction happens on all 16 bits before the byte split. If the next instruction were at <code>$8100</code>, the saved value would have to be <code>$80FF</code>. Subtracting only from the low byte would miss that borrow.</p>
+
+{{source:circt-rb-examples/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/cpu.rb#L398-L403}}
+
+<h2>Read the stack in the waveform</h2>
+
+<p>SP is an eight-bit offset within page one. It identifies the next free location for a push. A push writes there first, then decrements SP. Memory and the stack register observe the same edge, so the address in a write row contains the old offset while the SP column shows its new value.</p>
+
+{{machine}}
+
+<p class="cursor-note"><span>Cursor · clock {{read:ticks}}</span> The CPU drives {{read:data_out:2}} at {{read:addr:4}} with R/W at {{read:rw}}. On a push, compare the low byte of this address with SP after the edge ({{read:reg_sp:2}}).</p>
+
+<table>
+  <caption>Two writes between operand fetch and execution</caption>
+  <thead><tr><th scope="col">Clock</th><th scope="col">State</th><th scope="col">Transaction</th><th scope="col">SP after</th><th scope="col">PC after</th></tr></thead>
+  <tbody>
+    <tr><td>4</td><td>FETCH_OP2</td><td>Read <code>$80</code> at <code>$8002</code></td><td><code>$FD</code></td><td><code>$8003</code></td></tr>
+    <tr><td>5</td><td>JSR_PUSH_HI</td><td>Write <code>$80</code> at <code>$01FD</code></td><td><code>$FC</code></td><td><code>$8003</code></td></tr>
+    <tr><td>6</td><td>JSR_PUSH_LO</td><td>Write <code>$02</code> at <code>$01FC</code></td><td><code>$FB</code></td><td><code>$8003</code></td></tr>
+    <tr><td>7</td><td>EXECUTE</td><td>Read <code>$85</code> at <code>$8003</code></td><td><code>$FB</code></td><td><code>$8008</code></td></tr>
+  </tbody>
+</table>
+
+<p><button type="button" data-target="machine" data-control="seek" data-value="5">Inspect the first push</button>. The high byte of the saved address happens to equal the high byte of the destination. The second push disambiguates them. If <code>data_out</code> shows <code>$08</code> on clock 6, the circuit has saved the destination. If it shows <code>$03</code>, it has saved PC without subtracting one.</p>
+
+<p><button type="button" data-target="machine" data-control="seek" data-value="7">Follow the transfer</button>. The bus briefly presents the caller’s <code>STA</code> at <code>$8003</code>. Its opcode is ignored because <code>sync</code> is low and the instruction register’s opcode enable is low. The PC captures the address generator’s absolute result. At clock 8 the next synchronized read fetches <code>LDA</code> at <code>$8008</code>.</p>
+
+<p>There are seven clocks from the first synchronized fetch to the beginning of the next. The decoder’s <code>cycles_base</code> field says six. The controller advances through its states using its own transition logic. It does not count down that field. Use the distance between synchronized reads to measure this core. The absolute <code>JMP</code> control case takes five clocks here and omits both pushes.</p>
+
+<h2>Test the stack at its boundary</h2>
+
+<p>A downward-growing stack in a fixed page has a sharp edge at <code>$0100</code>. The lab loads X with zero and transfers it into SP using <code>TXS</code>. The next call writes the high byte at <code>$0100</code>. An eight-bit decrement wraps zero to <code>$FF</code>, so the second write belongs at <code>$01FF</code>. A 16-bit decrement of the whole address would land in page zero and corrupt unrelated data.</p>
+
+{{source:circt-rb-examples/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/registers/stack_pointer.rb#L29-L36}}
+
+<p>The test follows the return as well. Its two reads must visit <code>$01FF</code> and <code>$0100</code> in reverse order. There is no stack-depth check in this path. Another 256 pushed bytes would revisit the same storage. Code using nested calls or temporary pushes must leave enough room for every live return address.</p>
 
 {{lab}}
 
-<p>The two-entry decoder returns zero for unrecognized opcodes. The test checks that <code>$6D</code> misses, then runs both JMP <a href="/docs/basics/testing-with-rspec">test vectors</a> through the full decoder. To add <code>JSR</code>, a subroutine call, map <code>$20</code> to mode 6 and six cycles. Add an <code>is_write</code> output and check that it is high for the stack writes in <code>JSR</code> and low for both jumps.</p>
-
-<h2>Base cycle counts and observed bus reads</h2>
-
-<p>The opcode table lists base costs of three cycles for the absolute jump and five for the indirect jump. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/control_unit.rb#L241-L249">handwritten controller</a> also keeps the bus active in separate decode and execute states. Its traces therefore contain five and seven reads respectively. Use the table to test decode metadata and the trace to test this implementation’s bus activity.</p>
-
-<p><button type="button" data-target="machine" data-control="seek" data-value="4">Return to read four</button>. Compare the <button type="button" data-target="machine" data-control="program" data-value="1">absolute</button> and <button type="button" data-target="machine" data-control="program" data-value="0">indirect</button> modes. Both have assembled the same operand. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-mos6502/lib/circt/examples/mos6502/hdl/control_unit.rb#L211-L225">next-state logic</a> sends the absolute jump to execution and the indirect jump to two pointer reads. The <a href="/blog/mos-6502-fetch/">instruction register trace</a> shows how the CPU assembled the operand from two bytes.</p>
+<p>The comparison between call and jump gives a small regression test for the decoder. Holding the destination constant isolates the opcode as the only reason the paths differ. With the original call restored, the next job is to determine which byte the routine adds first.</p>

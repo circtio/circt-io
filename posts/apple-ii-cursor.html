@@ -1,0 +1,54 @@
+<p>The first character remains in two places. Text RAM contains <code>$C1</code> at <code>$0427</code>, and the keyboard still advertises A as pending. If the CPU returns immediately to polling, the next iteration can consume the same event again. The echo loop therefore needs two independent state updates. The keyboard has to clear its pending bit, and X has to move to the next column.</p>
+
+<h2>Acknowledge the device</h2>
+
+<p>The code after the store begins with <code>BIT $C010</code>. It sends an address to the board and leaves A intact. The read at <code>$C000</code> that supplied the character had no such clearing effect. Splitting the operations allows software to inspect a pending key before deciding whether to consume it.</p>
+
+{{program:L9-L15}}
+
+<p>The board asserts <code>read_key</code> whenever the CPU address lies between <code>$C010</code> and <code>$C01F</code>. That signal goes to the keyboard’s <code>read</code> input. The keyboard retains the scan code, so the low seven bits of its output still represent A. Only the pending flag falls.</p>
+
+{{source:circt-rb-examples/gems/circt-apple2/lib/circt/examples/apple2/hdl/keyboard.rb#L279-L288}}
+
+<p>The nesting of the two selectors specifies a priority rule. If an ordinary key reaches the latch on the same clock as a read, accepting the new key takes precedence on that edge. A read that remains asserted on a following clock can still clear it. This is one reason a single pending bit is insufficient for a lossless input queue. Our frames are spaced far enough apart to keep reception and acknowledgement separate.</p>
+
+<h2>Compare the internal and external addresses</h2>
+
+<p>The chapter opens on the second store. To reconstruct the path to it, rewind to the first acknowledgement and follow X. Keep the default A and B frames for this run.</p>
+
+{{machine}}
+
+<p class="cursor-note"><span>Cursor · tick {{read:ticks}}</span> The current column in X is {{read:x}}. At the next store, compare it with the offset of the address ({{read:addr:4}}) from the beginning of the row.</p>
+
+<p><button type="button" data-control="seek" data-value="619">Find the read at $C010</button>. The board-level Ruby check sees the rising edge of <code>read_key</code> at tick 613, six ticks earlier. The decoder uses the CPU’s own address wires. During that part of the cycle, the scanner still owns the external address mux. A debugger attached only to external RAM can see the outward address window and miss the beginning of a device strobe.</p>
+
+<p>The effect reaches a browser-visible register later. <button type="button" data-control="seek" data-value="836">Inspect A after the next poll</button>. It has changed from <code>$C1</code> to <code>$41</code>. The keyboard has acknowledged the previous key even though the ASCII code is still readable. The branch depends on bit seven, so this positive value keeps the CPU waiting.</p>
+
+<h2>Wrap the index with a compare</h2>
+
+<p>When the first store finished, X held <code>$27</code>, or 39. <code>INX</code> adds one. <code>CPX #40</code> sets flags as if subtracting forty from X, leaving X unchanged. Equality sets the zero flag. <code>BNE</code> branches when this flag is clear. With X equal to 40 the branch falls through to <code>LDX #0</code> and an absolute jump back to the poll.</p>
+
+<table>
+  <caption>Two paths through the same cursor code in the browser model</caption>
+  <thead><tr><th scope="col">Operation</th><th scope="col">After A</th><th scope="col">After B</th></tr></thead>
+  <tbody>
+    <tr><td>Increment X</td><td><button type="button" data-control="seek" data-value="654">Tick 654</button> gives $28.</td><td>Tick 1509 gives $01.</td></tr>
+    <tr><td>Compare with $28</td><td><button type="button" data-control="seek" data-value="682">Tick 682</button> gives P = $27, Z set.</td><td>Tick 1537 gives P = $A4, Z clear.</td></tr>
+    <tr><td>Branch if unequal</td><td>Fall through to the load at $0215.</td><td>Branch directly to $0205.</td></tr>
+    <tr><td>Resume polling</td><td><button type="button" data-control="seek" data-value="794">Tick 794</button> has X = 0.</td><td><button type="button" data-control="seek" data-value="1593">Tick 1593</button> has X = 1.</td></tr>
+  </tbody>
+</table>
+
+<p>Check the second branch displacement against the bytes. The operand ends at <code>$0214</code>, so the starting PC is <code>$0215</code>. The byte <code>$F0</code> represents −16. The sum is <code>$0205</code>, the same destination as the absolute jump on the wrap path. Both paths return to the load with a valid index between zero and 39.</p>
+
+<h2>Distinguish two faulty runs</h2>
+
+<p>Set <strong>Acknowledge</strong> to <strong>Read $C000</strong> and <button type="button" data-control="seek" data-value="934">inspect the first cell</button>. The altered instruction still occupies three bytes and still leaves A alone. Its address no longer asserts the clear signal. A second write of <code>$C1</code> begins at tick 929. The second frame cannot be responsible because it begins only at 1080. This timing argument establishes a repeated consumption even if someone later changes the second key to A.</p>
+
+<p>Restore the acknowledgement to <strong>Read $C010</strong>. Now set the comparison to 41 columns and <button type="button" data-control="seek" data-value="1363">inspect the misplaced B</button>. X is 40, the outgoing byte is <code>$C2</code> and the address is <code>$0428</code>. That is row nine. Here the receiver delivered the right key once. The wrap branch allowed an invalid index. The altered control path also changed the polling schedule, so the store arrives 56 ticks earlier than the default write at 1419.</p>
+
+{{lab}}
+
+<p>The test counts rising edges of two independent signals and preserves their timestamps. With the intended program there are exactly two writes and two acknowledgements before tick 1510. A checksum of the final screen would omit their order and timing. Start a regression with the program bytes, input frames and first failing tick so another run can reproduce the same observation. For an agent debugging a failing run, the earliest extra write and the missing acknowledgement provide a smaller, reproducible problem than an incorrect screen image.</p>
+
+<p>The original program returns to the wait loop indefinitely. In the next experiment a single branch operand redirects execution after B. That lets the same boot and keyboard sequence establish known conditions for testing the remaining I/O devices.</p>

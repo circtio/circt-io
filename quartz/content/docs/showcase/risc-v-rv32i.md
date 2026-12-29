@@ -32,6 +32,12 @@ end
 
 The [single-cycle core](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/cpu.rb) connects the register file, immediate generator, decoder, ALU and branch condition. The broader design includes compressed instruction decoding, control and status registers, privilege logic, an Sv32 translation cache, atomic reservation and floating-point and vector register hardware. Check the [extension and differential tests](https://github.com/circtio/circt-workspace/blob/main/spec/examples/riscv/differential_spec.rb) for behavior covered by each path.
 
+## Follow a byte through the polling loop
+
+The book’s UART echo program [reads the line status](https://circt.io/blog/risc-v-load/#machine) at clock 4. The byte arrives just after that read. `ANDI` keeps only bit 0 of the sampled value `$60`. At clock 6, `BEQ` sees zero in `rs1_data` and [branches back](https://circt.io/blog/risc-v/#machine) to `$80000004`.
+
+Compare the [receive read](https://circt.io/blog/risc-v-receive/#machine) at clock 10 with the [transmit store](https://circt.io/blog/risc-v-transmit/#machine) at clock 14. Both use `$10000000`. The direction of the transfer selects which UART register supplies or accepts `$41` (A). At clock 14, `data_we` is high and **TX count** is still zero. Advance one clock to see the UART accept the byte.
+
 ## A pipeline has different hazards
 
 The [five-stage core](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/pipeline/cpu.rb) separates fetch, decode, execute, memory and writeback. If two older instructions provide the same source register, the nearer result wins. A load can still be too early to forward. The [hazard unit](https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-riscv/lib/circt/examples/riscv/hdl/pipeline/hazard_unit.rb) stalls the consumer and inserts a bubble. A taken redirect overrides that stall.
@@ -54,13 +60,19 @@ unit = CIRCT::Examples::RISCV::Pipeline::HazardUnit.new('hazard')
 end
 ```
 
+The embedded hazard unit takes register numbers and control inputs directly. To measure its effect on execution, run the [pipeline Ruby test](https://circt.io/blog/risc-v-pipeline/#lab) with `--cores` and the native IR interpreter. Both harnesses start at address zero. The echoed byte reaches the UART after 15 clocks on the single-cycle core and 20 on the pipeline.
+
 ## Follow a virtual store to the UART
 
 The default program writes to the UART at physical address `$10000000` in machine mode. With Sv32 enabled, the supervisor program stores to virtual address `$1000`. A writable mapping translates that address to the UART and asserts `data_we`. A read-only mapping suppresses the write and raises a store page fault (`trap_cause = 15`). Use **Probe** to inspect `data_ptw_addr1` and `data_eff_perm_w` in **Trace**. Open **Tests** to verify all three cases.
 
 <div data-lab="riscv" data-preset="store"></div>
 
+The [faulting echo program](https://circt.io/blog/risc-v-sv32/#machine) stops for inspection at clock 21. Compare `trap_tval = $1000` with `data_we = 0` to verify that the trap records the virtual address and the UART receives no write.
+
 ## Boot a guest
+
+The [interrupt completion](https://circt.io/blog/risc-v-xv6/#machine) in the xv6 chapter uses the short echo program. At clock 28 the CPU writes source ID 10 to the interrupt controller’s machine-mode register at `$0C200004`. On the full board, [xv6 on hart 0](https://github.com/circtio/circt-workspace/blob/main/examples/riscv/software/bin/xv6_kernel.asm#L11909-L11959) uses the supervisor register at `$0C201004`. Use that address when tracing a console interrupt in the kernel.
 
 [Open xv6](https://circt.io/simulator/?runner=riscv) or [open Linux](https://circt.io/simulator/?runner=riscv_linux) for a fresh browser board. Guest assets depend on the selected build. Locally, use the [native development setup](../installation/dev-environment) and an RV32-capable cross toolchain. The default command-line IR runner uses the compiled engine. Prepare the guest you want to test.
 

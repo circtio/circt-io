@@ -1,0 +1,57 @@
+<p>The first instruction of our program is at <code>$0200</code>. At power-up the address register of the CPU contains <code>$FFFC</code>, the program counter contains zero, and the opcode register already contains a jump. All three observations are consistent. The processor needs an address from which to fetch the program, and the board supplies that address as data.</p>
+
+<h2>Install a reset vector</h2>
+
+<p>The reset vector is a pair of bytes in the ROM region. The 6502 stores a 16-bit quantity with its low byte first. To encode <code>$0200</code>, put <code>$00</code> at <code>$FFFC</code> and <code>$02</code> at <code>$FFFD</code>. A real firmware image can use the same mechanism to enter a monitor or loader. Here we install just the vector and place the entire program in RAM. We need neither a boot ROM image nor a disk to exercise the CPU and the board.</p>
+
+<p>This is the beginning of the Ruby testbench. Its array represents an external address space. Putting a byte in that array and giving the CPU permission to write it are separate decisions.</p>
+
+{{program:L110-L115}}
+
+<p>The board declares a <code>main_rom</code> memory. Follow the signal that actually reaches the CPU before choosing how to initialize it. For both RAM and the ROM region the input multiplexer selects <code>ram_do</code>. The browser’s <a href="https://github.com/circtio/circt-workspace/blob/main/lib/rhdl/cli/tasks/utilities/web_apple2_verilator_build.rb#L223-L253">external memory adapter</a> backs those regions with separate arrays and accepts writes only below <code>$C000</code>. Loading the internal ROM alone would leave this read path unchanged.</p>
+
+{{source:circt-rb-examples/gems/circt-apple2/lib/circt/examples/apple2/hdl/apple2.rb#L408-L416}}
+
+<h2>Start in the middle of a jump</h2>
+
+<p>Most of the hardware needed to reset the program counter already exists in an absolute jump. That instruction reads a low address byte, reads a high address byte and fetches the next instruction from the combined address. The model reuses this sequence by preloading the jump opcode and entering its second cycle. There is no instruction byte at <code>$FFFB</code> to look up.</p>
+
+{{source:circt-rb-examples/gems/circt-apple2/lib/circt/examples/apple2/hdl/cpu6502.rb#L589-L604}}
+
+<p><code>reset_values</code> gives register values for the reset case of a clocked process. The stack pointer starts at <code>$FD</code>. That choice models the resulting register value directly. It does not imply that this trace will reproduce the dummy stack accesses of a physical NMOS 6502 reset. Our test concerns the vector reads and the first instruction they select.</p>
+
+<p>The checkpoint below lands one tick after the program address appears on the external bus. The opcode probe still reads <code>$4C</code>, the jump. The program byte <code>$2C</code> is present on the input. Step until the opcode changes and compare the new value with the byte previously seen on <code>ram_do</code>.</p>
+
+{{machine}}
+
+<p class="cursor-note"><span>Cursor · tick {{read:ticks}}</span> Reset is {{read:reset}}. The memory input supplies {{read:ram_do:2}} at {{read:addr:4}}. Check when the PC ({{read:pc:4}}) first reflects both vector bytes.</p>
+
+<table>
+  <caption>Reset and fetch in the browser model with the default vector</caption>
+  <thead><tr><th scope="col">Tick</th><th scope="col">Measurement</th><th scope="col">Interpretation</th></tr></thead>
+  <tbody>
+    <tr><td><button type="button" data-control="seek" data-value="17">17</button></td><td>Address $FFFC, reset low</td><td>First vector byte after release. Earlier activity at this address occurred with reset asserted.</td></tr>
+    <tr><td><button type="button" data-control="seek" data-value="32">32</button></td><td>Address $FFFD, input $02</td><td>The high byte contributes $0200 after a left shift by eight.</td></tr>
+    <tr><td><button type="button" data-control="seek" data-value="45">45</button></td><td>Address $0200, input $00</td><td>The new address is visible. The external adapter still holds the preceding read value.</td></tr>
+    <tr><td><button type="button" data-control="seek" data-value="46">46</button></td><td>Address $0200, input $2C</td><td>Memory has supplied the instruction byte.</td></tr>
+    <tr><td><button type="button" data-control="seek" data-value="52">52</button></td><td>PC $0200, opcode $2C</td><td>The CPU has captured the opcode. The bus has already returned to the scanner.</td></tr>
+  </tbody>
+</table>
+
+<h2>Sample the right half of a tick</h2>
+
+<p>The adapter drives the master clock low and lets the circuit settle. It reads the current address, drives the corresponding byte on <code>ram_do</code> and settles the circuit again. Then it drives the clock high. The waveform records the resulting outputs. If that rising edge changes the address, the new address and the previous input appear in the same sample. The input catches up on the next low half. This accounts for the apparently wrong value at tick 45.</p>
+
+{{program:L96-L108}}
+
+<p>The Ruby helper follows the same order. There is a small sampling difference around derived clocks. For this first fetch, the browser shows the opcode change at tick 52 and the Ruby board reports it at 53. Both show address <code>$0200</code> at tick 45. In tests that compare the two, use an address window for a bus event and allow the register to settle before checking its result. Shifting the entire trace by one would misalign the addresses.</p>
+
+<h2>Decode the first three bytes</h2>
+
+<p>The first instruction is <code>BIT $C051</code>. Byte <code>$2C</code> selects the absolute form of BIT. The next two bytes, <code>$51</code> and <code>$C0</code>, encode the target with exactly the same byte order as the vector. The operand reads start at ticks 59 and 73. At tick 87, the processor drives <code>$C051</code>. At that point its program counter is already <code>$0203</code>, which is where the next opcode lives. Reading a PC trace as a list of device addresses would lose the access that matters.</p>
+
+<p>The Ruby trace reports the address and the backing byte at the start of each window. Its <code>t45 $0200=$2C</code> means that cell already contains the instruction. The browser table shows the input pin, which receives that byte at tick 46. The vector test below first checks the address requested by the CPU, then the order of the two vector reads, and finally the latched instruction. Exchange the bytes and predict the first bad address. A processor that fetches a perfectly valid instruction at the wrong location still fails the boot contract.</p>
+
+{{lab}}
+
+<p>The most useful breakpoint in a failed boot is often the first fetch after the vector. Once it is correct, the next uncertainty is ownership of the memory pins. Between each pair of instruction bytes, the display has been using those pins for its own reads.</p>

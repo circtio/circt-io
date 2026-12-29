@@ -1,49 +1,58 @@
-<p>A one-bit comparator should output 1 when its two inputs differ and 0 when they match. OR gives the correct result for three of the four input pairs. Exclusive OR (XOR) matches all four rows of the comparator’s truth table.</p>
+<p>Three times in this program the CPU reaches the same control state, DECODE. It holds the PC on the first visit, requests an increment on the second and prepares to halt on the third. The control state alone cannot tell us which will happen. We also need to know which bits the instruction decoder is driving.</p>
 
-<h2>The input pair that distinguishes OR from XOR</h2>
-<p>For <code>a = 1</code> and <code>b = 0</code>, both gates output 1. Set both inputs to 1 and the comparator must output 0. OR still outputs 1 because at least one input is high. XOR outputs 0 because the inputs match.</p>
-<p>Select <button type="button" data-target="flags" data-control="gate" data-value="xor">XOR</button> and turn <button type="button" data-target="flags" data-control="b" data-value="1">B on</button> with A high. Switch to <button type="button" data-target="flags" data-control="gate" data-value="or">OR</button> and compare the output at the same inputs.</p>
+{{machine}}
 
-<figure>
-  <circt-widget demo="gates" id="flags" view="inspect" probe="xor_out"></circt-widget>
-  <figcaption>The simulator drives six gates in parallel. Selecting a gate displays its output as Y. Each truth-table row contains an input combination and the output measured from the compiled circuit. Select a row to drive those inputs.</figcaption>
-</figure>
+<p class="cursor-note"><span>Cursor · clock {{read:ticks}}</span> The opcode is {{read:decoder__instruction:2}} and the decoded length is {{read:dec_instr_length}}. The increment request is {{read:ctrl_pc_inc_en}}, the load request is {{read:ctrl_pc_load_en}} and the resulting update enable is {{read:pc_update_en}}.</p>
 
-<p>With A = <output data-target="flags" data-history data-pin="a">1</output> and B = <output data-target="flags" data-history data-pin="b">0</output>, OR outputs <output data-target="flags" data-history data-pin="or_out">1</output> and XOR outputs <output data-target="flags" data-history data-pin="xor_out">1</output>. In <strong>Trace</strong>, select a row with both inputs high. Under <strong>Probe</strong>, switch from <code>or_out</code> to <code>xor_out</code> at that same vector. Enter 0 as the expected XOR output and select <strong>Check</strong>.</p>
+<p>At clock 2, <code>state_out</code> is 2, the encoding for DECODE. The instruction register contains <code>$A0</code>. The decoder reports <code>dec_instr_length = 2</code> and the controller leaves <code>ctrl_pc_inc_en</code> low. The CPU still needs the byte after the opcode. If it changed its address base now, the operand fetch could read part of the next instruction.</p>
 
-<h2>A one-bit comparator in Ruby</h2>
-<p>The component below exposes two input ports and a single output, <code>different</code>. Each port defaults to one bit. The output implements the inequality test with one XOR gate.</p>
-<pre><code>require 'circt/dsl'
+<h2>How the decoder gets a length</h2>
 
-class BitCompare &lt; CIRCT::Component
-  input :a
-  input :b
-  output :different
+<p>Write <code>$A0</code> in binary as <code>1010 0000</code>. A group of four bits is a nibble. The decoder extracts the high nibble with <code>instruction[7..4]</code>. Positions count from the right starting at zero, so these four bits give <code>1010</code>, decimal 10. That value selects the LDI arm of the length logic.</p>
 
-  behavior do
-    different &lt;= a ^ b
-  end
-end</code></pre>
-<p>Inside <a href="/docs/basics/ruby-dsl-fundamentals"><code>behavior</code></a>, <code>a</code> and <code>b</code> represent signals. The <code>^</code> operator constructs an XOR expression and <code>&lt;=</code> connects it to the output. This is <strong>combinational logic</strong>. Once the circuit settles, its outputs depend only on the current inputs. It needs no clock or stored state.</p>
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/instruction_decoder.rb#L159-L168}}
 
-<h2>Exhaustive testing with four input vectors</h2>
-<p>A test vector pairs a set of inputs with the expected outputs. Ruby’s <code>repeated_permutation</code> enumerates all four input pairs. For each pair, set the pins, call <code>propagate</code> to settle the circuit and read the output.</p>
-<pre><code>chip = BitCompare.new('compare')
-[0, 1].repeated_permutation(2) do |a, b|
-  chip.set_input(:a, a)
-  chip.set_input(:b, b)
-  chip.propagate
-  expected = a == b ? 0 : 1
-  raise "mismatch at a=#{a} b=#{b}" unless chip.get_output(:different) == expected
-end</code></pre>
-<p>The test derives the expected value from integer equality, independently of the gate equation. Replacing <code>^</code> with <code>|</code> makes the case <code>a = b = 1</code> fail. For a comparator that outputs 1 on equality, invert XOR with <code>~(a ^ b)</code>.</p>
+<p>The <code>case_select</code> expression describes a choice among signals. It can also use a second selection inside an arm. Look at the arm for opcode 2. <code>$20</code> needs two extra bytes, <code>$21</code> needs one, and the remaining store encodings need none. The program uses <code>$2E</code>, so it takes the one-byte default. This is why inferring an instruction’s length from its high nibble alone can put a debugger one or two bytes out of alignment.</p>
 
-<h2>Bit width and inversion</h2>
-<p>Select <button type="button" data-target="flags" data-control="gate" data-value="not">NOT</button>. The inverter uses only A, so the simulator hides B in this view. The other gates still share B. Set <button type="button" data-target="flags" data-control="b" data-value="0">B to 0</button>, then <button type="button" data-target="flags" data-control="b" data-value="1">B to 1</button>. The inverter output stays at <output data-target="flags" data-history data-pin="not_out">0</output> while A is unchanged.</p>
-<p>With <button type="button" data-target="flags" data-control="a" data-value="0">A low</button>, the inverter outputs 1. Ruby evaluates <code>~0</code> as −1. A <a href="/docs/basics/signals-and-types">one-bit port</a> retains only the least significant bit, which is 1.</p>
-<p><button type="button" data-target="flags" data-control="gate" data-value="and">AND</button> outputs 1 only when both inputs are high. <button type="button" data-target="flags" data-control="gate" data-value="nand">NAND</button> inverts that result. <button type="button" data-target="flags" data-control="gate" data-value="nor">NOR</button> inverts OR, so its only high output occurs when both inputs are zero.</p>
+<p>The decoder is <strong>combinational</strong>. Once its input signals settle, the outputs follow from their current values. The state register holding DECODE is <strong>sequential</strong>. It can preserve information from a previous clock. The control unit combines these two kinds of information to decide what the next edge should do.</p>
 
-<h2>Regression checks for all six gates</h2>
-<p>Open <strong>Tests</strong> and select <strong>Run tests</strong> to check all six outputs across four input pairs. These 24 checks run on a separate instance of the <a href="https://github.com/circtio/circt-web/blob/main/widgets/rtl/gates.rb">compiled gate model</a>. The Ruby test below also checks equality using <code>xor_out</code>. Replace <code>^</code> with <code>|</code> in the Ruby circuit and rerun it. Expect <code>xor_out(1, 1) was 1, wanted 0</code>.</p>
+<h2>Evaluate a control expression one bit at a time</h2>
+
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/control_unit.rb#L208-L216}}
+
+<p>Start with <code>no_inc</code>. Each term represents a reason to suppress the normal sequential advance. The vertical bar is bitwise OR. Any high term makes the result high. The return term uses AND, written <code>&amp;</code>, because it takes both a return instruction and an empty stack to trigger that particular condition. In this program only the halt term ever becomes high.</p>
+
+<p>Now consider the DECODE arm. The equality comparison produces one bit. The <code>~</code> inverts each bit of <code>no_inc</code>, which here means swapping 0 and 1. AND combines the comparison and the inverted inhibit bit. To request the increment, the length must equal one <em>and</em> the instruction must allow sequential advance. Ruby’s ordinary truth tests would treat the integer 0 as true. The hardware expression uses bit operations on signals, so that Ruby convention does not enter this decision.</p>
+
+<table>
+  <thead><tr><th>Clock</th><th>Opcode</th><th>Length = 1</th><th>Advance allowed</th><th>Increment</th></tr></thead>
+  <tbody>
+    <tr><td>2</td><td><code>A0</code> LDI</td><td>0</td><td>1</td><td>0</td></tr>
+    <tr><td>6</td><td><code>2E</code> STA</td><td>1</td><td>1</td><td>1</td></tr>
+    <tr><td>9</td><td><code>F0</code> HLT</td><td>1</td><td>0</td><td>0</td></tr>
+  </tbody>
+</table>
+
+<p>Compare <button type="button" data-control="seek" data-value="6">the store at clock 6</button> with <button type="button" data-control="seek" data-value="9">the halt at clock 9</button>. The state and length match. The operation accounts for the change in the increment request. Move back to <button type="button" data-control="seek" data-value="3">clock 3</button>. The decoder still reports a two-byte load, but the controller is now in FETCH_OP1. That arm tests for a length of two. The PC can advance on the edge that captures the operand.</p>
+
+<h2>Which request reaches the register?</h2>
+
+<p>The sequential increment is only one reason to change the PC. A jump selects an explicit target. A return uses a saved address once the control unit reaches EXECUTE, encoded as <code>$06</code>. CPU8 combines these requests at the top level.</p>
+
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L313-L316}}
+
+<p>At clock 3 the first term is 1. The jump or branch request is 0. The last term is also 0. Their OR makes <code>pc_update_en</code> high. Across this short program the increment and update probes agree on every clock. Their equations still matter. At a taken jump the target load alone can request an update. Following just the increment probe would miss it.</p>
+
+<h2>Test the input pairs the program omits</h2>
+
+<p>A truth table lists the output for every possible input pair. Use the separate two-input gate model below to inspect the predicates in the control logic. Select AND and set both inputs high to reproduce the successful DECODE condition for STA. Drop either input to reproduce one of the two reasons the other instructions hold. The model exposes individual gate functions independently of the CPU.</p>
+
+{{widget:gates}}
+
+<p>Next compare OR with exclusive OR (XOR). On inputs <code>00</code>, <code>01</code> and <code>10</code> they agree. On <code>11</code>, OR remains high and XOR goes low. A test observing only this program’s PC requests could miss that substitution, since none of its requests overlap. A four-row test of the gate catches it immediately.</p>
+
+<p>The Ruby lab checks all four rows, records the PC requests from the full processor, then holds an isolated instance of CPU8’s control unit in DECODE. Changing just the length and halt inputs while the clock stays high reproduces all three rows of the table. That test places the decision in the combinational outputs of the controller.</p>
+
+<p>One final test exercises the second input to the OR. The lab inserts a jump at <code>$0001</code> that skips the byte at <code>$0002</code> and reaches HLT at <code>$0003</code>. At clock 10 of this longer run, the increment request is 0 and the load request is 1. The combined enable is 1 and the proposed PC is 3. For the original program at clock 3, the increment request instead selects the low sixteen bits of a sum.</p>
+
 {{lab}}
-<p>XOR also computes the low bit of a binary sum. The <a href="/blog/full-adder/">four-bit adder</a> combines XOR and AND gates to propagate the carry between bit positions.</p>

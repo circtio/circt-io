@@ -23,22 +23,24 @@ export async function indexArticles(out, articles, series, references) {
   }
   index['blog/index'].links = [...series.map(s => 'blog/series/' + s.id + '/'), 'blog/introducing-rhdl'];
 
-  for (const { id, name, description } of series) {
+  for (const { id, name, description, title, program } of series) {
     const slug = 'blog/series/' + id + '/index';
     const chapters = articles.filter(a => a.series === id);
     index[slug] = {
-      slug, filePath: 'posts/series/' + id + '.html', title: name + ' · Complete series',
+      slug, filePath: 'posts/series/' + id + '.html', title: name + ' · Architecture and contents',
       links: chapters.map(a => 'blog/' + a.slug + '/'), tags: ['series', id],
-      content: description + ' ' + chapters.map(a => a.title).join(' ')
+      content: [title, description, program].join(' ')
     };
   }
   for (const article of articles) {
     const slug = 'blog/' + article.slug + '/index';
-    const content = words(await page(slug + '.html'));
+    const html = await page(slug + '.html');
+    const content = words(html);
+    const probes = html.match(/<circt-widget id="machine"[^>]+probes="([^"]+)"/)?.[1].split(',') ?? [];
     index[slug] = {
       slug, filePath: 'posts/' + article.slug + '.html', title: article.topic + ' · ' + article.title,
       links: ['blog/series/' + article.series + '/'], tags: ['interactive', article.slug],
-      content: content + ' Interactive ' + article.demo + ' widget.'
+      content: content + ' ' + [article.demo, article.preset, ...probes].join(' ')
     };
   }
   for (const ref of references) {

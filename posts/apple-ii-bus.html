@@ -1,38 +1,59 @@
-<p>An Apple II program can write a character directly to text RAM in ten bytes of code. To verify the write, trace the processor’s indexed store through address calculation, write enable and the board logic that shares RAM with the video circuit.</p>
+<p>The first store instruction puts the destination <code>$0427</code> on the external address bus twice. The outgoing byte is <code>$C1</code> both times. If a trace collector counts address matches it reports two stores. If it counts every tick with write enable high it reports five. Our program executed one store. The difference lies in the protocol that qualifies a memory transaction.</p>
 
-<p>The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/apple2.rb#L109-L116">Ruby board definition</a> instantiates <code>Apple2::CPU6502</code>. This core decodes instructions through a ROM and has a different controller from the <a href="/blog/mos-6502/">standalone MOS6502</a>. The program below exercises opcode <code>$9D</code>, an absolute store indexed by X.</p>
+<h2>Construct the destination from three inputs</h2>
 
-<figure>
-  <circt-widget id="machine" demo="apple2" view="inspect" probes="opcode,x,a,addr,byte,we" probe="we"></circt-widget>
-  <figcaption>The program starts at <code>$0200</code>. Each sample records a text RAM write with <code>we = 1</code>. Compare <code>x</code> with the address offset and <code>a</code> with the byte on the data bus.</figcaption>
-</figure>
+<p>The instruction starts at <code>$020A</code>. Its bytes are <code>$9D $00 $04</code>. The opcode selects an absolute base address indexed by X. The second and third bytes contain the low and high halves of <code>$0400</code>. The preceding immediate load put 39 in X. The final address is <code>$0400 + $27 = $0427</code>. The processor must perform this calculation without disturbing A, which still holds the keyboard result.</p>
 
-<p>Select a cell or set the destination to <button type="button" data-target="machine" data-control="address" data-value="1040">address $0410</button>. The simulator changes the instruction operands and restarts the CPU with the current text page intact. Select <button type="button" data-target="machine" data-control="byte" data-value="193">the letter A</button> to change the data at the same destination.</p>
+<p>The Ruby core builds a table of control fields for the opcodes. In the row for <code>$9D</code>, <code>ADDR_WRITE_ABSX</code> selects the addressing sequence and <code>ALU_IN_A</code> chooses the accumulator. The zero fields for register and flag updates matter. A store leaves the source and status available to the following instructions.</p>
 
-<p>The current instruction has opcode <output data-target="machine" data-pin="opcode" data-format="hex">$9D</output> and index <code>X</code> = <output data-target="machine" data-pin="x" data-format="hex">$27</output>. The address bus shows <output data-target="machine" data-pin="addr" data-format="hex">$0427</output> and RAM reads back <output data-target="machine" data-pin="ram" data-format="hex">$AA</output>. Changing only the character to A should change the RAM byte to <code>$C1</code> while preserving the opcode, index and destination.</p>
+{{source:circt-rb-examples/gems/circt-apple2/lib/circt/examples/apple2/hdl/cpu6502.rb#L426-L430}}
 
-<h2>Text mode and STA opcode decoding</h2>
+<p>Each memory access supplies one byte. The processor saves the low operand in a temporary register, <code>t_reg</code>. By the time the high byte arrives on <code>di</code>, both the low byte and the selected index are available to an adder. The expression <code>cat</code> concatenates fields. The high field comes from the bus and the low field comes from the bottom eight bits of the sum.</p>
 
-<p><button type="button" data-target="machine" data-action="reset">Reset the board</button>. The first instruction, <code>BIT $C051</code>, reads a memory-mapped control address. The board treats accesses in the <code>$C05x</code> range as <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/apple2.rb#L278-L287">soft switches</a>. Bits 3 through 1 select a latch and bit 0 supplies its value. Accessing <code>$C051</code> sets latch zero, which <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/apple2.rb#L313-L318">selects text mode</a>.</p>
+{{source:circt-rb-examples/gems/circt-apple2/lib/circt/examples/apple2/hdl/cpu6502.rb#L832-L842}}
 
-<p>The next two instructions load the X index register with 39 and the accumulator A with <code>$AA</code>, the normal-text code for an asterisk. The three bytes at <code>$0207</code> are <code>9D 00 04</code>. The opcode selects <code>STA</code> with X indexing. The remaining bytes encode the base address <code>$0400</code>, low byte first.</p>
+<h2>Identify a write in a pin trace</h2>
 
-<pre><code>table[0x9D] = encode.call(
-  0, 0, ADDR_WRITE_ABSX, ALU_IN_A, ALU1_INP, ALU2_PSS
-)</code></pre>
+<p>The checkpoint is the first asserted sample of <code>ram_we</code>. In the preceding 64 ticks, find the reads of the opcode and both operands. Then count the appearances of <code>$0427</code> and inspect the write enable at each one. The waveform labels <code>byte</code> and <code>ram_do</code> represent opposite directions at the memory interface. The outgoing byte is a valid store only while the board qualifies it.</p>
 
-<p>This <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/cpu6502.rb#L427-L431">Ruby table entry</a> encodes one control word in the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/cpu6502.rb#L545-L548">256-entry, 48-bit decode ROM</a>. The first two zeroes disable register and flag updates. The address field selects an indexed write. The ALU fields route the accumulator to the data output unchanged. During instruction fetch, the CPU latches the <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/cpu6502.rb#L623-L635">selected word</a> alongside the opcode.</p>
+{{machine}}
 
-<h2>Effective address and write timing</h2>
+<p class="cursor-note"><span>Cursor · tick {{read:ticks}}</span> X holds {{read:x:2}} and the outgoing byte is {{read:byte:2}}. Check the bus address ({{read:addr:4}}) while the write enable ({{read:we}}) is high.</p>
 
-<p>During <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/cpu6502.rb#L832-L842">address calculation</a>, <code>t_reg</code> holds the low byte, <code>$00</code>. Adding X gives <code>$27</code>. The high byte on the input bus is <code>$04</code>, so the write targets <code>$0427</code>. The program counter (PC) has already advanced to <code>$020A</code>, just past the store instruction.</p>
+<table>
+  <caption>CPU windows around STA $0400,X in the default browser run</caption>
+  <thead><tr><th scope="col">Window starts</th><th scope="col">Address</th><th scope="col">Effect</th></tr></thead>
+  <tbody>
+    <tr><td>507</td><td>$020A</td><td>Fetch $9D. The opcode register changes at tick 514.</td></tr>
+    <tr><td>521</td><td>$020B</td><td>Read the low operand $00.</td></tr>
+    <tr><td>535</td><td>$020C</td><td>Read the high operand $04.</td></tr>
+    <tr><td><button type="button" data-control="seek" data-value="549">549</button></td><td>$0427</td><td>Provisional indexed address. No write.</td></tr>
+    <tr><td><button type="button" data-control="seek" data-value="563">563</button></td><td>$0427</td><td>Final address window starts. Write enable is still low.</td></tr>
+    <tr><td><button type="button" data-control="seek" data-value="564">564</button></td><td>$0427</td><td>Write enable rises with $C1 on the outgoing pins.</td></tr>
+    <tr><td><button type="button" data-control="seek" data-value="569">569</button></td><td>$0427</td><td>Write enable has fallen. The readback input now shows $C1.</td></tr>
+  </tbody>
+</table>
 
-<p>The CPU asserts <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/cpu6502.rb#L753-L770">write enable</a> on entering the write state. The <a href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-apple2/lib/circt/examples/apple2/hdl/apple2.rb#L307-L311">board</a> enables a RAM write only when <code>phi0</code> is high and the active-low row strobe <code>ras_n</code> is low. A single transaction can span several master clocks. The simulator counts only the rising edge of <code>ram_we</code>.</p>
+<p>The core distinguishes a preparatory state from a write state. Indexed stores enter <code>STATE_PRE_WRITE</code> even if their low-byte addition fits. The transition to the write state sets the CPU’s registered write request. At board level, the request is further qualified by the row strobe and the CPU phase. This last gate narrows the seven-tick address window to five ticks.</p>
 
-<h2>Test the CPU with an isolated RAM model</h2>
+{{source:circt-rb-examples/gems/circt-apple2/lib/circt/examples/apple2/hdl/cpu6502.rb#L1193-L1206}}
 
-<p>The Ruby test first checks the control bits for <code>$9D</code>. It then connects the CPU to a 64 KiB array containing the reset vector and the ten-byte program. The array returns zero at <code>$C051</code> because this test omits the board peripherals. The assertion checks the destination, data and PC on the first write.</p>
+<p>The external memory adapter assigns the same byte to the same RAM location during each asserted tick. Repeating an assignment to RAM has the same final effect as performing it once. A device that increments a counter on an event would need a more careful interface. In our test the transaction counter detects a transition from low to high. A separate assertion checks that data and address stay stable on every high sample. Counting edges alone would miss a change partway through the window.</p>
+
+<h2>Distinguish a memory cell from the read pin</h2>
+
+<p>At tick 564 the inspector’s <code>$0427</code> reading already shows <code>$C1</code> while <code>ram_do</code> still reads zero. The former comes from host memory after the adapter has applied the write. The latter was sampled from memory during the low half of the clock, before the write. <button type="button" data-control="seek" data-value="565">Advance to tick 565</button> and the two agree. A test comparing them on the first enabled tick would report a false failure.</p>
+
+<p>Change the first key to 2 and repeat the comparison. The value on A and the outgoing pins changes to <code>$B2</code>. The index, address, write window and one-tick separation between the two observations stay fixed. This is a way to test the data path independently of the address calculation.</p>
+
+<h2>Make the provisional address wrong on purpose</h2>
+
+<p>There is a reason to keep a preparatory state. Replace the instruction’s low operand with <code>$F0</code>, retaining the same X and A. Now the low addition is <code>$F0 + $27 = $117</code>. The low eight bits are <code>$17</code> and the ninth bit is one. That bit must increment the high address byte from four to five. The core preserves a nine-bit sum to carry this information into the next state.</p>
+
+{{source:circt-rb-examples/gems/circt-apple2/lib/circt/examples/apple2/hdl/cpu6502.rb#L813-L818}}
+
+<p>The second run in the Ruby experiment makes that change. It expects <code>$0417</code> at tick 549 with no write and <code>$0517</code> at tick 564 with write enable high. After the store, the earlier address must remain zero. Inspecting only the final address would miss a design that writes both locations. The two runs also show why the original store uses the same number of cycles even when the carry is clear.</p>
 
 {{lab}}
 
-<p>Change the initial X value from <code>0x27</code> to <code>0xff</code>. Expect a store at <code>$04FF</code> and use <code>ram[store[0]]</code> in the final print statement. On the full board, <button type="button" data-target="machine" data-control="address" data-value="1279">start at $04FF</button>. <button type="button" data-target="machine" data-action="step">Advance one store</button>. X wraps to zero and the next write targets <code>$0500</code>. The high byte of the instruction is now <output data-target="machine" data-pin="baseHigh" data-format="hex">$04</output>. The <a href="/blog/apple-ii/">text memory trace</a> shows how the program updates that byte.</p>
+<p>The simpler one-byte mutation in the first run has a different diagnostic value. It produces a correct byte and a correct index at <code>$0428</code>. Every electrical condition for a legitimate write is satisfied. Determining why a user would see the character on a different line requires a model of the display’s memory layout.</p>

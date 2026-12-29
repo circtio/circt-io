@@ -1,0 +1,60 @@
+<p>A loop can stop too early even when every store writes the right value. To catch that failure we need to know when the loop counter changes, which flags describe its new value and which of those flags the branch sees. The first decrement in our boot program exposes all three.</p>
+
+{{program:L5-L10}}
+
+<p>By dot 20 the SM83 has put <code>$10</code> in B. That is sixteen in decimal. By dot 28 the accumulator A holds the byte to repeat, <code>$55</code>. HL points at the first byte of the tile. The instruction at <code>$0007</code> writes A to the address in HL and advances HL. The next byte, <code>$05</code>, requests <code>DEC B</code>. It subtracts one from B and leaves A alone.</p>
+
+<h2>What controls a register write?</h2>
+
+<p>A software interpreter might implement this instruction with a single assignment inside a case statement. The hardware has to supply inputs to the arithmetic and logic unit (ALU), choose an operation, route its result back to one register and enable that register on the right edge. The same ALU serves several instructions. The decoder translates the instruction bits and current timing state into the control signals for each transfer.</p>
+
+<p>The Game Boy sources include a separate microcode component. In this board, <code>GB</code> instantiates <code>SM83</code>, and the following instruction decode lives inside that core. For a trace of this board, follow the controls that actually drive the register assignments in <code>sm83.rb</code>.</p>
+
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/cpu/sm83.rb#L710-L722}}
+
+<p>In binary, <code>$05</code> is <code>00 000 101</code>. The high two bits and low three bits match the decrement pattern. Bits 5 through 3 select a destination. Code zero selects B. Code six would refer to the memory byte at HL and would require a read and a write, so this fast path explicitly excludes it.</p>
+
+<p>The decoder puts B on the ALU’s first input. The second selector gets code ten, which chooses the constant one. Here <code>bus_b</code> means the second input of the ALU. It can carry a value other than the contents of register B. Operation two selects subtraction. The result is eight bits wide, so a decrement at zero wraps to <code>$FF</code>.</p>
+
+<h2>The value on a wire can change twice</h2>
+
+{{machine}}
+
+<p>At dot 38 the instruction register has just received <code>$05</code>. B still holds <code>$10</code>, yet <code>debug_alu_result</code> already reads <code>$0F</code>. The ALU is combinational. Once the operation and both inputs settle, it presents the result without waiting for the next clock. The B register has its own timing condition.</p>
+
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/cpu/sm83.rb#L1613-L1617}}
+
+<p><button type="button" data-target="machine" data-control="seek" data-value="39">Advance to dot 39</button>. The edge leaving T3 loaded B with <code>$0F</code>. The instruction register still holds DEC B. The new B value immediately propagates back through the same subtractor, so the result wire now reads <code>$0E</code>. Has the processor decremented B twice?</p>
+
+<p>Compare the values at the cursor. B holds <output data-target="machine" data-history data-pin="debug_b" data-format="hex" data-width="2">—</output>, the ALU presents <output data-target="machine" data-history data-pin="debug_alu_result" data-format="hex" data-width="2">—</output> and F holds <output data-target="machine" data-history data-pin="debug_f" data-format="hex" data-width="2">—</output>.</p>
+
+<p><button type="button" data-target="machine" data-control="seek" data-value="42">Inspect the next opcode</button>. The branch is in IR and B remains <code>$0F</code>. The value <code>$0E</code> appeared at the input of the register, but the transfer required another enabled edge leaving T3 with DEC B selected. The next such edge belongs to the branch. A trace checker that counted every change on the ALU output as an instruction would report spurious work here.</p>
+
+<h2>Four bits record the arithmetic</h2>
+
+<p>The upper half of F holds four flags. Z records a zero result. N records subtraction. H records a carry or borrow across the low four bits. C records a carry or borrow across the whole byte for arithmetic operations that update it. DEC preserves the previous C. In this program C starts clear.</p>
+
+<table>
+<caption>DEC B with carry initially clear</caption>
+<thead><tr><th>Before DEC</th><th>After DEC</th><th>Z N H C</th><th>F</th></tr></thead>
+<tbody>
+<tr><td>$10</td><td>$0F</td><td>0 1 1 0</td><td>$60</td></tr>
+<tr><td>$0F</td><td>$0E</td><td>0 1 0 0</td><td>$40</td></tr>
+<tr><td>$01</td><td>$00</td><td>1 1 0 0</td><td>$C0</td></tr>
+<tr><td>$00</td><td>$FF</td><td>0 1 1 0</td><td>$60</td></tr>
+</tbody>
+</table>
+
+<p>The first subtraction needs a borrow because the low four bits of <code>$10</code> are zero. The design detects it by taking bit four of the exclusive OR of the two operands and the result. Here the expression is <code>($10 ^ $01 ^ $0F) = $1E</code>. Bit four is one. The last row matters if software accidentally initializes the counter to zero. Because the store precedes the decrement, the loop would write 256 bytes before it exits.</p>
+
+{{source:circt-rb-examples/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/cpu/sm83.rb#L959-L965}}
+
+<h2>How the branch consumes Z</h2>
+
+<p><code>JR NZ,-4</code> means jump relative if Z is clear. The displacement byte <code>$FC</code> represents negative four in eight-bit two’s complement. The CPU adds it to the PC after reading the displacement. At <button type="button" data-target="machine" data-control="seek" data-value="47">dot 47</button> the PC has advanced to <code>$000B</code>. The taken branch spends another machine cycle computing the target. At <button type="button" data-target="machine" data-control="seek" data-value="51">dot 51</button> the PC is back at <code>$0007</code>.</p>
+
+<p>Compare the <button type="button" data-target="machine" data-control="seek" data-value="399">last decrement</button>. B is now zero and F is <code>$C0</code>. The branch still reads its displacement, but skips the extra machine cycle. At dot 408 the CPU starts fetching the instruction at <code>$000B</code>. This four-dot timing difference lets us predict the full duration of the tile fill in the next chapter.</p>
+
+<p>The Ruby experiment runs the actual instruction stream with three initial B values. It lets the decoder and ALU settle at a low clock level to inspect the candidate result, then checks the committed register and flags. The tests separate wrong arithmetic from a wrong register selection or a write on the wrong edge.</p>
+
+{{lab}}

@@ -1,46 +1,60 @@
-<p>Adding <code>0111</code> and <code>0001</code> produces <code>1000</code>. The carry starts in bit 0 and reaches bit 3, even though both operands have a zero in that position. A four-bit ripple-carry adder implements this dependency by connecting the carry output of each stage to the next stage’s input.</p>
+<p>At clock 3 the PC reads <code>$FFFE</code>, the memory address is <code>$FFFF</code>, and the proposed next PC is <code>$0000</code>. These three values coexist. To check the circuit, first decide which of them belongs to the instruction in progress, which locates its operand and which will start the following instruction.</p>
 
-<h2>From a half adder to a full adder</h2>
-<p>Adding two one-bit values requires two output bits. For <code>a = b = 1</code>, the result is binary <code>10</code>. The <a href="/blog/gates/">XOR gate</a> computes the low bit, 0. An AND gate computes the carry, 1. Together these gates form a <strong>half adder</strong>.</p>
-<pre><code>sum   &lt;= a ^ b
-carry &lt;= a &amp; b</code></pre>
-<p>A <strong>full adder</strong> also accepts a carry input, <code>cin</code>. A second half adder adds <code>cin</code> to the first sum. An OR gate combines the two carry outputs into <code>cout</code>.</p>
-<p>Set <button type="button" data-target="bits" data-control="a" data-value="1">A to 1</button>, <button type="button" data-target="bits" data-control="b" data-value="0">B to 0</button> and <button type="button" data-target="bits" data-control="cin" data-value="1">Cin to 1</button>. In this case the incoming carry determines both outputs.</p>
-<figure>
-  <circt-widget demo="adder" id="bits" view="inspect" probe="cout"></circt-widget>
-  <figcaption>The selected OR gate combines the two carry paths into <code>cout</code>. Select either AND gate to inspect its inputs and Ruby expression. <strong>Truth table</strong> lists all eight input vectors. Select a row to drive those inputs, then <strong>Circuit</strong> to inspect the gates.</figcaption>
-</figure>
-<p>For the selected input vector, the sum bit is <output data-target="bits" data-history data-pin="sum">0</output> and the carry output is <output data-target="bits" data-history data-pin="cout">1</output>. Reconstruct the integer result with <code>2 * cout + sum</code>. For the initial inputs, <code>1 + 0 + 1</code> must produce 2.</p>
+{{machine}}
 
-<h2>Carry generation and propagation</h2>
-<p>Probe <button type="button" data-target="bits" data-control="probe" data-value="generate_bit">generate_bit</button> to detect a carry produced by A and B alone. It is high when both inputs are 1. Probe <button type="button" data-target="bits" data-control="probe" data-value="propagate_bit">propagate_bit</button> to detect when A and B differ. In that case, <code>cout</code> takes the value of <code>cin</code>.</p>
-<pre><code>behavior do
-  propagate_bit &lt;= a ^ b
-  generate_bit  &lt;= a &amp; b
-  carry_in_bit  &lt;= cin &amp; propagate_bit
-  sum           &lt;= propagate_bit ^ cin
-  cout          &lt;= generate_bit | carry_in_bit
-end</code></pre>
-<p>The <a href="https://github.com/circtio/circt-web/blob/main/widgets/rtl/adder.rb">Ruby model</a> exposes the intermediate signals as outputs. The two inputs to the final OR gate are <code>generate_bit</code> = <output data-target="bits" data-history data-pin="generate_bit">0</output> and <code>carry_in_bit</code> = <output data-target="bits" data-history data-pin="carry_in_bit">1</output>. In <strong>Trace</strong>, probe <code>carry_in_bit</code> to compare it with <code>cin</code> and <code>cout</code> for each input vector.</p>
+<p class="cursor-note"><span>Cursor · clock {{read:ticks}}</span> The PC holds {{read:pc_out:4}}. Compare the address on the memory pins, {{read:mem_addr:4}}, with the next PC input, {{read:pc_next:4}}. Which addition has wrapped?</p>
 
-<h2>Detecting a dropped carry</h2>
-<p>Connecting <code>cout</code> directly to <code>generate_bit</code> would pass every case with <code>cin = 0</code>. It would fail for <code>1 + 0 + 1</code>, where the second AND gate supplies the carry. Keep A and Cin high and set <button type="button" data-target="bits" data-control="b" data-value="1">B to 1</button>. The first AND gate now supplies the carry, so the faulty implementation would pass this case.</p>
-<p>Open <strong>Tests</strong> and select <strong>Run tests</strong>. The simulator checks two outputs for each of the eight input combinations. For an integer total of <code>a + b + cin</code>, the expected carry is <code>total / 2</code> using integer division and the expected sum bit is <code>total % 2</code>.</p>
+<h2>Two offsets from one address</h2>
 
-<p>The Ruby example passes the same vectors to <a href="/docs/basics/testing-with-rspec"><code>CIRCT::Test.check</code></a>. To reproduce the failure, change the last equation in <code>FullAdder</code> to <code>cout &lt;= generate_bit</code>. The first failing vector has A = 0, B = 1 and Cin = 1. Restore the OR gate before testing the four-bit circuit.</p>
+<p>The instruction at <code>$FFFE</code> is two bytes long. The CPU must read the second byte before it can finish LDI. In FETCH_OP1 the address selector chooses the PC plus one. That drives <code>mem_addr</code> with <code>$FFFF</code>. In the same state, <code>ctrl_pc_inc_en</code> is high. It selects a separate expression for <code>pc_next</code>.</p>
 
-<h2>Connecting four full-adder stages</h2>
-<p>For <code>0111 + 0001</code> with <code>cin = 0</code>, bit 0 generates a carry. Bits 1 and 2 propagate it. Bit 3 receives that carry and adds it to two zeros, producing the high bit of <code>1000</code>. Each stage uses the same <code>FullAdder</code> component.</p>
+{{source:circt-rb-examples/gems/circt-cpu8/lib/circt/examples/cpu8/hdl/cpu/cpu.rb#L345-L357}}
 
-<pre><code>instance :bit0, FullAdder
-instance :bit1, FullAdder
-port :cin =&gt; [:bit0, :cin]
-port [:bit0, :cout] =&gt; [:bit1, :cin]</code></pre>
+<p>Follow the first arm of the outer mux. The operands are the current PC and the instruction length. The addition uses the address of the opcode as its base. If it started at the current memory address instead, adding two would land on HLT and skip the store. Seeing the three addresses together lets you test that distinction before anything changes in RAM.</p>
 
-<p>A <a href="/docs/basics/ports-and-interfaces"><code>port</code> connection</a> specifies a source on the left and a destination on the right. A symbol names a parent signal. A pair identifies a child instance and a port. The final line connects bit 0’s carry output to bit 1’s carry input.</p>
+<p>In Ruby, evaluating <code>0xfffe + 2</code> with ordinary integers gives 65,536. In hexadecimal that requires a fifth digit, <code>$10000</code>. The CPU’s <code>pc_next</code> wire has room for sixteen bits, so only <code>$0000</code> reaches the register input. This is arithmetic modulo 65,536. The destination wraps without a comparison against the end of memory.</p>
 
-<p>Ruby executes <code>4.times</code> once when defining <code>Ripple4</code> to instantiate all four stages. The test drives 16 values of A, 16 values of B and two carry inputs, for 512 combinations. After each <code>propagate</code>, it checks <code>sum + 16 * cout</code> against integer addition. This verifies the settled result. Measuring the physical delay through the carry chain requires timing analysis.</p>
+<h2>Account for the missing bit</h2>
+
+<p>A one-bit full adder takes one bit from each operand and a carry from the previous position. It can produce a total between zero and three. Two outputs encode that total. The sum bit contributes one unit when high. The outgoing carry contributes two units, since the next binary position has twice the weight.</p>
+
+{{source:circt-rb/gems/circt-components/lib/rhdl/hdl/arithmetic/full_adder.rb#L6-L16}}
+
+<p>XOR produces the low bit of a sum because it returns 1 for an odd count of high inputs. The carry expression answers a different question. If both operand bits are 1, they generate a carry regardless of the incoming bit. If exactly one operand bit is 1, a carry entering this position passes through. If both are 0, even a high incoming bit contributes only a single unit.</p>
+
+<p>The separate full-adder model below exposes intermediate signals for those two carry paths. Start with <code>A = 1</code>, <code>B = 0</code>, <code>Cin = 1</code>. Inspect <code>propagate_bit</code> and <code>generate_bit</code>. Then switch to <code>A = 1</code>, <code>B = 1</code>, <code>Cin = 0</code>. Both settings give sum 0 and carry 1, but different parts of the expression account for the carry.</p>
+
+{{widget:adder}}
+
+<p>Apply those observations to the address addition. The low nibble of <code>$FFFE</code> is <code>1110</code>. All the higher bits are 1. In the second operand, 2, only bit 1 is high. Number the positions from zero at the right.</p>
+
+<table>
+  <thead><tr><th>Position</th><th>PC bit</th><th>Length bit</th><th>Carry in</th><th>Sum</th><th>Carry out</th></tr></thead>
+  <tbody>
+    <tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr>
+    <tr><td>1</td><td>1</td><td>1</td><td>0</td><td>0</td><td>1</td></tr>
+    <tr><td>2 through 15</td><td>1</td><td>0</td><td>1</td><td>0</td><td>1</td></tr>
+  </tbody>
+</table>
+
+<p>Bit 1 generates a carry. Each higher position propagates it and leaves a zero behind. The final carry would occupy bit 16. The register has positions 0 through 15, exactly the positions where the sum is zero.</p>
+
+<p>This table explains the arithmetic. CPU8 describes the operation with <code>+</code> and exposes only the resulting address. The physical arrangement of gates is a synthesis decision. A probe named <code>alu__cout</code> belongs to CPU8’s eight-bit data ALU and cannot tell you the carry from the PC addition.</p>
+
+<h2>Move the carry to a different instruction</h2>
+
+<p>Keep the CPU at clock 3 and set <button type="button" data-control="entry" data-value="65533">entry to $FFFD</button>. Adding two now produces <code>$FFFF</code>. No carry escapes, so both the old PC and the proposed new PC fit in sixteen bits. <button type="button" data-control="seek" data-value="6">Inspect clock 6</button>. The short store occupies the last address in memory. Its length of one now generates the wrap. The program still writes the same byte to the same destination.</p>
+
+<p>This pair of runs separates a bug in the hardware width from a bug in instruction length. If the wrap follows the address boundary when the program moves, the same arithmetic handles two different encodings. If the PC always advances by one, the first fetch after LDI will instead use its immediate as an opcode in both placements.</p>
+
+<h2>Measure unsigned carry and signed overflow separately</h2>
+
+<p>The component library includes a wider adder that retains an extra bit and exposes it as <code>cout</code>. The name <code>RippleCarryAdder</code> describes the component’s interface and purpose. Its Ruby implementation also uses an arithmetic expression. The lab uses this independent component to check the CPU’s low word and to inspect the discarded bit.</p>
+
+{{source:circt-rb/gems/circt-components/lib/rhdl/hdl/arithmetic/ripple_carry_adder.rb#L16-L27}}
+
+<p>For unsigned addresses, carry reports a sum too large for the selected width. For signed two’s-complement integers, the top bit has negative weight. In sixteen bits, <code>$FFFE</code> represents −2, so adding 2 gives zero with no signed overflow. Try <code>$7FFE + 2</code> instead. The low word is <code>$8000</code> and there is no unsigned carry, yet two positive inputs have produced a negative signed result. The overflow output distinguishes these cases.</p>
+
+<p>The lab checks all eight one-bit combinations and four wide additions before comparing against the running processor. Widen the test adder to seventeen bits and the first result becomes 65,536. Its carry is now zero because the new bit holds the value. Its signed overflow also changes because bit 16 has become the sign bit.</p>
 
 {{lab}}
-
-<p>For <code>1111 + 0000</code> with the carry input high, the four sum bits clear and the final carry becomes 1. The result is 16. A <a href="/blog/counter/">four-bit counter</a> stores only the low four bits on each rising edge, so an increment from 15 wraps to zero.</p>

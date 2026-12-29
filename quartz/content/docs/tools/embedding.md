@@ -34,12 +34,14 @@ For **Custom element**, include the module once and add a `circt-widget` per ins
 | `demo` | Select one of the model IDs below. Each instance owns its own simulation worker. |
 | `view` | `compact` is the default. `inspect` links the schematic to Waveforms, Trace and Tests. `cutaway` is available for Game Boy without a preset. |
 | `preset` | Choose a named starting program or scene. Leave it empty for the default. |
+| `checkpoint` | Load an execution point in one of the six program presets below. The checkpoint defines the default inputs, time and probes. |
+| `tick` | Override the execution time with a nonnegative decimal integer in the program’s own time unit. |
 | `inputs` | Set comma-separated decimal pin values such as `a=127,b=1,op=0`. Use one entry per pin with no spaces. |
 | `probes` | In Inspect view, set the ordered signal IDs visible in the drawing and waveform. Choose one to eight unique IDs from the circuit's list. The gate, full adder and counter have fixed layouts. |
 | `probe` | Highlight a signal on both sides. With a custom group, use an ID in that group. The first ID is selected if this setting is omitted. |
 | `loading` | Lazy by default. Choose `eager` to load immediately. |
 
-The [v1 catalog](https://circt.io/embed/v1/catalog.json) lists probe IDs, titles, frame heights, presets and numeric input ranges. Each input entry gives its minimum, maximum and initial value. Unknown pins, duplicate pins, malformed numbers and out-of-range values reject the entire input list. CPU8 accepts custom operands or a drawing preset separately.
+The [v1 catalog](https://circt.io/embed/v1/catalog.json) lists probe IDs, titles, frame heights, presets and input ranges. Each default input entry gives its minimum, maximum and initial value. The `programs` array describes program-specific controls, including choice IDs, limits and checkpoint definitions. Unknown pins, duplicate pins, malformed numbers and out-of-range values reject the entire input list.
 
 For a CPU8 store, start with the three signals the memory interface needs. Select `mem_write_en` to find the clock on which the CPU presents the write.
 
@@ -50,7 +52,31 @@ For a CPU8 store, start with the three signals the memory interface needs. Selec
   probe="mem_write_en"></circt-widget>
 ```
 
-Enter `1` and select **Run until** twice. At clock 7 the CPU presents `0x05` at address `0x000E`. At clock 18 it presents `0x08` at `0x000F`. The next edge commits each store. See [CPU8 write cycles](https://circt.io/blog/cpu8/) for the instruction sequence.
+Enter `1` and select **Run until** twice. At clock 7 the CPU presents `0x05` at address `0x000E`. At clock 18 it presents `0x08` at `0x000F`. The next edge commits each store. See [CPU8 instruction timing](../showcase/8bit-cpu) for the instruction sequence.
+
+## Reproduce a chapter checkpoint
+
+Choose the circuit and program in the builder above, then select a checkpoint. Each widget starts from reset, loads the same program image as the downloadable Ruby experiment and simulates to the selected time. Choose **Inspect** to see the measured connections, waveform lanes and most recent 64 samples. The worker reads hardware pins directly. Additional readings such as a memory cell or transmitted byte count come from the board’s memory or I/O interface.
+
+| Demo | Preset | Checkpoint | Observation |
+| --- | --- | --- | --- |
+| `cpu` | `wrap` | `sum` | [Clock 3](https://circt.io/blog/full-adder/), a 16-bit address wraps to zero. |
+| `cpu` | `checksum` | `store` | [Clock 32](https://circt.io/blog/cpu8/), the CPU requests a zero write. |
+| `mos6502` | `checksum` | `indexed` | [Clock 23](https://circt.io/blog/mos-6502-addressing/), an indexed read crosses a page. |
+| `apple2` | `echo` | `write` | [Master tick 564](https://circt.io/blog/apple-ii-bus/), a key reaches text RAM. |
+| `gameboy` | `palette` | `joypad` | [LCD dot 66115](https://circt.io/blog/game-boy-joypad/), the CPU reads the direction row. |
+| `riscv` | `echo` | `transmit` | [Clock 14](https://circt.io/blog/risc-v-transmit/), the data bus addresses the UART. |
+
+```html
+<circt-widget demo="riscv" preset="echo" view="inspect"
+  checkpoint="transmit" inputs="byte=0"></circt-widget>
+```
+
+The UART write data is zero. An idle bus could show the same value. Check that `data_we` is high and `data_addr` is `0x10000000`. Select **Step**. At clock 15 the TX count increases from zero to one. The transferred byte was NUL. Select **Back**, change **First byte** to `0x41` and repeat. The same store transfers A.
+
+Editing a stimulus restarts the hardware and returns to the current time or the end of the new workload, whichever comes first. Changing the numbered checkpoint also replaces the probe group. **Reset** returns to the default program at time zero. **Restore** returns to the initial checkpoint with its input, probe and time overrides. Use **Embed** inside the program to share the current experiment. The builder’s **Copy HTML** uses the form’s initial values.
+
+The chapter’s **Assertions** table lets you change expected values and compare them with the live sample at that chapter’s time. Moving off the checkpoint suspends the comparison. **Tests** runs reference inputs on another instance, even after you edit a live input.
 
 ## Inspect signals and run tests
 
@@ -63,7 +89,7 @@ Click a wire or select the signal under **Probe**. With a keyboard, tab to the w
 - The history slider moves one observation at a time. **Previous change** and **Next change** skip to a different reading on the selected signal. **Mark** retains the current sample for comparison. **Clear** removes the mark.
 - Choosing a sample pauses the simulation. The schematic shows the values at that sample. **Live** follows the newest sample. **Step** advances the live machine from its current state.
 
-Read the timestamp in the circuit’s unit. The Apple II samples text RAM writes, which can be many clocks apart. MOS 6502 uses bus reads and Game Boy uses LCD dots. Combinational circuits use input vectors.
+Read the timestamp in the circuit’s unit. The default Apple II samples text RAM writes, which can be many clocks apart. The default MOS 6502 uses bus reads. Their book programs sample individual master ticks and processor clocks respectively. Game Boy uses LCD dots. Combinational circuits use input vectors.
 
 ### Change the probe set
 
@@ -108,12 +134,13 @@ Opening **Tests** for the first time runs the preset’s built-in checks automat
 
 Commands are asynchronous. Listen for events on each element and read `event.detail`. The last 32 commands can queue before `ready`. Automatic clocks pause offscreen. Explicit commands still run.
 
-Changing `demo`, `view`, `preset`, `inputs`, `probes` or `probe` on the custom element replaces its frame and clears the trace. To select a different signal on a running ALU, use `control('probe', 'overflow')`. This preserves the current inputs and sample history.
+Changing `demo`, `view`, `preset`, `checkpoint`, `tick`, `inputs`, `probes` or `probe` on the custom element replaces its frame and clears the trace. To select a different signal on a running ALU, use `control('probe', 'overflow')`. This preserves the current inputs and sample history.
 
 | Interface | Contract |
 | --- | --- |
 | `ready` | Startup has completed. |
-| `action(name)` | Request `step`, `run`, `pause` or `reset` on a clocked circuit. |
+| `action(name)` | Request `step`, `run`, `pause` or `reset` on a clocked circuit. The six program presets also support `back` and `restore`. |
+| `control('checkpoint', id)` | On a program preset, load a named execution point. Use `control('seek', tick)` for a specific time and `control('byte', 65)` to change a RISC-V echo input. |
 | `control(name, value)` | Set a scalar control. In Inspect view, `probe` selects a pin by probe ID. `cursor` selects a retained row, starting at zero for the oldest, or `-1` for live data. |
 | `sample` | New live state. Event detail contains `pins`, `ticks`, `running` and an optional `gate`. |
 | `inspect` | Current selection. Event detail contains `signal`, `index`, `pins`, `ticks`, `unit`, `live` and the optional comma-separated `probes` list. |
