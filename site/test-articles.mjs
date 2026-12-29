@@ -90,6 +90,28 @@ async function chapter(page, article, program, width) {
   const live = tick => frame.locator('.program[data-ticks="' + tick + '"]').waitFor();
   const checks = page.locator('.checkpoint-checks');
   const passed = () => checks.locator('[role=status][data-result=pass]').waitFor();
+  // The last experiment may already be on the chapter's opening clock.
+  // Waiting on the clock or an existing pass badge can race a queued
+  // restore. Subscribe before sending each command and await a new sample.
+  async function drive(trigger) {
+    await unit.evaluate(el => {
+      el.nextSample = null;
+      el.addEventListener('sample', e => { el.nextSample = e.detail; }, { once: true });
+    });
+    await trigger();
+    await page.waitForFunction(() => document.getElementById('machine').nextSample);
+    return unit.evaluate(el => el.nextSample);
+  }
+  async function restore() {
+    const result = await drive(() => checks.locator('[data-action=restore]').click());
+    assert.equal(result.ticks, point.tick, label + ' restore clock');
+    for (const input of program.inputs) {
+      assert.equal(result.pins[input.name], point.inputs?.[input.name] ?? input.value,
+        label + ' restore ' + input.name);
+    }
+    await live(point.tick);
+    await passed();
+  }
   await live(point.tick);
   await passed();
   assert.equal(await frame.locator('.program').getAttribute('data-program'), id);
@@ -141,22 +163,21 @@ async function chapter(page, article, program, width) {
   await frame.locator(before ? '[data-action=back]' : '[data-action=step]').click();
   await live(point.tick + (before ? -1 : 1));
   await checks.getByText('Outside checkpoint', { exact: true }).waitFor();
-  await checks.locator('[data-control=seek]').click();
+  await drive(() => checks.locator('[data-control=seek]').click());
   await passed();
-  await checks.locator('[data-action=restore]').click();
+  await restore();
   await frame.locator('.waves [data-probe=active][data-signal="' + point.probes[0] + '"]').first().waitFor();
 
   if (slug === 'cpu8') {
     const action = page.locator('.essay-body p button[data-target=machine]').last();
     await action.evaluate(el => el.scrollIntoView({ block: 'start' }));
-    await action.press('Enter');
+    await drive(() => action.press('Enter'));
     const back = page.getByRole('button', { name: 'Return to text' });
     await back.waitFor();
     assert.ok(await back.evaluate(el => el === document.activeElement));
     await back.press('Enter');
     assert.ok(await action.evaluate(el => el === document.activeElement && el.getBoundingClientRect().top > 0));
-    await checks.locator('[data-action=restore]').click();
-    await passed();
+    await restore();
   }
 
   if (width >= 1140) {
@@ -176,25 +197,19 @@ async function chapter(page, article, program, width) {
         const rect = await action.boundingBox();
         assert.ok(rect.width >= 24 && rect.height >= 24, label + ' small table target');
       }
-      await unit.evaluate(el => {
-        el.newSample = null;
-        el.addEventListener('sample', event => { el.newSample = event.detail; }, { once: true });
-      });
-      await action.click();
-      if (command === 'probe') {
-        await frame.locator('.waves [data-probe=active][data-signal="' + value + '"]').first().waitFor();
-      } else if (command !== 'cursor') {
-        await page.waitForFunction(() => document.querySelector('#machine').newSample);
+      if (command === 'probe' || command === 'cursor') {
+        await action.click();
+        if (command === 'probe') await frame.locator('.waves [data-probe=active][data-signal="' + value + '"]').first().waitFor();
+      } else {
+        const sample = await drive(() => action.click());
         if (command === 'seek') await live(Number(value));
         if (program.inputs.some(i => i.name === command)) {
-          assert.equal(await unit.evaluate((el, key) => el.newSample.pins[key], command), Number(value), label + ' ' + command);
+          assert.equal(sample.pins[command], Number(value), label + ' ' + command);
         }
       }
       if (inTable) await action.and(page.locator('[aria-current=true]')).waitFor();
     }
-    await checks.locator('[data-action=restore]').click();
-    await live(point.tick);
-    await passed();
+    await restore();
   }
 
   // Exercise one real edit per chapter through the same form used by a reader.
@@ -204,13 +219,12 @@ async function chapter(page, article, program, width) {
   const current = point.inputs?.[name] ?? stimulus.value;
   const other = stimulus.choices ? stimulus.choices.find(([n]) => n !== current)[0] :
     stimulus.min !== current ? stimulus.min : stimulus.max;
-  await unit.evaluate(el => el.addEventListener('sample', event => { el.last = event.detail; }));
-  if (stimulus.choices) await field.selectOption(String(other));
-  else { await field.fill(String(other)); await field.press('Enter'); }
-  await page.waitForFunction(([key,value]) => document.querySelector('#machine').last?.pins[key] === value, [name,other]);
-  await checks.locator('[data-action=restore]').click();
-  await page.waitForFunction(([key,value]) => document.querySelector('#machine').last?.pins[key] === value, [name,current]);
-  await passed();
+  const edited = await drive(async () => {
+    if (stimulus.choices) await field.selectOption(String(other));
+    else { await field.fill(String(other)); await field.press('Enter'); }
+  });
+  assert.equal(edited.pins[name], other, label + ' edit ' + name);
+  await restore();
   assert.equal(await frame.getByRole('alert').count(), 0);
 
   for (const extra of await page.locator('.auxiliary circt-widget').all()) {
