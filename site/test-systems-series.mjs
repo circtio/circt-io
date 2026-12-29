@@ -16,6 +16,7 @@ const experiments = {
   async 'game-boy-cpu'(page, board) {
     await show(board, '[data-gb=hl]', '$8000');
     await edit(page, 'seek', 1);
+    await show(board, '[data-gb=dot]', 'Dot 1');
     await pin(page, 'debug_ir', '$00');
     await press(board, '+1 dot');
     await pin(page, 'debug_ir', '$21');
@@ -48,12 +49,18 @@ const experiments = {
   async 'game-boy-lcd'(page, board) {
     await pin(board, 'frame', '1');
     await edit(page, 'seek', 537);
+    // Both the initial frame and dot 537 read Idle. Wait for the iframe
+    // to finish the seek before stepping the clock inside it.
+    await show(board, '[data-gb=dot]', 'Dot 537');
     await show(board, '[data-gb=shade]', 'Idle');
     await press(board, '+1 dot');
+    await show(board, '[data-gb=dot]', 'Dot 538');
     await show(board, '[data-gb=shade]', 'Shade 2');
     await press(board, '+1 dot');
+    await show(board, '[data-gb=dot]', 'Dot 539');
     await show(board, '[data-gb=shade]', 'Shade 3');
     await edit(page, 'seek', 697);
+    await show(board, '[data-gb=dot]', 'Dot 697');
     await pin(page, 'lcd_mode', '0');
     await pin(page, 'lcd_clkena', '1');
     await edit(page, 'tile', 170);
