@@ -49,68 +49,57 @@ export default {
     {
       slug: 'game-boy-architecture', title: 'The hardware behind a button press', checkpoint: 'reset',
       description: 'Map the processor, address decoder and display pipeline. Establish the clock and input schedule for a three-frame experiment.',
-      mutation: { from: 'measure.call(speedup: 1)', to: 'measure.call(speedup: 0)', failure: 'lost a dot',
-        task: 'Leave the divider enabled in the fast run. Count missing enable pulses and relate the error to the units on the waveform.' }
+      mutation: { from: 'measure.call(speedup: 1)', to: 'measure.call(speedup: 0)', failure: 'lost a dot' }
     },
     {
       slug: 'game-boy-cpu', title: 'Reset and the first SM83 instruction', checkpoint: 'fetch',
       description: 'Load a 16-bit address over an eight-bit bus. Locate the edge that latches an opcode and the two reads that supply its operands.',
-      mutation: { from: '0x21, 0x00, 0x80', to: '0x21, 0x80, 0x00', failure: 'bad byte order',
-        task: 'Swap the two immediate bytes. Explain how all three reads can pass while the destination points outside VRAM.' }
+      mutation: { from: '0x21, 0x00, 0x80', to: '0x21, 0x80, 0x00', failure: 'bad byte order' }
     },
     {
       slug: 'game-boy-registers', title: 'Instruction decode, register writes and flags', checkpoint: 'decrement',
       description: 'Track one DEC B through the SM83 control logic and arithmetic unit. Use the flags to predict the next branch.',
-      mutation: { from: '0x05,                   # DEC B', to: '0x04,                   # INC B', failure: 'wrong decrement or flags',
-        task: 'Replace DEC B with INC B. Trace the changed arithmetic operation and identify the flag that controls loop exit.' }
+      mutation: { from: '0x05,                   # DEC B', to: '0x04,                   # INC B', failure: 'wrong decrement or flags' }
     },
     {
       slug: 'game-boy-vram', title: 'Filling a tile through the CPU port of VRAM', checkpoint: 'tile',
       description: 'Count the store strobes in a sixteen-iteration loop. Read the resulting tile through the second port of the video memory.',
-      mutation: { from: '0x06, 0x10,', to: '0x06, 0x0f,', failure: 'tile store sequence',
-        task: 'Run the loop one iteration short. Locate the missing address and identify the row and plane that will render incorrectly.' }
+      mutation: { from: '0x06, 0x10,', to: '0x06, 0x0f,', failure: 'tile store sequence' }
     },
     {
       slug: 'game-boy-cartridge', title: 'Switching from boot ROM to cartridge', checkpoint: 'handoff',
       description: 'Separate the jump to $00FC from the write that removes the boot overlay. Revisit address zero and test a banked cartridge.',
-      mutation: { from: '0xe0, 0x50]', to: '0xe0, 0x51]', failure: 'boot overlay still active',
-        task: 'Redirect the boot-disable write. Compare what the CPU fetches at $0100 and $0000 before drawing a conclusion about the overlay.' }
+      mutation: { from: '0xe0, 0x50]', to: '0xe0, 0x51]', failure: 'boot overlay still active' }
     },
     {
       slug: 'game-boy-lcd', title: 'From a tile map to the first LCD pixel', checkpoint: 'pixels',
       description: 'Follow a map address, two plane reads and a palette lookup. Verify the bit order with a row containing all four colors.',
-      mutation: { from: 'vram[0, 2] = [0x55, 0x33]', to: 'vram[0, 2] = [0x33, 0x55]', failure: 'wrong bitplane order',
-        task: 'Swap the low and high planes. Determine which color indices exchange places and why a tile made of identical bytes hides this fault.' }
+      mutation: { from: 'vram[0, 2] = [0x55, 0x33]', to: 'vram[0, 2] = [0x33, 0x55]', failure: 'wrong bitplane order' }
     },
     {
       slug: 'game-boy-dma', title: 'Scanline timing, sprites and OAM DMA', checkpoint: 'blanking',
       description: 'Distinguish LCD mode from pixel validity. Read the sprite search logic and measure the four bus phases that transfer each object byte.',
-      mutation: { from: 'cycle % 4 == 3', to: 'cycle % 4 == 2', failure: 'wrong DMA sample phase',
-        task: 'Drive the correct source byte one cycle early. Show that address ownership remains correct even though the object table is corrupt.' }
+      mutation: { from: 'cycle % 4 == 3', to: 'cycle % 4 == 2', failure: 'wrong DMA sample phase' }
     },
     {
       slug: 'game-boy-peripherals', title: 'Timer overflow, serial transfer and audio routing', checkpoint: 'devices',
       description: 'Run a cartridge that drives three peripherals while the display scans. Recover the serial byte, identify two pending requests and move a DAC level between channels.',
-      mutation: { from: '[3, 5]].each', to: '[3, 4]].each', failure: 'timer reload delay',
-        task: 'Select divider bit 9 in place of bit 3. Explain why the expected reload disappears from the eleven-cycle window.' }
+      mutation: { from: '[3, 5]].each', to: '[3, 4]].each', failure: 'timer reload delay' }
     },
     {
       slug: 'game-boy-joypad', title: 'Reading the joypad and waking from STOP', checkpoint: 'joypad',
       description: 'Trace an active-low input through row selection, a P1 read and interrupt capture. Compare a polling loop with a stopped clock.',
-      mutation: { from: 'advance.call(8, 0xfe)', to: 'advance.call(8, 0xef)', failure: 'failed to resume',
-        task: 'Hold A in place of Right with directions selected. Predict which input reaches the wake condition and inspect the clock enable.' }
+      mutation: { from: 'advance.call(8, 0xfe)', to: 'advance.call(8, 0xef)', failure: 'failed to resume' }
     },
     {
       slug: 'game-boy-palette', title: 'Changing the palette during VBlank', checkpoint: 'palette',
       description: 'Trace the branch that writes BGP. Predict the first pixel of frame two and count all the pixels that should change.',
-      mutation: { from: '0x3e, 0xe4, 0xe0, 0x47', to: '0x3e, 0xe6, 0xe0, 0x47', failure: 'wrong background shade',
-        task: 'Write the original palette on a press. Check that the input and timing still pass and isolate the two bits that changed the result.' }
+      mutation: { from: '0x3e, 0xe4, 0xe0, 0x47', to: '0x3e, 0xe6, 0xe0, 0x47', failure: 'wrong background shade' }
     },
     {
       slug: 'game-boy', title: 'A VBlank handler for press and release', checkpoint: 'frames',
       description: 'Replace polling with an interrupt, inspect the saved PC and compare three complete frames. Test a pending request before the CPU reaches HALT.',
-      mutation: { from: '0x3e, 1, 0xe0, 0x0f', to: '0x3e, 2, 0xe0, 0x0f', failure: 'interrupt sequence at dot 135',
-        task: 'Request LCD STAT with only VBlank enabled. Trace IE and the stack pointer to explain why the CPU never reaches $0040.' }
+      mutation: { from: '0x3e, 1, 0xe0, 0x0f', to: '0x3e, 2, 0xe0, 0x0f', failure: 'interrupt sequence at dot 135' }
     }
   ]
 };

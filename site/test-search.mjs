@@ -48,6 +48,8 @@ export async function testSearch(browser, baseURL) {
 
     await bar.fill('Getting started');
     await card(docs).waitFor();
+    await bar.fill('Agent instructions');
+    await card('/docs/tools/coding-agents').waitFor();
     for (const { id, name } of series) {
       await bar.fill(name + ' · Architecture and contents');
       await card('/blog/series/' + id + '/').waitFor();

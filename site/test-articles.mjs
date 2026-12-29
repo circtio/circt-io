@@ -235,9 +235,8 @@ async function chapter(page, article, program, width) {
     await ui.locator('[data-suite=passed]').waitFor();
   }
   await page.locator('.essay-meta [href="#lab"]').click();
-  await page.locator('#lab .agent-task summary').click();
-  const prompt = await page.locator('#lab .agent-task code').innerText();
-  assert.ok(prompt.includes('/labs/' + slug + '/example.rb') && prompt.includes(article.mutation.from), label);
+  assert.equal(await page.locator('#lab a[download]').getAttribute('href'), '/labs/' + slug + '/example.rb', label);
+  assert.equal(await page.locator('#lab .lab-command code').innerText(), 'ruby example.rb', label);
   await page.locator('#lab .lab-source summary').click();
   await page.locator('#lab code .line').first().waitFor();
   if (number < total) {

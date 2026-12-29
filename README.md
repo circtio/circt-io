@@ -4,9 +4,10 @@
 or [open the simulator](https://circt.io/simulator/). Six engineering books
 follow programs through digital logic, CPU8, MOS 6502, Apple II, Game Boy
 and RISC-V. Each of the 56 chapters includes a running hardware model with a
-named checkpoint, editable assertions, a downloadable Ruby test and a
-[coding agent task](https://circt.io/docs/tools/coding-agents)
-that reproduces a specific failure.
+named checkpoint, editable assertions and a downloadable Ruby test.
+For work with a coding agent, share the
+[agent instructions](https://circt.io/docs/tools/coding-agents) and the design to inspect.
+
 Front ends are swappable. Ruby is the first one featured on the site.
 JavaScript, Python and Rust appear only as upcoming front ends.
 
@@ -94,8 +95,8 @@ artwork used for social previews.
 `node site/test-labs.mjs` runs the downloaded labs against a checkout and
 checks all four half-adder inputs. To repeat the exercises against RubyGems,
 install `circt` and `circt-examples` at `0.1.0.pre.1` and run
-`node site/test-labs.mjs --installed`. Both modes verify the baseline
-and the failing assertion for each of the 56 agent tasks.
+`node site/test-labs.mjs --installed`. Both modes run all 56 chapter
+downloads and check that each test catches a fault injected in memory.
 `--compiled` also exports and verifies Verilog. `ruby site/test-docs.rb` checks component pins and runs lightweight
 examples without building a native backend. Add `--compiled` with a compiler
 installed or `--native` to run every example with the interpreter extensions

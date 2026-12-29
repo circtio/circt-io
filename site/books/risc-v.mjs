@@ -46,74 +46,62 @@ export default {
     {
       slug: 'risc-v-system', title: 'The RV32 board and its serial console', checkpoint: 'entry',
       description: 'Map the processor, memory and peripherals. Define the input and output of a ten-instruction echo loop and load it at the reset vector.',
-      mutation: { from: 'start = ENTRY', to: 'start = ENTRY + 4', failure: 'wrong bytes at entry',
-        task: 'Move the program one word without changing the entry PC. Inspect the four bytes the core now fetches first.' }
+      mutation: { from: 'start = ENTRY', to: 'start = ENTRY + 4', failure: 'wrong bytes at entry' }
     },
     {
       slug: 'risc-v-fetch', title: 'Instruction fetch, expansion and decode', checkpoint: 'fetch',
       description: 'Decode the first instruction from four bytes. Insert a compressed instruction and track how the next fetch address changes.',
-      mutation: { from: 'compressed = 0x0001', to: 'compressed = 0x0003', failure: 'wrong instruction length',
-        task: 'Set both low bits of the compressed prefix. Find the first skipped instruction boundary and explain the decoder’s length decision.' }
+      mutation: { from: 'compressed = 0x0001', to: 'compressed = 0x0003', failure: 'wrong instruction length' }
     },
     {
       slug: 'risc-v-registers', title: 'Register writeback and the UART base address', checkpoint: 'base',
       description: 'Build the address 0x10000000 in x11 and read it on the next instruction. Test write enable, signed immediates and the hardwired zero register.',
-      mutation: { from: 'base_we = 1', to: 'base_we = 0', failure: 'missing UART base',
-        task: 'Suppress the base register write. Compare the result offered at the write port with the value available to the first load.' }
+      mutation: { from: 'base_we = 1', to: 'base_we = 0', failure: 'missing UART base' }
     },
     {
       slug: 'risc-v-load', title: 'Reading a memory-mapped status register', checkpoint: 'status',
       description: 'Follow a byte load from its offset through the ALU and board address decoder. Interpret the UART status bits before and after input arrives.',
-      mutation: { from: 'offset = imm.get_output(:imm)', to: 'offset = imm.get_output(:imm) - 1', failure: 'wrong idle status',
-        task: 'Address the register immediately below line status. Determine which UART register answered the read.' }
+      mutation: { from: 'offset = imm.get_output(:imm)', to: 'offset = imm.get_output(:imm) - 1', failure: 'wrong idle status' }
     },
     {
       slug: 'risc-v', title: 'Branch decisions in a polling loop', checkpoint: 'retry',
       description: 'Reconstruct a backward branch and explain the first fall-through. Compare signed and unsigned branch decisions with the same operands.',
-      mutation: { from: 'poll_mask = imm.get_output(:imm)', to: 'poll_mask = 32', failure: 'wrong polling target',
-        task: 'Test transmitter readiness in the receive loop. Identify the branch that releases the consumer while the receive buffer is empty.' }
+      mutation: { from: 'poll_mask = imm.get_output(:imm)', to: 'poll_mask = 32', failure: 'wrong polling target' }
     },
     {
       slug: 'risc-v-receive', title: 'Reading and consuming a received byte', checkpoint: 'receive',
       description: 'Trace the load into x10 and the side effect at the serial port. Queue two bytes to test acceptance, ordering and a zero-valued payload.',
-      mutation: { from: 'buffer = UART', to: 'buffer = UART + 5', failure: 'first byte changed',
-        task: 'Read status again instead of draining the receive buffer. Determine why the producer cannot deliver its second byte.' }
+      mutation: { from: 'buffer = UART', to: 'buffer = UART + 5', failure: 'first byte changed' }
     },
     {
       slug: 'risc-v-transmit', title: 'From a byte store to a serial output event', checkpoint: 'transmit',
       description: 'Trace x10 through a store and count transmitted bytes. Test repeated values, an idle edge and the UART divisor latch.',
-      mutation: { from: 'line_control = 3', to: 'line_control = 0x83', failure: 'wrong transmit events',
-        task: 'Leave the divisor latch selected. Determine where the three writes go and why every transmit event disappears.' }
+      mutation: { from: 'line_control = 3', to: 'line_control = 0x83', failure: 'wrong transmit events' }
     },
     {
       slug: 'risc-v-pipeline', title: 'Running the loop on a five-stage pipeline', checkpoint: 'loop',
       description: 'Map the same dependencies onto overlapping instructions. Test a load-use stall, a conflicting redirect and two competing forwarding paths.',
-      mutation: { from: 'load_in_ex = 1', to: 'load_in_ex = 0', failure: 'missing load-use stall',
-        task: 'Remove the load indication from EX while preserving both register indices. Identify which instruction would advance too early.' }
+      mutation: { from: 'load_in_ex = 1', to: 'load_in_ex = 0', failure: 'missing load-use stall' }
     },
     {
       slug: 'risc-v-privilege', title: 'Entering supervisor mode and saving trap state', checkpoint: 'supervisor',
       description: 'Boot the echo loop at a lower privilege level. Track how the core selects a return PC, changes privilege and records a fault.',
-      mutation: { from: 'return_enable = 1', to: 'return_enable = 0', failure: 'mode stayed in machine',
-        task: 'Suppress the privilege register update during MRET. Explain why a correct return PC alone cannot verify a change of mode.' }
+      mutation: { from: 'return_enable = 1', to: 'return_enable = 0', failure: 'mode stayed in machine' }
     },
     {
       slug: 'risc-v-sv32', title: 'Sv32 translation and a failed UART store', checkpoint: 'fault',
       description: 'Walk two page tables, reconstruct the physical address and revoke write permission. Verify that the store traps before a byte reaches the console.',
-      mutation: { from: 'invalidate = 1', to: 'invalidate = 0', failure: 'stale translation',
-        task: 'Change the leaf permission without flushing the TLB. Identify the cached permission that would let a revoked write through.' }
+      mutation: { from: 'invalidate = 1', to: 'invalidate = 0', failure: 'stale translation' }
     },
     {
       slug: 'risc-v-interrupts', title: 'Servicing the UART through the interrupt controller', checkpoint: 'irq',
       description: 'Replace polling with a handler. Trace the external interrupt, source claim, byte transfer, completion and return to the interrupted PC.',
-      mutation: { from: 'complete = first', to: 'complete = 1', failure: 'source 1 still blocked',
-        task: 'Complete a different source from the one granted. Explain why a pending disk interrupt cannot be claimed afterward.' }
+      mutation: { from: 'complete = first', to: 'complete = 1', failure: 'source 1 still blocked' }
     },
     {
       slug: 'risc-v-xv6', title: 'Booting xv6 and tracing a shell command', checkpoint: 'complete',
       description: 'Follow a command from UART input through console buffering, process creation, file loading and system calls. Verify the reply in a running xv6 shell.',
-      mutation: { from: 'input_base = UART', to: 'input_base = UART + 5', failure: 'wrong UART read address',
-        task: 'Apply the status offset twice in the reconstruction of uartgetc. Compare the effective address with the one used by uartputc.' }
+      mutation: { from: 'input_base = UART', to: 'input_base = UART + 5', failure: 'wrong UART read address' }
     }
   ]
 };

@@ -51,50 +51,42 @@ export default {
     {
       slug: 'mos-6502-architecture', title: 'The 6502 core and its memory bus', checkpoint: 'entry',
       description: 'Map the processor, memory and harness. Predict all three writes made by a four-byte checksum routine.',
-      mutation: { from: 'code[4] = 0x20', to: 'code[4] = 0x21', failure: 'unexpected bus writes',
-        task: 'Redirect the store to the next byte. Show that the arithmetic still succeeds, then find the incorrect address in the write trace.' }
+      mutation: { from: 'code[4] = 0x20', to: 'code[4] = 0x21', failure: 'unexpected bus writes' }
     },
     {
       slug: 'mos-6502-fetch', title: 'From the reset vector to the first operand', checkpoint: 'operand',
       description: 'Assemble the program and follow the first four reads. Identify the enable that turns a repeated bus value into a saved operand.',
-      mutation: { from: '    JSR SUM', to: '    JSR $8108', failure: 'fetch mismatch at clock 4',
-        task: 'Move the call target by one page without changing its low byte. Identify the first affected read and repair the target.' }
+      mutation: { from: '    JSR SUM', to: '    JSR $8108', failure: 'fetch mismatch at clock 4' }
     },
     {
       slug: 'mos-6502-decoder', title: 'How JSR saves a return address', checkpoint: 'stack',
       description: 'Compare a call with a jump to the same address. Trace the decoder and controller through the two stack writes.',
-      mutation: { from: 'call[0] = 0x20', to: 'call[0] = 0x4c', failure: 'missing call frame',
-        task: 'Substitute JMP for JSR. Explain why reaching the right address is insufficient evidence that the caller can resume.' }
+      mutation: { from: 'call[0] = 0x20', to: 'call[0] = 0x4c', failure: 'missing call frame' }
     },
     {
       slug: 'mos-6502-addressing', title: 'Indexed reads across a page boundary', checkpoint: 'indexed',
       description: 'Follow an address from two operand registers to the RAM bus. Compare absolute indexing, zero-page wrap and two pointer modes.',
-      mutation: { from: 'code[14] = 0xff', to: 'code[14] = 0xfe', failure: 'indexed read mismatch',
-        task: 'Move the array base down by one byte. Identify the first incorrect address and which element the loop skips.' }
+      mutation: { from: 'code[14] = 0xff', to: 'code[14] = 0xfe', failure: 'indexed read mismatch' }
     },
     {
       slug: 'mos-6502-arithmetic', title: 'Carry, overflow and the checksum', checkpoint: 'carry',
       description: 'Explain why the second addition sets both carry and overflow. Find the first flag difference when CLC is replaced with NOP.',
-      mutation: { from: 'code[12] = 0x18', to: 'code[12] = 0xea', failure: 'status mismatch at clock 51',
-        task: 'Preserve carry between additions. Trace the first status mismatch through the next ADC to the incorrect byte in RAM.' }
+      mutation: { from: 'code[12] = 0x18', to: 'code[12] = 0xea', failure: 'status mismatch at clock 51' }
     },
     {
       slug: 'mos-6502-loop', title: 'Why the loop branches three times', checkpoint: 'exit',
       description: 'Decode a signed branch displacement and compare the taken and fall-through paths. Test the loop with a zero partial sum.',
-      mutation: { from: 'code[17] = 0xd0', to: 'code[17] = 0xf0', failure: 'unexpected loop path',
-        task: 'Reverse the branch condition while keeping its displacement. Use the first RTS fetch to locate the premature exit.' }
+      mutation: { from: 'code[17] = 0xd0', to: 'code[17] = 0xf0', failure: 'unexpected loop path' }
     },
     {
       slug: 'mos-6502', title: 'Returning, storing and jumping through a pointer', checkpoint: 'dispatch',
       description: 'Reconstruct the return PC from two stack reads, verify the result in RAM and measure the page wrap in JMP ($12FF).',
-      mutation: { from: 'code[6] = 0xff', to: 'code[6] = 0xfe', failure: 'wrong pointer reads',
-        task: 'Shift the pointer back by one byte. Explain the new high-byte address and why the stored checksum is unchanged.' }
+      mutation: { from: 'code[6] = 0xff', to: 'code[6] = 0xfe', failure: 'wrong pointer reads' }
     },
     {
       slug: 'mos-6502-sort', title: 'Debugging an in-place bubble sort', checkpoint: 'swap',
       description: 'Trace a five-element sort through comparisons, swaps and termination. Detect an incomplete pass that still produces a sorted array.',
-      mutation: { from: 'CPX #$04', to: 'CPX #$03', failure: 'incomplete comparison pass',
-        task: 'Skip the last comparison in each pass. Show why the output test passes on this input, then identify the missing read and repair the bound.' }
+      mutation: { from: 'CPX #$04', to: 'CPX #$03', failure: 'incomplete comparison pass' }
     }
   ]
 };

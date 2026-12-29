@@ -164,12 +164,6 @@
   .next-story nav a:last-child { text-align:left }
 }
 
-.local-lab .agent-task { background:#f1f2f5 }
-.local-lab .agent-task pre { background:transparent!important; padding:16px 18px; font:450 13px/1.62 var(--mono); color:var(--ink); max-height:none }
-.local-lab .agent-task .code-header { border-top:1px solid var(--line) }
-.local-lab .agent-task .code-header a { font:500 13px Geist,sans-serif; text-decoration:none; display:inline-flex; align-items:center; gap:5px }
-.local-lab .agent-task .code-header .ico { width:15px }
-
 /* Bookshelf and chapter lists */
 .book-filter { display:flex; gap:20px; align-items:center; justify-content:space-between; margin-bottom:24px }
 .book-filter .series-links { margin:0; gap:12px 25px }
@@ -282,7 +276,6 @@
   counter-increment:line; content:counter(line); display:inline-block; width:3ch; margin-right:2.25ch;
   color:#92a2b9; text-align:right; user-select:none
 }
-.essay-body .agent-task pre { white-space:pre-wrap; overflow-wrap:anywhere }
 .local-lab .lab-source pre { border-radius:0 0 9px 9px }
 .essay-body .local-lab h2 { font-size:clamp(26px,2.8vw,34px) }
 @media (min-width:1140px) {

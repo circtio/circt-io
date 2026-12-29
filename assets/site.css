@@ -167,7 +167,7 @@ circt-widget:not(:defined) { height:var(--circt-height,410px) }
 .section-bar { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; margin-bottom:clamp(38px,3.6vw,60px) }
 .section-bar h2 { margin-top:12px; font-weight:600; letter-spacing:-.055em }
 .section-bar .text-link { margin-bottom:4px }
-.work,.agent,.lab,.reading,.systems,.embed-section { padding-block:var(--space); scroll-margin-top:0 }
+.work,.lab,.reading,.systems,.embed-section { padding-block:var(--space); scroll-margin-top:0 }
 .tabs { display:inline-flex; flex-wrap:wrap; gap:clamp(14px,2.3vw,38px); border-bottom:1px solid var(--line) }
 .tabs a { display:inline-flex; min-height:42px; color:var(--muted); padding:4px 0 10px; align-items:center; justify-content:center; gap:8px; font-size:16px; line-height:1.3; font-weight:520; letter-spacing:-.025em; border-bottom:2px solid transparent; margin-bottom:-1px; white-space:nowrap }
 .tabs a:hover, .tabs a[aria-selected=true] { color:var(--blue); border-color:var(--blue) }
@@ -203,6 +203,7 @@ circt-widget:not(:defined) { height:var(--circt-height,410px) }
 .languages .ico { color:#bb2842 }
 .languages a:hover { text-decoration:underline }
 .lab,.reading { background:#f1f2f3; border-block:1px solid var(--line) }
+.embed-intro { max-width:47em; margin-top:-18px; margin-bottom:28px }
 @media (min-width:880px) {
   .experiment .guide { display:grid; grid-template-columns:minmax(0,.87fr) minmax(0,1.37fr); column-gap:6%; align-items:start; align-content:start }
   .experiment .guide > * { min-width:0; grid-column:1 }
@@ -334,48 +335,3 @@ circt-widget:not(:defined) { height:var(--circt-height,410px) }
 @media (prefers-reduced-motion:reduce) {
   *, *::before, *::after { transition:none!important; scroll-behavior:auto!important }
 }
-
-/* The half-adder task and verification results share the same input order. */
-.agent { border-top:1px solid var(--line) }
-.agent-grid { display:grid; grid-template-columns:1fr 1.03fr; gap:clamp(36px,6vw,96px); align-items:center }
-.agent-grid > * { min-width:0 }
-.agent-grid p a { color:var(--blue); text-decoration:underline; text-underline-offset:.16em }
-.agent-task,.agent-run { border:1px solid var(--line); border-radius:12px; overflow:hidden }
-.agent-task { background:#f1f2f5 }
-.agent-task .code-header { background:transparent; color:var(--muted); border-color:var(--line); padding:8px 17px }
-.agent-task .code-header button { color:var(--blue) }
-.agent-task pre { font:460 13px/1.55 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere; padding:16px }
-.agent-task code,.agent-run code { font:inherit }
-.agent-run { background:#fff; box-shadow:0 15px 40px -30px #1d30444d }
-.agent-head,.agent-status { padding:12px 22px; display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:14px; font-weight:550; flex-wrap:wrap }
-.agent-head { background:#121b2b; color:#c2cce0; font:500 14px var(--mono); border-bottom:1px solid #34435d }
-.agent-run button { font:530 14px/1.2 Geist,sans-serif; color:var(--blue); border-radius:6px; border:1px solid #c1cee2; min-height:36px; padding:6px 12px }
-.agent-run button:hover { background:#edf2fc }
-.agent-head button,.agent-head button:hover { color:white; border-color:#4e76ec; background:var(--blue) }
-.agent-head button:hover { background:#2355e8 }
-.agent-run button:disabled { opacity:.7; cursor:wait }
-.agent-run pre { background:#121b2b; color:#e6ecfc; padding:20px 24px; font:470 16px/1.8 var(--mono) }
-.agent-run pre b { color:#99baff; font-weight:510 }
-.agent-run mark { background:#ffbbad; color:#351408; padding:1px 4px; border-radius:3px }
-.agent-run[data-verification=pass] mark { background:#9ff0cb; color:#053623 }
-.agent-run table { border-collapse:collapse; width:100%; text-align:center; font:490 14px/1.45 var(--mono); min-height:204px }
-.agent-run th,.agent-run td { padding:10px 5px; border-block:1px solid #e0e4eb }
-.agent-run th { font:510 14px Geist,sans-serif; background:#f5f7fa; color:var(--muted) }
-.agent-run td:last-child { color:#106146; font-size:.9em }
-.agent-run tr[data-check=fail] { background:#fff0ea }
-.agent-run tr[data-check=fail] td:nth-last-child(-n+2) { color:#a83111; font-weight:620 }
-.agent-run p { padding:15px 22px; font-size:14px; line-height:1.5 }
-.embed-intro { max-width:47em; margin-top:-18px; margin-bottom:28px }
-@media (max-width:850px) {
-  .agent-grid { grid-template-columns:minmax(0,1fr); gap:28px }
-}
-@media (max-width:540px) {
-  .agent-head,.agent-status,.agent-run p { padding:12px; font-size:13px }
-  .agent-run button { font-size:13px; padding-inline:9px }
-  .agent-run pre { padding:14px; font-size:14px }
-  .agent-run th,.agent-run td { padding-inline:2px; font-size:12px }
-  .agent-run { border-radius:9px }
-  .agent-task pre { padding:13px; font-size:12px }
-}
-.agent-run .edit-lab { display:flex; width:fit-content; align-items:center; gap:7px; margin-top:8px; font-weight:550 }
-.agent-run .edit-lab svg { width:16px;height:16px }

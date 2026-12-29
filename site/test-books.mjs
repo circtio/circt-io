@@ -37,6 +37,13 @@ for (const slug of preserved) assert.ok(articles.some(a => a.slug === slug), 'Mi
 const demos = JSON.parse(read('embed/v1/catalog.json'));
 const index = read('blog/index.html'), feed = read('blog/feed.xml'), sitemap = read('sitemap.xml');
 const search = JSON.parse(read('static/contentIndex.json'));
+const instructions = 'docs/tools/coding-agents';
+const home = read('index.html');
+assert.ok(home.includes('href="/' + instructions + '"'), 'Missing direct link to agent instructions');
+assert.doesNotMatch(home, /id="agent"|Debug a failing hardware test|data-verification|data-patch|Copy task/);
+assert.equal(search[instructions].title, 'Agent instructions');
+assert.ok(sitemap.includes('/' + instructions + '</loc>'));
+assert.doesNotMatch(read(instructions + '.html'), /#agent\b|adder-lab|Define the agent task/);
 for (const book of series) {
   checkRoutes(book);
   const path = seriesURL(book);
@@ -65,6 +72,7 @@ for (const book of series) {
     assert.ok(observations.some(([,pin]) => pin !== 'ticks'), a.slug + ' needs an observation tied to the waveform cursor');
     assert.ok(html.includes('class="source-excerpt"'), a.slug);
     assert.ok(html.includes('/labs/' + a.slug + '/example.rb'), a.slug);
+    assert.doesNotMatch(html, /agent-task|Reproduce a failure with a coding agent|Copy task/i, a.slug);
     assert.ok(html.includes('aria-current="page"') && html.includes('aria-label="In this chapter"'), a.slug);
     assert.doesNotMatch(html, /\{\{(?:lab|source|widget|program|architecture|machine)\b/);
     assert.doesNotMatch(html, /github\.com\/circtio\/[\w-]+\/(?:blob|tree)\/main\//);

@@ -49,6 +49,6 @@
 
 {{lab}}
 
-<p>The test counts rising edges of two independent signals and preserves their timestamps. With the intended program there are exactly two writes and two acknowledgements before tick 1510. A checksum of the final screen would omit their order and timing. Start a regression with the program bytes, input frames and first failing tick so another run can reproduce the same observation. For an agent debugging a failing run, the earliest extra write and the missing acknowledgement provide a smaller, reproducible problem than an incorrect screen image.</p>
+<p>The test counts rising edges of two independent signals and preserves their timestamps. With the intended program there are exactly two writes and two acknowledgements before tick 1510. A checksum of the final screen would omit their order and timing. Save the program bytes and keyboard frames so you can replay the failure. If the first extra write starts at tick 929, trace the preceding read and check whether it cleared the keyboard strobe.</p>
 
 <p>The original program returns to the wait loop indefinitely. In the next experiment a single branch operand redirects execution after B. That lets the same boot and keyboard sequence establish known conditions for testing the remaining I/O devices.</p>

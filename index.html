@@ -7,7 +7,7 @@
     </div>
     <div class="actions">
       <a class="btn primary" href="/docs/installation/getting-started">Quickstart {{icon:arrow}}</a>
-      <a class="btn light" href="#agent">Agent workflow</a>
+      <a class="btn light" href="/docs/tools/coding-agents">Agent instructions</a>
     </div>
     <div class="hero-note">
       <button class="install" type="button" data-copy-text aria-label="Copy Ruby SDK install command"><code>gem install circt --pre</code>{{icon:copy}}<span aria-live="polite"></span></button>
@@ -73,47 +73,10 @@
   </div>
 </section>
 
-<section class="wrap agent" id="agent" aria-labelledby="agent-title">
-  <div class="section-bar">
-    <div><p class="cap">02 / Coding agents</p><h2 id="agent-title">Debug a failing hardware test</h2></div>
-    <a class="text-link" href="/docs/tools/coding-agents">Set up the agent workflow {{icon:arrow}}</a>
-  </div>
-  <div class="agent-grid">
-    <div class="guide">
-      <h3>Half-adder regression</h3>
-      <p>The starter circuit uses OR for the sum. When both inputs are high, the circuit returns <code>11</code> instead of <code>10</code>. Apply the XOR patch and rerun the four input pairs against the compiled gates.</p>
-      <p>After <a href="/docs/installation/getting-started#install-the-interpreter">installing the Ruby interpreter</a>, save the <a href="/labs/agent/half_adder.rb" download>Ruby component</a> and its <a href="/labs/agent/check.rb" download>test</a> in <code>adder-lab/</code>. Give your coding agent this task.</p>
-      <div class="agent-task">
-        <div class="code-header">Agent task<button data-copy-text type="button">{{icon:copy}}<span>Copy task</span></button></div>
-        <pre><code>Run ruby adder-lab/check.rb from the parent directory.
-
-Explain the failing input pair. Edit only adder-lab/half_adder.rb. Preserve the pins and widths. Rerun the test and report the diff, exit status and all four results.</code></pre>
-      </div>
-    </div>
-    <div class="agent-run" data-verification>
-      <div class="agent-head"><span>half_adder.rb</span>
-        <button type="button" data-patch disabled>Apply XOR patch</button>
-      </div>
-      <pre aria-label="Half adder implementation"><code><b>behavior do</b>
-  sum   &lt;= a <mark data-operator>|</mark> b
-  carry &lt;= a &amp; b
-<b>end</b></code></pre>
-      <div class="agent-status"><span role="status" data-result>Initializing simulation…</span>
-        <button type="button" data-rerun disabled>Run tests</button>
-      </div>
-      <table aria-label="Half-adder test vectors">
-        <thead><tr><th scope="col">A</th><th scope="col">B</th><th scope="col">Expected</th><th scope="col">Actual</th><th scope="col">Result</th></tr></thead>
-        <tbody data-vectors></tbody>
-      </table>
-      <p>Outputs are in binary, carry first. The browser tests the <a href="#gates">compiled gates</a>. <a class="edit-lab" href="/simulator/?example=half-adder">Edit and test the Ruby source {{icon:arrow}}</a></p>
-    </div>
-  </div>
-</section>
-
 <section class="lab" id="examples" aria-labelledby="example-title">
   <div class="wrap">
     <div class="section-bar">
-      <div><p class="cap">03 / Simulation</p><h2 id="example-title">Component tests</h2></div>
+      <div><p class="cap">02 / Simulation</p><h2 id="example-title">Component tests</h2></div>
       <div class="tabs" data-tabs="examples" aria-label="Example">
         <a href="#gates">Logic gates</a><a href="#counter">Counter</a><a href="#adder">Adder</a>
         <a href="#alu">ALU</a><a href="#cpu">CPU8</a>
@@ -176,7 +139,7 @@ Explain the failing input pair. Edit only adder-lab/half_adder.rb. Preserve the 
 
 <section class="wrap systems" id="showcase" aria-labelledby="systems-title">
   <div class="section-bar">
-    <div><p class="cap">04 / System simulation</p><h2 id="systems-title">Processor and bus debugging</h2></div>
+    <div><p class="cap">03 / System simulation</p><h2 id="systems-title">Processor and bus debugging</h2></div>
     <div class="tabs" data-tabs="showcase" aria-label="System">
       <a href="#riscv">RISC-V</a><a href="#gameboy">Game Boy</a><a href="#apple2">Apple II</a><a href="#mos6502">6502</a>
     </div>
@@ -224,7 +187,7 @@ Explain the failing input pair. Edit only adder-lab/half_adder.rb. Preserve the 
 <section class="reading" aria-labelledby="articles">
   <div class="wrap">
     <div class="section-bar">
-      <div><p class="cap">05 / Engineering blog</p><h2 id="articles">Hardware architecture books</h2></div>
+      <div><p class="cap">04 / Engineering blog</p><h2 id="articles">Hardware architecture books</h2></div>
       <a class="text-link" href="/blog/">All {{chapter-count}} chapters {{icon:arrow}}</a>
     </div>
     <div class="story-grid">{{stories}}</div>
@@ -233,7 +196,7 @@ Explain the failing input pair. Edit only adder-lab/half_adder.rb. Preserve the 
 
 <section class="wrap embed-section" id="embed" aria-labelledby="embed-title">
   <div class="section-bar">
-    <div><p class="cap">06 / Integration</p><h2 id="embed-title">Embeddable simulators</h2></div>
+    <div><p class="cap">05 / Integration</p><h2 id="embed-title">Embeddable simulators</h2></div>
     <a class="text-link" href="/docs/tools/embedding">Embedding guide {{icon:arrow}}</a>
   </div>
   <p class="embed-intro">Choose a model, program and input values. Inspect mode pairs a schematic with measured waveforms, signal checks and regression tests. Copy the HTML to embed the simulator in a guide or test report.</p>

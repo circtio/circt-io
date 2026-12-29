@@ -45,7 +45,7 @@ ruby --disable-gems packages/circt-workspace/verify.rb
 RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib -rcirct/dsl spec/fixtures/circt/accumulator.rb
 ```
 
-The first command verifies the workspace packages. The [accumulator fixture](https://github.com/circtio/circt-workspace/blob/main/spec/fixtures/circt/accumulator.rb) checks 256 cycles against an independent arithmetic model. It prints 514 samples, two per cycle plus two for an asynchronous reset. On failure, retain the seed, cycle, inputs and values with the commit ID. Include these in a [coding agent task](./coding-agents) so the agent can reproduce the failure and rerun the original check.
+The first command verifies the workspace packages. The [accumulator fixture](https://github.com/circtio/circt-workspace/blob/main/spec/fixtures/circt/accumulator.rb) checks 256 cycles against an independent arithmetic model. It prints 514 samples, two per cycle plus two for an asynchronous reset. On failure, save the commit ID, seed, cycle, inputs and observed values so you can replay the same sequence locally.
 
 ## Select a regression suite
 

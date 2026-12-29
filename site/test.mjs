@@ -99,21 +99,10 @@ async function home() {
   await page.locator('[data-stage=design] [data-copy-text]').click();
   await page.locator('[data-stage=design]').getByText('Copied', { exact: true }).waitFor();
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /class HalfAdder/);
-  const agent = page.locator('#agent');
-  await agent.scrollIntoViewIfNeeded();
-  await agent.locator('[data-verification=fail]').waitFor();
-  assert.deepEqual(await agent.locator('[data-check=fail] td').allTextContents(), ['1','1','10','11','FAIL']);
-  await agent.locator('[data-patch]').click();
-  await agent.locator('[data-verification=pass]').waitFor();
-  assert.equal(await agent.locator('[data-check=pass]').count(), 4);
-  assert.equal(await agent.locator('[data-operator]').innerText(), '^');
-  await agent.locator('[data-patch]').click();
-  await agent.locator('[data-verification=fail]').waitFor();
-  await agent.locator('[data-rerun]').click();
-  await agent.locator('[data-verification=fail]').waitFor();
-  await agent.locator('[data-copy-text]').click();
-  await agent.getByText('Copied', { exact: true }).waitFor();
-  assert.ok((await page.evaluate(() => navigator.clipboard.readText())).includes('ruby adder-lab/check.rb'));
+  await page.getByRole('heading', { name: 'Hardware design for developers and agents', exact: true }).waitFor();
+  assert.deepEqual(await page.locator('.section-bar .cap').allTextContents(), [
+    '01 / Toolchain', '02 / Simulation', '03 / System simulation', '04 / Engineering blog', '05 / Integration'
+  ]);
   await page.locator('#tab-adder').click();
   const adder = await ready(page, 'adder');
   await pin(adder, 'sum', '0');
@@ -233,6 +222,10 @@ async function home() {
   await picker.selectOption('gates');
   await page.evaluate(() => window.finishCopy());
   assert.equal(await page.locator('#copy-feedback').textContent(), '');
+  await page.getByRole('link', { name: 'Agent instructions', exact: true }).click();
+  await page.waitForURL(base + '/docs/tools/coding-agents');
+  await page.getByRole('heading', { name: 'Agent instructions', level: 1 }).waitFor();
+  await fits(page);
   await page.close();
   return snippet;
 }
@@ -300,6 +293,11 @@ async function navigation() {
   await phone.waitForURL(base + '/blog/');
   await fits(phone);
   assert.equal(await phone.locator('a.story').count(), articles.length);
+  // Bookmarks to the former homepage exercise should open the shared guide.
+  await phone.goto(base + '/#agent', { waitUntil: 'commit' });
+  await phone.waitForURL(base + '/docs/tools/coding-agents');
+  await phone.getByRole('heading', { name: 'Agent instructions', level: 1 }).waitFor();
+  await fits(phone);
   await phone.close();
   const page = await open('/#counter', 320, 565);
   await page.locator('#tab-counter[aria-selected=true]').waitFor();

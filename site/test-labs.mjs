@@ -6,7 +6,6 @@ import { resolve } from 'node:path';
 import { articles, series } from './articles.mjs';
 import { labSource } from './labs.mjs';
 import { halfAdder, workflow } from './workflow.mjs';
-import { agentTask, cases } from './agent-tasks.mjs';
 
 // Exercise the downloaded files with either the pinned checkout or a
 // separate installation of the SDK and example gems. The latter must not
@@ -24,8 +23,8 @@ assert.equal(await readFile(script, 'utf8'), halfAdder);
 const basic = [workflow.design, workflow.test, workflow.inspect].join('\n\n');
 const result = execFileSync('ruby', [...ruby, '-'], { ...options, input: basic });
 assert.equal(result.trim(), '[1, 0]');
-// An agent must be able to reproduce the failure and fix only the design.
-const lab = await mkdtemp(resolve(tmpdir(), 'circt-agent-'));
+// The simulator editor and existing downloads share this regression.
+const lab = await mkdtemp(resolve(tmpdir(), 'circt-half-adder-'));
 try {
   const design = await readFile('_site/labs/agent/half_adder.rb', 'utf8');
   const check = await readFile('_site/labs/agent/check.rb', 'utf8');
@@ -40,7 +39,7 @@ try {
     assert.ok(run.stdout.includes('a=1 b=1 expected=10 actual=' + output), run.stdout);
   }
 } finally { await rm(lab, { recursive: true, force: true }); }
-console.log('Agent example reproduced the failing row and passed all four vectors after changing OR to XOR.');
+console.log('The half-adder regression caught the failing row and passed all four vectors after changing OR to XOR.');
 if (process.argv.includes('--compiled')) {
   const cwd = await mkdtemp(resolve(tmpdir(), 'circt-workflow-'));
   try {
@@ -57,7 +56,6 @@ if (process.argv.includes('--compiled')) {
 }
 assert.equal(articles.length, new Set(articles.map(a => a.slug)).size);
 assert.equal(series.length, 6);
-assert.deepEqual(Object.keys(cases).sort(), articles.map(a => a.slug).sort());
 for (const group of series) {
   const chapters = articles.filter(a => a.series === group.id);
   assert.ok(chapters.length >= 3, group.name);
@@ -74,12 +72,12 @@ for (const group of series) {
     assert.equal(await readFile(example, 'utf8'), await labSource(chapter));
     assert.ok(page.includes('<code>ruby example.rb</code>'), slug);
     const result = execFileSync('ruby', [...ruby, example], options);
-    const { from, to, failure } = cases[slug];
-    assert.ok(page.includes(agentTask(slug).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')), slug);
+    // Inject a fault only in memory to verify that the download detects it.
+    const { from, to, failure } = chapter.mutation;
     const source = await readFile(example, 'utf8');
     assert.equal(source.split(from).length, 2, slug + ' needs a unique edit');
     const modified = spawnSync('ruby', [...ruby, '-'], { ...options, input: source.replace(from, () => to) });
-    assert.equal(modified.status, 1, slug + ' must catch the documented regression');
+    assert.equal(modified.status, 1, slug + ' must catch the injected fault');
     assert.ok(failure && modified.stderr.includes(failure), slug + ' expected ' + failure + ' in ' + modified.stderr);
     console.log(slug, '→', result.trim().split('\n').at(-1));
   }

@@ -2,7 +2,7 @@
 title: "Documentation"
 ---
 
-CIRCT provides a Ruby DSL for hardware design, a test API and a compiler for simulation and Verilog export. [Install the Ruby interpreter](./installation/getting-started), [verify a patch from a coding agent](./tools/coding-agents) or [inspect a processor in the browser](./simulation/browser-simulation).
+CIRCT provides a Ruby DSL for hardware design, a test API and a compiler for simulation and Verilog export. [Install the Ruby interpreter](./installation/getting-started), [test a circuit](./basics/testing-with-rspec) or [inspect a processor in the browser](./simulation/browser-simulation).
 
 <div class="topics-grid">
 
@@ -76,13 +76,13 @@ CIRCT provides a Ruby DSL for hardware design, a test API and a compiler for sim
 <h2><a href="./tools/">Developer tools</a></h2>
 <p class="topic-desc">Reproduce failures locally and run regressions in CI.</p>
 <ul>
-<li><a href="./tools/coding-agents">Circuit verification with coding agents</a></li>
 <li><a href="./tools/cli">Command-line reference</a></li>
 <li><a href="./tools/debugging">Debugging and VCD</a></li>
 <li><a href="./tools/diagrams">Diagrams and visualizer</a></li>
 <li><a href="./tools/embedding">Circuit embeds</a></li>
 <li><a href="./tools/desktop">Desktop simulator</a></li>
 <li><a href="./tools/verification">Verification and conformance</a></li>
+<li><a href="./tools/coding-agents">Agent instructions</a></li>
 </ul>
 </div>
 

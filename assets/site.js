@@ -1,8 +1,4 @@
 import './labs.js';
-import { wireAgentExample } from './agent.js';
-
-const exercise = document.querySelector('[data-verification]');
-if (exercise) wireAgentExample(exercise, document.getElementById('truth'));
 
 const menu = document.querySelector('.hamburger');
 const nav = document.querySelector('#navigation');
@@ -48,6 +44,10 @@ function switchPanel(group, link) {
 
 function followHash() {
   const id = location.hash.slice(1);
+  if (id === 'agent' && document.body.classList.contains('home')) {
+    location.replace('/docs/tools/coding-agents');
+    return;
+  }
   if (Object.hasOwn(redirects, id)) document.getElementById(redirects[id])?.scrollIntoView();
   for (const group of groups) {
     const link = [...group.children].find(item => item.hash === location.hash);

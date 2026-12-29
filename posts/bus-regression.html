@@ -32,7 +32,7 @@
 
 <p>Run the same check at <code>$FFFD</code>. The expected decode clocks and store event remain identical. The stopping PC changes to zero because every instruction moved down by one address. This gives a second way to expose a fault that appears only at the boundary. A genuine halt must arrive within ten clocks in both runs. A bounded wait turns a missing halt into a useful failure instead of leaving the test process running.</p>
 
-<p>For a coding agent investigating the failing variant, supply the image, the two placements and the failing observation. Ask for the first divergent opcode and an explanation of how it reaches the address bus. Keep the expected write list independent of the byte the agent edits. If the test computed the expected destination from the instruction under investigation, changing the instruction would silently move the expectation too.</p>
+<p>Keep the expected write address independent of the program image. If the test read the destination from the instruction itself, changing the operand from <code>$0E</code> to <code>$0D</code> would change the expectation too. The CPU could write to the wrong cell and still pass.</p>
 
 <h2>Follow the same store into display memory</h2>
 

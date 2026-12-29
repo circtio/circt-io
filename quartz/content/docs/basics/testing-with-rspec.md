@@ -31,7 +31,7 @@ if $PROGRAM_NAME == __FILE__
 end
 ```
 
-Run `RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib adder_vectors.rb` in the [workspace](../installation/getting-started). The last case adds three ones and returns `{sum: 1, cout: 1}`. A mismatch reports the zero-based vector index, input pins, output name, expected value and actual value. Keep these vectors fixed when [assigning a fix to a coding agent](../tools/coding-agents).
+Run `RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib adder_vectors.rb` in the [workspace](../installation/getting-started). The last case adds three ones and returns `{sum: 1, cout: 1}`. A mismatch reports the zero-based vector index, input pins, output name, expected value and actual value. After changing the circuit, rerun the same eight vectors to check for regressions.
 
 ## Run the vectors with RSpec
 

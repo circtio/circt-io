@@ -81,6 +81,6 @@ After switching revisions, repeat the submodule command and package check. See [
 
 ## Verification workflows
 
-- [Verify a coding agent’s patch](../tools/coding-agents) against all four input pairs of a half adder.
+- [Test a full adder](../basics/testing-with-rspec) against all eight combinations of inputs and carry.
 - [Test register timing](./first-circuit) across reset, write and hold cycles.
 - Compare the [logic gates that enable a PC update](https://circt.io/blog/gates/) against a shared set of inputs.

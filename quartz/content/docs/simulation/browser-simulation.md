@@ -93,4 +93,4 @@ Use the URL printed by the server. `WEB_WATCH=0` disables live rebuilding. `SKIP
 
 Open the [half-adder exercise](https://circt.io/simulator/?example=half-adder) or select **Editor** and **Half-adder regression**. Run the starter design with **Run tests**. For the input pair `11`, inspect the sum and carry in the waveform. Replace `a | b` with `a ^ b` and repeat the test. All four pairs should pass.
 
-Each execution evaluates the Ruby component in a fresh mruby worker. The toolbar clock and VCD trace belong to the loaded board. Switch back to **Ruby workspace** for Vim and the interactive terminal. See [Circuit verification with coding agents](../tools/coding-agents) for the same test on your machine.
+Each execution evaluates the Ruby component in a fresh mruby worker. The toolbar clock and VCD trace belong to the loaded board. Switch back to **Ruby workspace** for Vim and the interactive terminal. For a local truth table check, see [Test a library half adder](../installation/ruby-sdk#test-a-library-half-adder).

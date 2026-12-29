@@ -54,4 +54,4 @@ The compiler accepts hardware MLIR, an intermediate representation with operatio
 
 Use the Ruby interpreter while changing a component. Run the same [pin vectors](../basics/testing-with-rspec) through a compiled model when you want an independent check. The [backend guide](../architecture/frontends-and-backends) explains the different engines, startup costs and debugging controls.
 
-Browser experiments execute precompiled models in WebAssembly workers. Edit the Ruby source locally to change the circuit itself. The [register test](../installation/first-circuit) adds clock, enable and reset signals. The [agent workflow](../tools/coding-agents) uses a fixed truth table to verify a proposed logic change.
+Browser experiments execute precompiled models in WebAssembly workers. Edit the Ruby source locally to change the circuit itself. The [register test](../installation/first-circuit) adds clock, enable and reset signals.

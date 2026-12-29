@@ -37,50 +37,43 @@ export default {
     {
       slug: 'cpu8-architecture', title: 'The CPU8 processor and its memory interface', checkpoint: 'bus',
       description: 'Map the registers, control unit and external memory. Define the observable result of a checksum program before tracing its first clock.',
-      mutation: { from: 'board.pc = entry', to: 'board.pc = 0', failure: 'first fetch address',
-        task: 'Start the processor at zero while keeping the program at $0020. Identify the first incorrect bus request and restore the entry address.' }
+      mutation: { from: 'board.pc = entry', to: 'board.pc = 0', failure: 'first fetch address' }
     },
     {
       slug: 'cpu8-program', title: 'Encoding the checksum program', checkpoint: 'opcode',
       description: 'Read the 27-byte image as instructions and operands. Trace how the decoder finds the next opcode in a stream of variable-length instructions.',
-      mutation: { from: '0xa0, data, 0x2c', to: '0xa0, data, 0x21', failure: 'instruction boundaries',
-        task: 'Replace the one-byte store at $0028 with a two-byte store without inserting its operand. Locate the first skipped opcode and repair the encoding.' }
+      mutation: { from: '0xa0, data, 0x2c', to: '0xa0, data, 0x21', failure: 'instruction boundaries' }
     },
     {
       slug: 'cpu8-fetch', title: 'Clocking a load and a store', checkpoint: 'pointer',
       description: 'Trace the first eight clocks. Compare an immediate load with a memory load and identify which edge captures each operand.',
-      mutation: { from: '0xa0, high, 0x2e', to: '0x11, high, 0x2e', failure: 'immediate path',
-        task: 'Change LDI to a direct LDA of the same length. Locate the extra read and restore the instruction that loads the pointer byte itself.' }
+      mutation: { from: '0xa0, high, 0x2e', to: '0x11, high, 0x2e', failure: 'immediate path' }
     },
     {
       slug: 'cpu8-alu', title: 'Addition, carry and signed overflow', checkpoint: 'add',
       description: 'Follow the memory operand through the ALU and into ACC. Separate the carry bit, signed overflow and the registered zero flag.',
-      mutation: { from: '0x3c, 0x2d', to: '0x4c, 0x2d', failure: 'ADD result',
-        task: 'Substitute SUB for ADD while preserving the operand address. Use the ALU inputs to distinguish a bad operation from a bad memory read.' }
+      mutation: { from: '0x3c, 0x2d', to: '0x4c, 0x2d', failure: 'ADD result' }
     },
     {
       slug: 'cpu8', title: 'Detecting a missing memory write', checkpoint: 'store',
       description: 'Prove that CPU8 stored a zero even when RAM already contained zero. Check the transaction and its effect separately.',
-      mutation: { from: '0x3c, 0x2d', to: '0x3c, 0x00', failure: 'sum write',
-        task: 'Replace the checksum store with a one-byte NOP. Explain why the display still prints Y and identify the missing bus event.' }
+      mutation: { from: '0x3c, 0x2d', to: '0x3c, 0x00', failure: 'sum write' }
     },
     {
       slug: 'cpu8-branch', title: 'Conditional branches and return addresses', checkpoint: 'branch',
       description: 'Explain the five-clock difference between the two verdicts. Use a call above $00FF to measure the width of a saved return address.',
-      mutation: { from: '0xf8, 0x00, 0x35', to: '0xf9, 0x00, 0x35', failure: 'branch selection',
-        task: 'Replace JZ_LONG with JMP_LONG. Find the input that reveals the fault at the PC selector before any text is written.' }
+      mutation: { from: '0xf8, 0x00, 0x35', to: '0xf9, 0x00, 0x35', failure: 'branch selection' }
     },
     {
       slug: 'cpu8-display', title: 'Indirect addressing and memory-mapped text', checkpoint: 'display',
       description: 'Resolve a pair of pointers, trace the verdict into a character cell and move it across a page boundary. Verify the reverse path with an indirect load.',
-      mutation: { from: '0x20, 0x0e, 0x0f', to: '0x20, 0x0f, 0x0e', failure: 'indirect write',
-        task: 'Reverse the two pointer locations in the store. Find the unexpected write address and restore high-byte-first addressing.' }
+      mutation: { from: '0x20, 0x0e, 0x0f', to: '0x20, 0x0f, 0x0e', failure: 'indirect write' }
     },
     {
       slug: 'cpu8-mandelbrot', title: 'Rendering the Mandelbrot set on CPU8', checkpoint: 'pixel',
       description: 'Follow the first coordinate through the fixed-point arithmetic and escape test. Verify the 80 × 24 frame in text RAM when the processor halts.',
       mutation: { from: 'code = mandelbrot_image', to: "code = mandelbrot_image.tap { |bytes| bytes[0x042f] = '.'.ord }",
-        failure: 'first pixel write', task: 'Change the escaped-point character in the binary. Verify that the magnitude lookup is still correct and locate the wrong byte on the display bus.' }
+        failure: 'first pixel write' }
     }
   ]
 };

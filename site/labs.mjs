@@ -3,7 +3,6 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { escape, icon, sourceAt, web } from './source.mjs';
-import { agentTask } from './agent-tasks.mjs';
 
 const require = createRequire(resolve('quartz/package.json'));
 const { createHighlighter } = await import(pathToFileURL(require.resolve('shiki')));
@@ -68,7 +67,7 @@ function liveFigure(article, program, point, probes) {
   </figure>`;
 }
 
-function localLab(slug, ruby, path) {
+function localLab(ruby, path) {
   return `<section class="local-lab" id="lab">
     <div class="cap">Ruby</div><h2>Run the regression locally</h2>
     <p>Install the <a href="/docs/installation/ruby-sdk">Ruby SDK</a> and <a href="/docs/installation/ruby-sdk#board-packages">board libraries</a>.
@@ -80,12 +79,6 @@ function localLab(slug, ruby, path) {
     <details class="lab-source"><summary>Ruby source and tests <span>${ruby.trimEnd().split('\n').length} lines</span></summary>
       <div class="code-header"><span>example.rb</span><button type="button" data-copy-text>${icon('copy')} <span>Copy Ruby</span></button></div>
       ${highlight(ruby)}
-    </details>
-    <details class="agent-task">
-      <summary>Reproduce a failure with a coding agent</summary>
-      <div class="code-header"><a href="/docs/tools/coding-agents">Agent setup ${icon('arrow')}</a>
-        <button type="button" data-copy-text>${icon('copy')}<span>Copy task</span></button></div>
-      <pre><code>${escape(agentTask(slug))}</code></pre>
     </details>
   </section>`;
 }
@@ -147,7 +140,7 @@ export async function publishLab(article, body, write, catalog, probes, diagram)
     })
     .replace('{{architecture}}', () => diagram)
     .replace('{{machine}}', () => liveFigure(article, program, point, probes[demo]))
-    .replace('{{lab}}', () => localLab(slug, ruby, path));
+    .replace('{{lab}}', () => localLab(ruby, path));
   if (/\{\{[a-z]+[:}]/.test(output)) throw new Error('Unprocessed template in ' + slug);
   return output;
 }

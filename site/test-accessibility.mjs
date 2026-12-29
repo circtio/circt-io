@@ -92,7 +92,6 @@ async function checkChapter(page, article) {
   await checks.locator('[data-reset-checks]').press('Enter');
   await checks.locator('[data-result=pass]').waitFor();
   await page.locator('.lab-source summary').press('Enter');
-  await page.locator('.agent-task summary').press('Enter');
   await scan(page, path + '#lab');
 }
 
