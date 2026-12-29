@@ -162,7 +162,9 @@ addresses. The Markdown documentation lives under
 [quartz/content/docs](quartz/content/docs). Quartz generates these pages
 before the site build adds the current navigation, articles and search data.
 
-The [profile artwork](site/brand/README.md) uses the same typefaces,
-mark and half-adder as the home page. Get the [header](https://circt.io/brand/header.png),
-[avatar](https://circt.io/brand/avatar.png) or [crop preview](https://circt.io/brand/preview/profile.png).
-`node site/brand/render.mjs` renders the profile images locally and checks both crops.
+The [@circtai header](https://circt.io/brand/x/circt-agentic-hardware.png)
+keeps “Agentic hardware development.” clear of the profile controls.
+See the [phone preview](https://circt.io/brand/x/mobile-preview.png),
+[crop preview](https://circt.io/brand/x/crop-preview.png) and
+[avatar](https://circt.io/brand/avatar.png). The [artwork guide](site/brand/README.md)
+also covers the original half-adder design.

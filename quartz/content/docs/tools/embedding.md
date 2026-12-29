@@ -106,7 +106,9 @@ Opening **Tests** for the first time runs the preset’s built-in checks automat
 
 ## Host controls and events
 
-Commands are asynchronous. Listen for events on each element and read `event.detail`. The last 32 commands can queue before `ready`. Changing `demo`, `view`, `preset` or `inputs` replaces the frame. Automatic clocks pause offscreen. Explicit commands still run.
+Commands are asynchronous. Listen for events on each element and read `event.detail`. The last 32 commands can queue before `ready`. Automatic clocks pause offscreen. Explicit commands still run.
+
+Changing `demo`, `view`, `preset`, `inputs`, `probes` or `probe` on the custom element replaces its frame and clears the trace. To select a different signal on a running ALU, use `control('probe', 'overflow')`. This preserves the current inputs and sample history.
 
 | Interface | Contract |
 | --- | --- |

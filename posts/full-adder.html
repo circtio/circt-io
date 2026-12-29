@@ -10,7 +10,7 @@ carry &lt;= a &amp; b</code></pre>
   <circt-widget demo="adder" id="bits" view="inspect" probe="cout"></circt-widget>
   <figcaption>The selected OR gate combines the two carry paths into <code>cout</code>. Select either AND gate to inspect its inputs and Ruby expression. <strong>Truth table</strong> lists all eight input vectors. Select a row to drive those inputs, then <strong>Circuit</strong> to inspect the gates.</figcaption>
 </figure>
-<p>The current sum bit is <output data-target="bits" data-pin="sum">0</output> and the carry output is <output data-target="bits" data-pin="cout">1</output>. Reconstruct the integer result with <code>2 * cout + sum</code>. For the initial inputs, <code>1 + 0 + 1</code> must produce 2.</p>
+<p>For the selected input vector, the sum bit is <output data-target="bits" data-history data-pin="sum">0</output> and the carry output is <output data-target="bits" data-history data-pin="cout">1</output>. Reconstruct the integer result with <code>2 * cout + sum</code>. For the initial inputs, <code>1 + 0 + 1</code> must produce 2.</p>
 
 <h2>Carry generation and propagation</h2>
 <p>Probe <button type="button" data-target="bits" data-control="probe" data-value="generate_bit">generate_bit</button> to detect a carry produced by A and B alone. It is high when both inputs are 1. Probe <button type="button" data-target="bits" data-control="probe" data-value="propagate_bit">propagate_bit</button> to detect when A and B differ. In that case, <code>cout</code> takes the value of <code>cin</code>.</p>
@@ -21,7 +21,7 @@ carry &lt;= a &amp; b</code></pre>
   sum           &lt;= propagate_bit ^ cin
   cout          &lt;= generate_bit | carry_in_bit
 end</code></pre>
-<p>The <a href="https://github.com/circtio/circt-web/blob/main/widgets/rtl/adder.rb">Ruby model</a> exposes the intermediate signals as outputs. The two inputs to the final OR gate are <code>generate_bit</code> = <output data-target="bits" data-pin="generate_bit">0</output> and <code>carry_in_bit</code> = <output data-target="bits" data-pin="carry_in_bit">1</output>. In <strong>Trace</strong>, probe <code>carry_in_bit</code> to compare it with <code>cin</code> and <code>cout</code> for each input vector.</p>
+<p>The <a href="https://github.com/circtio/circt-web/blob/main/widgets/rtl/adder.rb">Ruby model</a> exposes the intermediate signals as outputs. The two inputs to the final OR gate are <code>generate_bit</code> = <output data-target="bits" data-history data-pin="generate_bit">0</output> and <code>carry_in_bit</code> = <output data-target="bits" data-history data-pin="carry_in_bit">1</output>. In <strong>Trace</strong>, probe <code>carry_in_bit</code> to compare it with <code>cin</code> and <code>cout</code> for each input vector.</p>
 
 <h2>Detecting a dropped carry</h2>
 <p>Connecting <code>cout</code> directly to <code>generate_bit</code> would pass every case with <code>cin = 0</code>. It would fail for <code>1 + 0 + 1</code>, where the second AND gate supplies the carry. Keep A and Cin high and set <button type="button" data-target="bits" data-control="b" data-value="1">B to 1</button>. The first AND gate now supplies the carry, so the faulty implementation would pass this case.</p>

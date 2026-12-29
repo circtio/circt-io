@@ -102,11 +102,14 @@ for (const element of document.querySelectorAll('[data-target]')) {
   if (!widget) continue;
   if (element.closest('.source') && control === 'gate') {
     const gate = element.dataset.value;
-    widget.addEventListener('sample', ({ detail }) => {
-      const value = detail.pins[gate + '_out'];
+    const output = gate + '_out';
+    // The active diagram includes one output even when its input is
+    // selected. Follow the inspected vector, including a historical one.
+    widget.addEventListener('inspect', ({ detail }) => {
+      const value = detail.pins[output];
       element.dataset.level = value;
       element.setAttribute('aria-label', gate.toUpperCase() + ', output ' + value);
-      element.setAttribute('aria-pressed', String(gate === detail.gate));
+      element.setAttribute('aria-pressed', String(detail.probes?.split(',').includes(output) ?? detail.signal === output));
     });
   }
   if (pin) {

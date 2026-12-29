@@ -79,7 +79,7 @@ async function checkDebugger(page, demo) {
 
 async function checkSimulator(page) {
   const path = '/simulator/';
-  await page.goto(base + path);
+  await page.goto(base + path, { waitUntil: 'commit' });
   await page.locator('#simStatus').filter({ hasText: 'Cycle 0' }).waitFor({ state: 'attached', timeout: 45000 });
   await page.addScriptTag({ path: axe });
   for (const theme of ['Dark', 'Light']) {

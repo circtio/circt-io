@@ -31,8 +31,12 @@ async function open(path, width = 1360, height = 950) {
   page.on('response', r => {
     if (r.status() >= 400 && r.url().startsWith(base + '/')) errors.push(r.status() + ' ' + r.url());
   });
-  const result = await page.goto(base + path);
+  const simulator = path.startsWith('/simulator/');
+  const result = await page.goto(base + path, { waitUntil: simulator ? 'commit' : 'load' });
   assert.equal(result?.status(), 200, path);
+  // A new Pages visitor loads a second document once the service worker
+  // can supply isolation headers. Read fonts from the initialized board.
+  if (simulator) await page.locator('#runnerSelect:enabled').waitFor({ state: 'attached', timeout: 45000 });
   await page.evaluate(() => document.fonts.ready);
   return page;
 }
@@ -113,6 +117,16 @@ async function home() {
   await page.locator('#tab-gates').click();
   const gates = await ready(page, 'gates');
   await page.locator('[data-value=xor][aria-pressed=true]').waitFor();
+  const pickGate = gates.getByLabel('Probe signal');
+  await pickGate.selectOption('nor_out');
+  await page.locator('[data-value=nor][aria-pressed=true][data-level="0"]').waitFor();
+  await pickGate.selectOption('xor_out');
+  await gates.locator('.waves [data-signal=xor_out] [data-tick="3"]').click();
+  await page.locator('[data-value=xor][aria-pressed=true][data-level="0"]').waitFor();
+  await pickGate.selectOption('a');
+  assert.equal(await page.locator('[data-value=xor]').getAttribute('aria-pressed'), 'true');
+  await gates.getByRole('button', { name: 'Live', exact: true }).click();
+  await page.locator('[data-value=xor][aria-pressed=true][data-level="1"]').waitFor();
   await gates.locator('button[data-pin=b]').click();
   await page.locator('[data-value=xor][data-level="0"]').waitFor();
   await page.locator('[data-value=or]').click();
@@ -318,6 +332,11 @@ async function foundations() {
       const page = await open('/blog/' + slug + '/', width, 920);
       const frame = await ready(page, demo);
       if (slug === 'gates') {
+        await frame.locator('.waves [data-signal=xor_out] [data-tick="3"]').click();
+        await pin(page, 'b', '1');
+        await pin(page, 'xor_out', '0');
+        await frame.getByRole('button', { name: 'Live', exact: true }).click();
+        await pin(page, 'b', '0');
         await page.locator('[data-control=b]').first().click();
         await pin(page, 'xor_out', '0');
         await page.locator('[data-value=or]').click();
@@ -331,6 +350,11 @@ async function foundations() {
         await page.locator('[data-control=a][data-value="0"]').click();
         await pin(page, 'not_out', '1');
       } else if (slug === 'full-adder') {
+        await frame.locator('.waves [data-signal=cout] [data-tick="4"]').click();
+        await pin(page, 'cout', '0');
+        await pin(page, 'carry_in_bit', '0');
+        await frame.getByRole('button', { name: 'Live', exact: true }).click();
+        await pin(page, 'cout', '1');
         await page.locator('[data-value=generate_bit]').click();
         await frame.locator('[data-signal=generate_bit][data-probe=output]').first().waitFor();
         await page.locator('[data-control=b][data-value="1"]').click();
