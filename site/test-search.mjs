@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { articles, series } from './articles.mjs';
-import { referencePages } from './reference.mjs';
 
 export async function testSearch(browser, baseURL) {
   const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
@@ -54,9 +53,12 @@ export async function testSearch(browser, baseURL) {
       await bar.fill(name + ' · Architecture and contents');
       await card('/blog/series/' + id + '/').waitFor();
     }
-    for (const { path, title } of await referencePages()) {
-      await bar.fill(title.replace(' · CIRCT', ' · Reference'));
-      await card(path).waitFor();
+    const published = await page.evaluate(() => fetch('/static/contentIndex.json').then(r => r.json()));
+    const references = Object.values(published).filter(({ slug }) => slug.startsWith('docs/reference/'));
+    assert.ok(references.length > 1, 'Expected the published technical reference');
+    for (const { slug, title } of references) {
+      await bar.fill(title);
+      await card('/' + slug.replace(/\/index$/, '/')).waitFor();
     }
     for (const { topic, slug, title } of articles) {
       await bar.fill(title);

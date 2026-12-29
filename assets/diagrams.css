@@ -29,6 +29,21 @@
   /* The wires land at the midpoint of each equal-width column. */
   margin-inline: -1cqi;
 }
+.circuit-figure .flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  border-radius: inherit;
+}
+.circuit-figure .flow > span { place-self: center; color: var(--trace); }
+.circuit-figure .flow .node:nth-child(3) {
+  border-color: var(--trace);
+  background: var(--highlight);
+}
+@container (max-width: 28rem) {
+  .circuit-figure .flow { grid-template-columns: minmax(0, 1fr); }
+  .circuit-figure .flow > span { transform: rotate(90deg); }
+}
 .circuit-figure .node,
 .circuit-figure a.node.internal {
   display: grid;

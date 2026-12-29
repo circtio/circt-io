@@ -210,6 +210,9 @@ async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: 
   if (!searchLayout) return
 
   const idDataMap = Object.keys(data) as FullSlug[]
+  // A first keystroke can arrive while FlexSearch is still indexing the
+  // reference pages. Never present a partial result set for that query.
+  const ready = (indexReady ??= fillDocument(data))
   const appendLayout = (el: HTMLElement) => {
     searchLayout.appendChild(el)
   }
@@ -429,9 +432,9 @@ async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: 
     const slug = el.id as FullSlug
     const contents = await fetchContent(slug).catch(() => [])
     if (version !== previewVersion || !results.contains(el)) return
-    const innerDiv = contents.flatMap((item) =>
-      [...highlightHTML(currentSearchTerm, item as HTMLElement).children],
-    )
+    const innerDiv = contents.flatMap((item) => [
+      ...highlightHTML(currentSearchTerm, item as HTMLElement).children,
+    ])
     const previewInner = document.createElement("div")
     previewInner.classList.add("preview-inner")
     previewInner.append(...innerDiv)
@@ -452,6 +455,8 @@ async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: 
     currentSearchTerm = (e.target as HTMLInputElement).value
     searchLayout.classList.toggle("display-results", currentSearchTerm !== "")
     searchType = currentSearchTerm.startsWith("#") ? "tags" : "basic"
+    await ready
+    if (version !== queryVersion) return
 
     let searchResults: DefaultDocumentSearchResults<Item>
     if (searchType === "tags") {
@@ -515,7 +520,7 @@ async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: 
   window.addCleanup(() => searchBar.removeEventListener("input", onType))
 
   registerEscapeHandler(container, hideSearch)
-  await fillDocument(data)
+  await ready
 }
 
 /**
@@ -523,9 +528,8 @@ async function setupSearch(searchElement: Element, currentSlug: FullSlug, data: 
  * @param index index to fill
  * @param data data to fill index with
  */
-let indexPopulated = false
+let indexReady: Promise<void> | undefined
 async function fillDocument(data: ContentIndex) {
-  if (indexPopulated) return
   let id = 0
   const promises: Array<Promise<unknown>> = []
   for (const [slug, fileData] of Object.entries<ContentDetails>(data)) {
@@ -541,7 +545,6 @@ async function fillDocument(data: ContentIndex) {
   }
 
   await Promise.all(promises)
-  indexPopulated = true
 }
 
 document.addEventListener("nav", async (e: CustomEventMap["nav"]) => {

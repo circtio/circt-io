@@ -89,13 +89,13 @@ jobs:
             test/integration/simulator_workspace.test.ts test/integration/schematic_probe.test.ts \
             test/integration/terminal_mirb.test.ts test/integration/editor_tab.test.ts \
             test/integration/editor_half_adder.test.ts test/integration/editor_verification_panel.test.ts
-      - name: Build documentation
+      - name: Install documentation renderer
         working-directory: quartz
-        run: |
-          npm ci
-          npx --no-install quartz build -o ../quartz-output
+        run: npm ci
       - name: Assemble the site and exercise the published files
         run: |
+          ruby --disable-gems "$CIRCT_WEB/../circt-docs/test/links.rb" "$CIRCT_WEB/../.." .
+          node --test site/test-docs-source.mjs
           node site/build.mjs
           node site/test-books.mjs
           node site/test-labs.mjs --compiled

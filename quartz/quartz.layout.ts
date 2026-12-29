@@ -3,21 +3,45 @@ import * as Component from "./quartz/components"
 import { FileTrieNode } from "./quartz/util/fileTrie"
 
 const explorerSortFn = (a: FileTrieNode, b: FileTrieNode) => {
-  const order: Record<string, number> = {
-    docs: 0,
-    blog: 1,
-    introduction: 0,
-    installation: 1,
-    "getting-started": 0,
-    "first-circuit": 1,
-    basics: 2,
-    components: 3,
-    architecture: 4,
-    simulation: 5,
-    synthesis: 6,
-    tools: 7,
-    showcase: 8,
-  }
+  // Repeated names such as "simulation" refer to both a guide folder
+  // and a reference page. Match the reference index within that folder.
+  const order: Record<string, number> =
+    a.slug.startsWith("docs/reference/") && !a.isFolder
+      ? {
+          "ruby-dsl": 0,
+          components: 1,
+          compiler: 2,
+          import: 3,
+          export: 4,
+          simulation: 5,
+          "gate-level": 6,
+          performance: 7,
+          cli: 8,
+          debugging: 9,
+          diagrams: 10,
+          "web-simulator": 11,
+          cpu8: 12,
+          "mos-6502": 13,
+          "apple-ii": 14,
+          "game-boy": 15,
+          "risc-v": 16,
+        }
+      : {
+          docs: 0,
+          blog: 1,
+          introduction: 0,
+          installation: 1,
+          "getting-started": 0,
+          "first-circuit": 1,
+          basics: 2,
+          components: 3,
+          architecture: 4,
+          simulation: 5,
+          synthesis: 6,
+          tools: 7,
+          showcase: 8,
+          reference: 9,
+        }
   const orderA = order[a.slugSegment]
   const orderB = order[b.slugSegment]
   if (orderA !== undefined && orderB !== undefined) return orderA - orderB
@@ -55,8 +79,7 @@ const navigation = [
   Component.Search(),
   Component.Explorer({
     sortFn: explorerSortFn,
-    // The explorer is the documentation tree. Blog posts and standalone
-    // references remain available from the shared search index.
+    // Guides and reference share this tree. Search also includes the books.
     filterFn: (node) => node.slugSegment === "docs" || node.slug?.startsWith("docs/") === true,
   }),
 ]

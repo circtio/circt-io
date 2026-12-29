@@ -3,7 +3,6 @@
 # Run the code readers copy. Default mode needs a workspace and stock Ruby.
 # --compiled includes the bundle, CLI-side APIs and pinned compiler.
 # --native also runs sessions that need the built simulation engines.
-require 'cgi'
 require 'json'
 require 'open3'
 require 'rbconfig'
@@ -19,12 +18,16 @@ workspace = File.expand_path('../..', web)
 lib = File.join(workspace, 'lib')
 abort "Missing workspace at #{workspace}" unless File.file?(File.join(lib, 'circt/dsl.rb'))
 
-docs = 'quartz/content/docs'
+docs = File.join(workspace, 'packages/circt-docs/docs/public')
 required = %w[
   introduction/migration installation/ruby-sdk
   architecture/artifacts architecture/custom-frontends architecture/backend-plugins
   tools/index tools/cli tools/debugging tools/diagrams tools/embedding tools/desktop tools/verification
   showcase/ao486 showcase/sparc64
+  reference/index reference/ruby-dsl reference/components reference/compiler reference/import
+  reference/export reference/simulation reference/gate-level reference/performance reference/cli
+  reference/debugging reference/diagrams reference/web-simulator
+  reference/cpu8 reference/mos-6502 reference/apple-ii reference/game-boy reference/risc-v
 ]
 missing = required.reject { |name| File.file?("#{docs}/#{name}.md") }
 abort "Missing guides: #{missing.join(', ')}" unless missing.empty?
@@ -114,11 +117,10 @@ end
 ran = 0
 checked = 0
 guides = Dir["#{docs}/**/*.md", 'quartz/content/blog/*.md']
-references = Dir['architecture.html', '{components,examples,features,showcase}/*.html']
-(guides + references).sort.each do |path|
+guides.sort.each do |path|
   body = File.read(path)
   abort "Obsolete or non-Ruby example in #{path}" if body.match?(
-    /gem install rhdl|rhdl new |RHDL::Codegen::Structure|Codegen\.gate_level|circt-(?:js|rs)(?:[-\/#]|\b)|^```(?:rust|js|python|javascript|typescript)\b/
+    /gem install rhdl|rhdl new |RHDL::Codegen::Structure|Codegen\.gate_level|circt-(?:js|rs)(?:[-\/#]|\b)|^```(?:rust|js|python|javascript|typescript|scala)\b/
   )
   unless catalog.empty?
     body.scan(/data-lab="([^"]+)"(?: data-preset="([^"]+)")?/) do |demo, preset|
@@ -127,10 +129,7 @@ references = Dir['architecture.html', '{components,examples,features,showcase}/*
     end
   end
   blocks = body.scan(/(?:<!-- test:(\w+) -->\n)?^```ruby\n(.*?)^```$/m)
-  body.scan(/<pre[^>]*>\s*<code data-ruby="(\w+)">(.*?)<\/code>/m) do |mode, html|
-    blocks << [mode, CGI.unescapeHTML(html.gsub(/<[^>]+>/, ''))]
-  end
-  abort "No checked Ruby example in #{path}" if references.include?(path) && blocks.empty?
+  abort "Unchecked Ruby block in #{path}" unless body.scan(/^```ruby\b/).size == blocks.size
   next if blocks.empty?
 
   Dir.mktmpdir('circt-docs-') do |dir|
@@ -144,4 +143,4 @@ references = Dir['architecture.html', '{components,examples,features,showcase}/*
 end
 parts = check_ports("#{docs}/components/index.md", lib)
 puts "Checked #{parts} component interfaces and #{catalog.size} built widget definitions."
-puts "Verified #{guides.size} guides and #{references.size} references. Ran #{ran} Ruby examples, syntax-checked #{checked - ran} more."
+puts "Verified #{guides.size} Markdown pages. Ran #{ran} Ruby examples, syntax-checked #{checked - ran} more."

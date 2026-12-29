@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { halfAdder, workflow } from './workflow.mjs';
 import { highlight, publishLab } from './labs.mjs';
 import { articles, articlePage, icon, journalIndex, series, seriesCard, seriesPage, seriesURL } from './articles.mjs';
-import { referencePages } from './reference.mjs';
+import { buildDocs } from './docs.mjs';
 import { indexArticles } from './search.mjs';
 import { renderCards } from './cards.mjs';
 
@@ -63,7 +63,10 @@ const page = (page, path, title, description, content, extras = '') => {
 const only = process.argv.find(arg => arg.startsWith('--series='))?.split('=')[1];
 if (only && !series.some(s => s.id === only)) throw new Error('Unknown series ' + only);
 const full = !only && !process.argv.includes('--content-only');
+const preview = process.argv.includes('--docs-working-tree');
+if (preview && !full) throw new Error('Documentation preview needs a full build.');
 if (full) {
+  await buildDocs(web, pins.get('circt-docs'), preview);
   for (const entry of ['quartz-output/docs/index.html', 'dist/index.html', 'dist/embed/v1/embed.js']) {
     await read(entry.startsWith('dist/') ? fromWeb(entry) : entry);
   }
@@ -84,10 +87,26 @@ if (full) {
 await cp(fromWeb('dist/embed/v1'), join(out, 'embed/v1'), { recursive: true });
 await cp('assets', join(out, 'assets'), { recursive: true });
 await cp('brand', join(out, 'brand'), { recursive: true });
-await write('css/reference.css', await read('css/reference.css'));
-const references = await referencePages();
-for (const { path, title, description, content, extras } of references) {
-  await page('reference', path, title, description, content, extras);
+// Pages cannot serve server-side redirects. Point bookmarks directly at
+// the migrated example, even if the browser has JavaScript disabled.
+const redirects = JSON.parse(await read('site/redirects.json'));
+for (const [oldPath, destination] of Object.entries(redirects)) {
+  if (!/^\/[a-z0-9/-]+\.html$/.test(oldPath) || !/^\/docs\/[a-z0-9/-]+#[a-z0-9-]+$/.test(destination)) {
+    throw new Error('Invalid documentation redirect ' + oldPath + ' → ' + destination);
+  }
+  const [path, anchor] = destination.split('#');
+  const target = await read(join(out, path.endsWith('/') ? path + 'index.html' : path + '.html'));
+  if (!target.includes('id="' + anchor + '"')) throw new Error('Missing documentation section ' + destination);
+  await write(oldPath.slice(1), `<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reference moved · CIRCT</title>
+<link rel="canonical" href="https://circt.io${path}">
+<meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="0; url=${destination}">
+</head><body><main><a href="${destination}">Open the example in the CIRCT documentation</a></main></body></html>
+`);
 }
 
 async function rubySource(name) {
@@ -136,7 +155,7 @@ if (only) {
   console.log('Rebuilt ' + only + ' chapters for local development');
   process.exit(0);
 }
-await indexArticles(out, articles, series, references);
+await indexArticles(out, articles, series);
 const links = articles.map(a => ({ ...a, url: 'https://circt.io/blog/' + a.slug + '/' }));
 await write('blog/feed.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>CIRCT</title><link>https://circt.io/blog/</link>
@@ -147,7 +166,7 @@ ${links.map(a => `<item><title>${escape(a.title)}</title><link>${a.url}</link>
 <description>${escape(a.description)}</description></item>`).join('\n')}
 </channel></rss>\n`);
 const map = await read('quartz-output/sitemap.xml');
-const routes = [...links.map(a => a.url), ...series.map(g => 'https://circt.io' + seriesURL(g)), ...references.map(r => 'https://circt.io' + r.path), 'https://circt.io/simulator/'];
+const routes = [...links.map(a => a.url), ...series.map(g => 'https://circt.io' + seriesURL(g)), 'https://circt.io/simulator/'];
 await write('sitemap.xml', map.replace('</urlset>', routes.map(url => '<url><loc>' + url + '</loc></url>').join('\n') + '</urlset>'));
 if (full) await renderCards(web, out, articles, series);
 console.log('Built the homepage, blog, ' + articles.length + ' book chapters, docs, widgets and simulator in _site/');

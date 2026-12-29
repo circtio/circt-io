@@ -75,7 +75,8 @@ On a minimal Linux machine, use Playwright's `--with-deps` option to install
 the browser's system libraries. Now run these commands in `circt-io`.
 
 ```sh
-(cd quartz && npm ci && npx --no-install quartz build -o ../quartz-output)
+(cd quartz && npm ci)
+node --test site/test-docs-source.mjs
 node site/build.mjs
 node site/test-books.mjs
 node site/test-labs.mjs --compiled
@@ -174,10 +175,30 @@ to the full commit ID from the workspace. That revision pins all components,
 including the visualizer and browser. Run the complete build and all checks
 against that checkout before publishing.
 
-The earlier [reference pages](site/reference.mjs) retain their original
-addresses. The Markdown documentation lives under
-[quartz/content/docs](quartz/content/docs). Quartz generates these pages
-before the site build adds the current navigation, articles and search data.
+## Edit documentation
+
+The [guides and reference](https://github.com/circtio/circt-docs/tree/main/docs/public)
+are authored once in `circt-docs`. Edit that submodule next to `circt-web`
+in the workspace selected by `CIRCT_WEB`. Keep internal links relative
+and use explicit `.md` filenames. Quartz resolves those links for the site.
+Contributor procedures and unreleased language examples stay on GitHub.
+
+Run `node site/build.mjs --docs-working-tree` to preview uncommitted
+documentation locally. Use `node site/serve.mjs` to open the result.
+`--content-only` reuses the last Quartz output and cannot refresh guides.
+The normal build requires the exact, clean public source pinned through
+[site/workspace.rev](site/workspace.rev). It stages the documentation in a
+temporary directory alongside the site-owned Markdown, then runs Quartz.
+CI rejects the working tree option.
+
+Publish the docs component first, update the workspace gitlink, then
+promote that workspace revision here. Run the checks above at the new
+revision. The [legacy URL map](site/redirects.json) points retired HTML
+pages to the corresponding runnable examples. The
+[guide bookmarks](site/guide-bookmarks.json) keep prior section links
+working across revisions.
+
+## Account artwork
 
 The [@circtai header](https://circt.io/brand/x/circt-agentic-hardware.png)
 keeps “Agentic hardware development.” clear of the profile controls.

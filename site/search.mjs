@@ -2,8 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 // Quartz resolves directory records named /index to trailing slash URLs.
-// Legacy reference pages keep their explicit .html extension.
-export async function indexArticles(out, articles, series, references) {
+export async function indexArticles(out, articles, series) {
   const path = join(out, 'static/contentIndex.json');
   const index = JSON.parse(await readFile(path, 'utf8'));
   const page = file => readFile(join(out, file), 'utf8');
@@ -41,13 +40,6 @@ export async function indexArticles(out, articles, series, references) {
       slug, filePath: 'posts/' + article.slug + '.html', title: article.topic + ' · ' + article.title,
       links: ['blog/series/' + article.series + '/'], tags: ['interactive', article.slug],
       content: content + ' ' + [article.demo, article.preset, ...probes].join(' ')
-    };
-  }
-  for (const ref of references) {
-    const slug = ref.path.slice(1);
-    index[slug] = {
-      slug, filePath: 'references/' + slug, title: ref.title.replace(' · CIRCT','') + ' · Reference',
-      links: ['docs/'], tags: ['reference'], content: words(ref.content.split('</article>')[0])
     };
   }
   await writeFile(path, JSON.stringify(index));

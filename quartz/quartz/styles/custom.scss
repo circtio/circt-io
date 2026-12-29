@@ -278,9 +278,32 @@ footer {
   }
 }
 
-// The curated docs index already lists all the folders.
-body[data-slug="docs/index"] .page-listing {
+// Both indexes already link to every entry, grouped by topic.
+body:is([data-slug="docs/index"], [data-slug="docs/reference/index"]) .page-listing {
   display: none;
+}
+// Keep long API names and paths within their cells. Allow dense hardware
+// tables to scroll when there are more columns than can be read at once.
+body[data-slug^="docs/reference/"] article {
+  .table-container > table {
+    width: 100%;
+    th,
+    td {
+      min-width: 6rem;
+      overflow-wrap: anywhere;
+    }
+    @media (max-width: 520px) {
+      th,
+      td {
+        padding-inline: 0.35rem;
+        min-width: 4.8rem;
+      }
+    }
+  }
+  p,
+  li {
+    overflow-wrap: anywhere;
+  }
 }
 .topics-grid {
   display: grid;
@@ -337,7 +360,16 @@ body[data-slug="docs/index"] .page-listing {
 }
 @media all and ($desktop) {
   .page > #quartz-body {
-    grid-template-columns: 310px minmax(0, 1fr) 270px;
+    // Reserve enough space to put the schematic beside the waveform.
+    // At the full page width the columns reach 310px, 830px and 270px.
+    grid-template-columns: minmax(270px, 31fr) minmax(800px, 83fr) minmax(0, 27fr);
+
+    @media (max-width: 1399px) {
+      .sidebar.left,
+      .sidebar.right {
+        padding-inline: 1rem;
+      }
+    }
   }
   body[data-slug="docs/index"] .page {
     max-width: 1240px;

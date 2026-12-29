@@ -8,8 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { serve } from './serve.mjs';
 import { articles } from './articles.mjs';
 import { testArticles } from './test-articles.mjs';
-import { checkLinks } from './test-links.mjs';
+import { checkGuideRedirects, checkLinks } from './test-links.mjs';
 import { testSearch } from './test-search.mjs';
+import { docsProject } from './docs.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const web = resolve(process.env.CIRCT_WEB || '../circt-workspace/packages/circt-web');
@@ -357,7 +358,49 @@ async function guides() {
   await ready(guide, 'gates');
   await guide.getByRole('button', { name: 'Close circuit' }).click();
   assert.equal(await guide.locator('circt-widget').count(), 0);
+  // Check an old bookmark with the normal scripts enabled, including the
+  // interactive machine and the exact source text readers copy from Quartz.
+  await guide.goto(base + '/examples/counter.html', { waitUntil: 'commit' });
+  await guide.waitForURL(base + '/docs/components/sequential-logic#counter-rollover-and-load-priority');
+  const sample = guide.locator('article [data-lab="counter"]');
+  await sample.getByRole('button', { name: 'Open live circuit' }).click();
+  await ready(guide, 'counter');
+  await sample.getByRole('button', { name: 'Close circuit' }).click();
+  if (!remote) {
+    const source = await readFile(resolve(docsProject(web), 'docs/public/components/sequential-logic.md'), 'utf8');
+    const example = source.split('## Counter rollover and load priority')[1].match(/```ruby\n([\s\S]*?)\n```/)[1];
+    await guide.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+    await guide.locator('#counter-rollover-and-load-priority ~ figure').getByRole('button', { name: 'Copy source' }).first().click();
+    assert.equal(await guide.evaluate(() => navigator.clipboard.readText()), example);
+  }
   await guide.close();
+
+  // Follow the CPU8 guide without expanding the embedded simulator.
+  const timing = await open('/docs/showcase/8bit-cpu', 1280, 900);
+  await timing.locator('article [data-lab="cpu"]').first().getByRole('button', { name: 'Open live circuit' }).click();
+  const cpu = await ready(timing, 'cpu');
+  await checkSplitView(cpu);
+  await cpu.getByRole('button', { name: 'Edit probes' }).click();
+  await cpu.getByRole('checkbox', { name: 'alu__result', exact: true }).check();
+  await cpu.getByRole('button', { name: 'Apply' }).click();
+  await cpu.getByLabel('Probe signal').selectOption('mem_addr');
+  const inspection = cpu.locator('.inspection');
+  await inspection.getByRole('textbox').fill('15');
+  await inspection.getByRole('button', { name: 'Run until' }).click();
+  await inspection.getByText('Live · clock 18', { exact: true }).waitFor();
+  const wire = pin => cpu.locator('.schematic g[data-signal="' + pin + '"]');
+  assert.equal(await wire('mem_write_en').getAttribute('data-level'), '1');
+  assert.match(await wire('mem_data_out').locator('title').textContent(), /= 0x08$/);
+  await wire('alu__result').click();
+  const lane = inspection.locator('.waves [data-signal=alu__result][data-probe=active]');
+  await lane.locator('[data-tick="15"]').click();
+  assert.match(await wire('alu__result').locator('title').textContent(), /= 0x08$/);
+  assert.match(await wire('acc_out').locator('title').textContent(), /= 0x03$/);
+  await lane.locator('[data-tick="16"]').click();
+  assert.match(await wire('acc_out').locator('title').textContent(), /= 0x08$/);
+  await fits(timing);
+  await timing.close();
+
   const page = await open('/docs/tools/embedding');
   await page.locator('.embed-pins input[name=a]').fill('255');
   await page.locator('#pick-view').selectOption('compact');
@@ -425,7 +468,7 @@ async function guides() {
       counter.getByRole('button', { name: 'Download trace as CSV' }).click()
     ]);
     assert.equal(csv.suggestedFilename(), 'circt-counter-trace.csv');
-    const guide = await readFile('quartz/content/docs/tools/embedding.md', 'utf8');
+    const guide = await readFile(resolve(docsProject(web), 'docs/public/tools/embedding.md'), 'utf8');
     const checker = guide.match(/```ruby\n(require 'csv'[\s\S]*?)\n```/)[1];
     const checked = execFileSync('ruby', ['--disable-gems', '-e', checker, await csv.path()], { encoding: 'utf8' });
     assert.equal(checked.trim(), 'Checked 17 samples.');
@@ -533,6 +576,7 @@ try {
     await checkLinks(browser, web);
     await secureLinks();
   }
+  await checkGuideRedirects(browser, base);
   const snippet = await home();
   console.log('Cutaway, workflow, live circuits, tabs and clipboard passed.');
   await external(snippet);
