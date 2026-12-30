@@ -583,6 +583,22 @@ async function simulator() {
   await board.close();
   await chapter.close();
 
+  // Follow the SPARC guide link all the way to both guest completion flags.
+  const sparc = await open('/docs/showcase/sparc64');
+  const triangleLink = sparc.getByRole('link', { name: 'Run the Sierpiński triangle' });
+  const trianglePath = await triangleLink.getAttribute('href');
+  assert.equal(trianglePath, '/simulator/?runner=sparc64&demo=triangle');
+  await sparc.close();
+  const triangle = await open(trianglePath);
+  const frame = triangle.locator('#sparcDisplay .sp-board[data-status=passed]');
+  await frame.waitFor({ timeout: 120000 });
+  assert.equal(await triangle.inputValue('#runnerSelect'), 'sparc64');
+  assert.equal((await triangle.innerText('#cycleCount')).replace(/,/g, ''), '94039');
+  assert.deepEqual(await frame.locator('.sp-core strong').allTextContents(), ['64/64', '64/64']);
+  assert.equal(await triangle.innerText('.map-node[data-block=bus] span'), '22859 ACK');
+  await screenshot(triangle, 'sparc-triangle');
+  await triangle.close();
+
   // The full BIOS takes about 12.7 million system clocks to reach the DOS
   // banner. Check the running board early, then allow time for POST.
   for (const [runner, demo] of [['ao486', 'dos'], ['ao486_cpu', 'dos-cpu']]) {
@@ -642,7 +658,7 @@ try {
   await testSearch(browser, base);
   console.log('Documentation search, previews and article navigation passed.');
   await simulator();
-  console.log('Simulator traced Apple II reset, executed Ruby, started xv6 and both MS-DOS demos and restored Game Boy Level 1.');
+  console.log('Simulator traced Apple II reset, executed Ruby, started xv6, completed the dual-core SPARC triangle, booted both MS-DOS demos and restored Game Boy Level 1.');
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
