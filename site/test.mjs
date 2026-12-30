@@ -583,13 +583,30 @@ async function simulator() {
   await board.close();
   await chapter.close();
 
-  // The 486 must boot with files served under the Pages prefix.
-  const pc = await open('/simulator/?runner=ao486&demo=dos');
-  await pc.waitForFunction(() => document.querySelector('#apple2TextScreen')?.textContent.includes('Starting MS-DOS'),
-    null, { timeout: 90000 });
-  assert.equal(await pc.inputValue('#runnerSelect'), 'ao486');
-  assert.equal(await pc.locator('dialog[open] input[type=file]').count(), 0);
-  await pc.close();
+  // The full BIOS takes about 12.7 million system clocks to reach the DOS
+  // banner. Check the running board early, then allow time for POST.
+  for (const [runner, demo] of [['ao486', 'dos'], ['ao486_cpu', 'dos-cpu']]) {
+    const pc = await open('/simulator/?runner=' + runner + '&demo=' + demo);
+    const fullBoard = runner === 'ao486';
+    await pc.locator('#ioTab.active[data-runner="' + runner + '"] .map-node').first().waitFor({ timeout: 45000 });
+    assert.equal(await pc.inputValue('#runnerSelect'), runner);
+    assert.equal(await pc.inputValue('#runSpeed'), 'max');
+    assert.equal(await pc.locator('dialog[open] input[type=file]').count(), 0);
+    if (fullBoard) {
+      await pc.waitForFunction(() => Number(document.getElementById('ddrTransfers')?.textContent) > 0,
+        null, { timeout: 45000 });
+      assert.equal(await pc.locator('#systemMap .device[data-count]').count(), 18);
+    }
+    await pc.waitForFunction(() => document.querySelector('#apple2TextScreen')?.textContent.includes('Starting MS-DOS'),
+      null, { timeout: fullBoard ? 600000 : 90000 });
+    if (fullBoard) {
+      assert.ok(Number(await pc.textContent('#dmaBytes')) > 0);
+      for (const id of ['ao486', 'cache', 'ddr', 'iobus', 'floppy', 'dma', 'pic', 'vga']) {
+        assert.ok(Number(await pc.locator('.device[data-block="' + id + '"]').getAttribute('data-count')) > 0, id);
+      }
+    }
+    await pc.close();
+  }
 
   // The Game Boy links in the workspace and developer guides bypass the
   // default runner. Exercise that path under the real /simulator/ prefix.
@@ -625,7 +642,7 @@ try {
   await testSearch(browser, base);
   console.log('Documentation search, previews and article navigation passed.');
   await simulator();
-  console.log('Full simulator traced Apple II reset, executed Ruby, started xv6 and MS-DOS and restored Game Boy Level 1.');
+  console.log('Simulator traced Apple II reset, executed Ruby, started xv6 and both MS-DOS demos and restored Game Boy Level 1.');
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
