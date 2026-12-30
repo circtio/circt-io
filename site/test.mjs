@@ -521,7 +521,8 @@ async function secureLinks() {
 
 async function simulator() {
   const page = await open('/simulator/');
-  await page.locator('#simStatus').filter({ hasText: 'Cycle 0' }).waitFor();
+  await page.locator('#executionState').getByText('Paused', { exact: true }).waitFor();
+  await page.locator('#cycleCount').getByText('0', { exact: true }).waitFor();
   assert.equal(await page.locator('#runnerSelect').inputValue(), 'apple2');
   await page.getByRole('tab', { name: 'Schematic' }).click();
   const search = page.getByLabel('Find a signal or module', { exact: true });
@@ -561,17 +562,34 @@ async function simulator() {
   const link = chapter.getByRole('link', { name: 'Open the RISC-V xv6 runner' });
   assert.equal(await link.getAttribute('target'), '_blank');
   const board = await open(await link.getAttribute('href'));
+  const labels = chapter.locator('.essay-body strong');
+  const checkLabel = async label => {
+    assert.ok(await labels.and(chapter.getByText(label, { exact: true })).count(), label);
+  };
+  await checkLabel('Show settings');
+  await board.getByRole('button', { name: 'Show settings' }).click();
   await board.locator('#simStatus').filter({ hasText: 'Cycle 0' }).waitFor({ timeout: 45000 });
   for (const [selector, value] of [['#runnerSelect','riscv'], ['#backendSelect','compiler']]) {
     assert.equal(await board.inputValue(selector), value);
-    const label = await board.locator(selector).evaluate(el => el.selectedOptions[0].text);
-    assert.ok(await chapter.locator('.essay-body strong').and(chapter.getByText(label, { exact: true })).count(), label);
+    await checkLabel(await board.locator(selector).evaluate(el => el.selectedOptions[0].text));
   }
-  await board.locator('[data-tab=ioTab]').click();
+  await board.getByRole('button', { name: 'Hide settings' }).click();
+  await checkLabel('System');
+  await board.getByRole('tab', { name: 'System', exact: true }).click();
+  await checkLabel('xv6 console');
+  await board.getByRole('heading', { name: 'xv6 console', exact: true }).waitFor();
   await board.locator('#runBtn').click();
   await board.locator('#apple2TextScreen').filter({ hasText: 'xv6 kernel is booting' }).waitFor({ timeout: 60000 });
   await board.close();
   await chapter.close();
+
+  // The 486 must boot with files served under the Pages prefix.
+  const pc = await open('/simulator/?runner=ao486&demo=dos');
+  await pc.waitForFunction(() => document.querySelector('#apple2TextScreen')?.textContent.includes('Starting MS-DOS'),
+    null, { timeout: 90000 });
+  assert.equal(await pc.inputValue('#runnerSelect'), 'ao486');
+  assert.equal(await pc.locator('dialog[open] input[type=file]').count(), 0);
+  await pc.close();
 
   // The Game Boy links in the workspace and developer guides bypass the
   // default runner. Exercise that path under the real /simulator/ prefix.
@@ -607,7 +625,7 @@ try {
   await testSearch(browser, base);
   console.log('Documentation search, previews and article navigation passed.');
   await simulator();
-  console.log('Full simulator traced Apple II reset, executed Ruby, started xv6 and restored Game Boy Level 1.');
+  console.log('Full simulator traced Apple II reset, executed Ruby, started xv6 and MS-DOS and restored Game Boy Level 1.');
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

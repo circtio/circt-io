@@ -102,9 +102,12 @@ async function checkSimulator(page) {
   await page.addScriptTag({ path: axe });
   for (const theme of ['Dark', 'Light']) {
     const mobile = page.viewportSize().width < 540;
-    if (mobile) await page.locator('#sidebarToggleBtn').click();
+    await page.getByRole('button', { name: 'Show settings' }).click();
     await page.locator('#themeSelect').selectOption({ label: theme });
+    await scan(page, path + '#controlsPanel', theme);
     if (mobile) await page.keyboard.press('Escape');
+    else await page.getByRole('button', { name: 'Hide settings' }).click();
+    await page.locator('#controlsPanel').waitFor({ state: 'hidden' });
     const tabs = page.getByRole('tab');
     assert.equal(await tabs.count(), 6);
     for (const tab of await tabs.all()) {
