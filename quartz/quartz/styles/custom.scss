@@ -606,3 +606,9 @@ body[data-slug^="docs/reference/"] article {
     border-radius: 0;
   }
 }
+
+// The accent colors are too pale for text on the light theme. Keep them for
+// the icon and border, and give the title the same contrast as the body.
+.callout > .callout-title > .callout-title-inner > p {
+  color: var(--dark);
+}
