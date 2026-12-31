@@ -30,8 +30,6 @@ async function pixels(screen: string, width: number, height: number) {
 
 async function checkGameBoy() {
   const { events, pins } = await Bun.file('assets/home/traces/game-boy.json').json();
-  const hero = await Bun.file('assets/home/level-1.png').arrayBuffer();
-  assert.equal(events[2].screen, 'data:image/png;base64,' + Buffer.from(hero).toString('base64'));
   const lcd = [0xddeda7, 0x99bc70, 0x486f53, 0x16302e];
   const widget = await createMachine('gameboy', read, true);
   let index = 0;

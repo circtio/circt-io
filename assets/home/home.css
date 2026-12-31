@@ -39,10 +39,6 @@ h1 { font-size:clamp(42px,4.2cqw,60px);letter-spacing:-.052em }
 h2 { font-size:clamp(32px,3.45cqw,50px) }
 h3 { font-size:26px;letter-spacing:-.032em }
 h4 { font-size:19px;letter-spacing:-.02em }
-.dots { background:radial-gradient(#cdd5df .8px,transparent 1px) 0 0 / 15px 15px;position:relative }
-.dots .plus { font:420 17px/1 var(--mono);color:#9aa9bd;position:absolute;transform:translate(-50%,-50%);user-select:none }
-.dim { color:var(--muted) }
-.soft { color:var(--slate) }
 table { border-collapse:collapse }
 th, td { text-align:left;vertical-align:top }
 dialog { background:var(--paper);padding:0;border:1px solid #f6f7fa;border-radius:12px;width:min(98%,730px);max-height:min(850px,89dvh);color:var(--ink);box-shadow:0 20px 85px #09132829;overscroll-behavior:contain;letter-spacing:-.016em }
@@ -73,29 +69,29 @@ body:has(dialog[open]) { overflow:hidden }
 .hero-text p { font-size:clamp(18.25px,1.5cqw,21.6px);color:#434f60;font-weight:435;line-height:1.46;letter-spacing:-.02em;max-width:min(86%,535px);text-wrap:balance;margin:clamp(22px,2.5cqw,36px) 0 clamp(28px,2.85cqw,41px) }
 .hero-text .btn { min-width:159px;font-size:16.4px;height:52px }
 .hero-text .act { gap:32px }
-#game { min-width:0 }
-.hero-image { aspect-ratio:640/470;width:99.55%;margin:0 auto 36px }
-.hero-image:before { content:"";background:radial-gradient(ellipse closest-side,#17274332,transparent);position:absolute;bottom:-2%;left:6%;width:94%;height:20%;transform:rotate(-7deg) }
-.hero-image .gb-cut { position:absolute;width:85.78%;height:auto;top:-5%;left:12.18% }
-.device-callout { position:absolute;inset:0;width:100%;height:auto;pointer-events:none }
-.hero-image .artlink { position:absolute;right:3%;bottom:2%;font-size:15px }
-.game-under { display:grid;grid-template-columns:1fr auto;column-gap:7px;row-gap:4px;border-top:1px solid var(--edge);padding:26px 0 0 }
-.gname { font-size:17px;letter-spacing:-.016em }
-.gname span.soft { margin:0 11px }
-.game-under p { font-size:15.6px;font-weight:446;grid-area:2/1/3/2 }
-#hero-right { grid-row:span 2;font-size:15.5px;height:44px;min-width:153px;font-weight:540;gap:15px;padding-inline:15px;justify-content:space-between }
-#hero-right kbd { border:1px solid #b8c4d1;border-radius:4px;box-shadow:0 2px 0 #bec9d5;color:var(--blue);padding:2px 5px }
-#hero-right[data-replayed=true] { background:var(--ice);color:var(--blue) }
-.in-mobile { display:none }
+/* Match the cutaway's 700 × 542 drawing and its two control rows until
+   the widget reports its measured height. */
+.hero-demo { width:100%;min-width:0;container-type:inline-size }
+#handheld { --circt-height:calc(77.43cqw + 89px);min-height:0 }
+.hero-demo figcaption { display:flex;align-items:center;flex-wrap:wrap;gap:6px 11px;color:var(--muted);font-size:14px;width:87%;margin:8px auto 0;line-height:1.45 }
+.hero-demo a { display:inline-flex;align-items:center;gap:4px;font-weight:540 }
+.hero-demo a:hover, #gameboy a:hover { text-decoration:underline;text-underline-offset:3px }
+.hero-demo figcaption a:last-child { margin-left:auto }
+.hero-demo .divider { color:#8692a3 }
+#gameboy:not([hidden]) { display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:0 21px 16px;font-size:15px }
+@container (max-width:510px) {
+  .hero-demo figcaption { width:98%;font-size:13px;gap:6px 8px }
+}
+@container (max-width:360px) {
+  .hero-demo figcaption { font-size:12px;gap:6px }
+}
+@container (max-width:304px) {
+  .hero-demo .divider { display:none }
+  .hero-demo figcaption { font-size:11.5px }
+}
 @container screen (max-width:1100px) {
   .hero-text .act { gap:20px }
   .hero-text .btn { height:46px;min-width:131px }
-  .gname { font-size:16px }
-  .game-under { padding-top:17px }
-  .game-under p { font-size:14.8px }
-  .hero-image { margin-bottom:31px }
-  #hero-right { font-size:14.6px;gap:10px;min-width:132px }
-  .hero-image .artlink { font-size:13.75px }
   .hero-text p { max-width:91% }
 }
 @container screen (max-width:800px) {
@@ -106,23 +102,12 @@ body:has(dialog[open]) { overflow:hidden }
   .hero-text .act { gap:21px }
   .hero-text .btn { font-size:14.4px;min-width:min(42cqw,164px);height:45px }
   .hero-text .plain { font-size:14.5px }
-  .hero-image { margin:41px auto 25px;aspect-ratio:348/240 }
-  .hero-image .gb-cut { width:83%;left:11.5%;top:-8% }
-  .hero-image .artlink { display:none }
-  .in-mobile { display:inline-flex }
-  .game-under { row-gap:11px }
-  .gname { display:grid;gap:2px;font-size:17px }
-  .gname .soft { display:none }
-  .gname .dim { font-size:14.5px }
-  #hero-right { font-size:15.3px;grid-row:auto;min-width:146px }
-  .game-under p { font-size:15.1px;grid-area:auto;grid-column:1/-1 }
-  .game-under .in-mobile { font-size:14.5px;justify-content:flex-start }
+  .hero-demo { margin-top:26px }
 }
 @container screen (max-width:365px) {
   .hero-text .act { gap:13px }
   .hero-text .btn { min-width:39cqw }
   .hero-text .plain { font-size:13.5px }
-  #hero-right { min-width:133px }
 }
 
 .experiments { --x-h:clamp(40px,4.26cqw,62px);--x-text:clamp(17px,1.38cqw,20px);--x-mid:clamp(21px,1.93cqw,28px);--x-pad:clamp(60px,6.05cqw,90px);position:relative;overflow:clip }
@@ -190,8 +175,6 @@ body:has(dialog[open]) { overflow:hidden }
   #combined .demo-tabs button { font-size:13.1px }
 }
 
-.hero-image .gb-cut { overflow:visible }
-.game-under p { font-variant-numeric:tabular-nums }
 /* Navigation uses the same destinations and wordmark as the rest of the site. */
 body { container:screen / inline-size;letter-spacing:-.016em }
 .skip { position:fixed;top:8px;left:8px;z-index:10;background:white;padding:12px 18px }
@@ -263,11 +246,11 @@ body { container:screen / inline-size;letter-spacing:-.016em }
 
 /* Readers without scripts can still navigate the books and the documentation. */
 @media (scripting: none) {
-  .hamburger, #game .plain, #hero-right,
+  .hamburger, #handheld, .hero-demo .debug-link, .hero-demo .divider,
   #circuit .tab-row, #circuit .demo-stage, #circuit .adder-under, #circuit p,
   #system .board-tabs, #system-console, #system .lab-intro p,
   #books .book-shelf, #books .book-info, #books .book-title p { display:none!important }
-  .game-under noscript { grid-column:1/-1 }
+  .hero-demo figcaption { margin:0 0 12px;width:100% }
   #combined #circuit .inner { padding-block:50px }
   #combined #circuit .adder-intro { margin-block:0;gap:20px }
   #combined #circuit { background:var(--wash) }

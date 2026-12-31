@@ -163,9 +163,15 @@ async function external(snippet) {
 
 async function navigation() {
   const phone = await open('/', 390, 860);
-  await phone.locator('#hero-lcd').waitFor();
+  const handheld = phone.frameLocator('#handheld iframe');
+  await handheld.locator('.cutaway .pcb').waitFor();
+  await pin(handheld, 'frame', '801');
   await fits(phone);
   await screenshot(phone, 'mobile');
+  await handheld.locator('[data-action=step]').tap();
+  await pin(handheld, 'frame', '802');
+  await handheld.locator('[data-action=reset]').tap();
+  await pin(handheld, 'frame', '801');
   await phone.locator('#circuit [data-digit="7"]').tap();
   await phone.locator('#circuit .pin-name[aria-pressed=true]').filter({ hasText: 'Sum[7]' }).waitFor();
   await fits(phone);
@@ -579,7 +585,7 @@ try {
   }
   await checkGuideRedirects(browser, base);
   await home();
-  console.log('Homepage adder, recorded outputs, signal probes, CSV exports and six program traces passed.');
+  console.log('Game Boy cutaway, homepage adder, recorded outputs, signal probes, CSV exports and six program traces passed.');
   await external(await copiedEmbed());
   console.log('All twelve widgets responded to commands from a second origin.');
   await navigation();

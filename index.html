@@ -7,38 +7,16 @@
       <a class="plain subtle" href="/docs/tools/coding-agents">Agent instructions {{icon:out}}</a>
     </div>
   </div>
-  <figure id="game">
-    <div class="hero-image dots">
-      <span class="plus" aria-hidden="true" style="top:0;left:0">+</span><span class="plus" aria-hidden="true" style="top:0;left:100%">+</span>
-      <span class="plus" aria-hidden="true" style="top:100%;left:0">+</span><span class="plus" aria-hidden="true" style="top:100%;left:100%">+</span>
-      <svg class="gb-cut" viewBox="0 0 1900 1759" role="img" aria-label="Exploded Game Boy displaying level one of Prince of Persia">
-        <image href="/assets/home/gb0.webp" width="1900" height="1759" fetchpriority="high"/>
-        <!-- LCD corners projected from the orthographic housing render. -->
-        <image id="hero-lcd" href="/assets/home/level-1.png" width="160" height="144"
-          transform="matrix(2.187804 .894993 -.383953 2.91642 291.844 504.347)" style="image-rendering:pixelated"/>
-      </svg>
-      <svg class="device-callout" viewBox="0 0 640 470" aria-hidden="true">
-        <path d="M90 62V91L146 150" stroke="#174ae7" stroke-width="1.6" fill="none"/>
-        <circle cx="146" cy="150" r="4.6" stroke="#174ae7" stroke-width="2" fill="#fff"/>
-        <text x="16" y="22" font-family="Geist Mono" fill="#415067" font-size="13" font-weight="500" letter-spacing=".55">LCD  /  160 × 144</text>
-        <path d="M16 35h36v18H16z" fill="#ddeda7"/><path d="M53 35h36v18H53z" fill="#99bc70"/>
-        <path d="M90 35h36v18H90z" fill="#486f53"/><path d="M127 35h36v18H127z" fill="#16302e"/>
-        <path d="M16 59v6m0-3h147m0-3v6" stroke="#6c798b" fill="none"/>
-        <g id="key-light" visibility="hidden" stroke="#fff" stroke-width="2">
-          <circle cx="157" cy="331" r="12.5" fill="#164ce9"/><path d="m155 326 5 5-5 5" fill="none"/>
-        </g>
-      </svg>
-      <a class="plain artlink" href="#system">Inspect signals {{icon:right}}</a>
-    </div>
-    <figcaption class="row game-under">
-      <div class="gname"><b>Game Boy</b><span class="soft"> / </span><span class="dim">Prince of Persia</span></div>
-      <button id="hero-right" class="btn light" title="Replay a recorded press of the Right button" disabled>
-        Press Right <kbd>{{icon:right}}</kbd>
-      </button>
-      <p class="dim">Level 1 · Frame <span id="hero-frame">801</span></p>
-      <a class="plain in-mobile" href="#system">Inspect signals {{icon:right}}</a>
-      <noscript><a href="/books/game-boy/the-first-instructions-run/">Read how the Game Boy runs its first instructions</a></noscript>
+  <figure class="hero-demo">
+    <circt-widget id="handheld" demo="gameboy" view="cutaway" loading="eager"></circt-widget>
+    <figcaption>
+      <a class="debug-link" href="#gameboy" aria-haspopup="dialog">Look inside this Game Boy</a>
+      <span class="divider" aria-hidden="true">/</span>
+      <span>Built in Ruby</span>
+      <a aria-label="Game Boy Ruby source"
+        href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gameboy.rb">Source {{icon:out}}</a>
     </figcaption>
+    <noscript><a href="/books/game-boy/the-first-instructions-run/">Read how the Game Boy runs its first instructions</a></noscript>
   </figure>
 </section>
 
@@ -179,5 +157,9 @@
 </div>
 <dialog id="example" aria-label="Circuit inspector">
   <form method="dialog" class="dialog-head"><h2 id="counter"></h2><button aria-label="Close inspector" autofocus>{{icon:close}}</button></form>
+  <div id="gameboy" hidden>
+    <a href="/books/game-boy/eight-buttons-six-wires/">Read how the buttons work {{icon:right}}</a>
+    <a href="/simulator/?runner=gameboy">Open Game Boy in the simulator {{icon:out}}</a>
+  </div>
 </dialog>
 <div id="notice" role="status"></div>

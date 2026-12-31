@@ -2,6 +2,51 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { bookURL, chapters } from './books.mjs';
 
+async function handheld(page, screenshot) {
+  const game = page.frameLocator('#handheld iframe');
+  const frame = number => game.locator('[data-pin=frame]').getByText(String(number), { exact: true });
+  const control = name => game.locator('[data-action="' + name + '"]');
+  const screen = game.locator('canvas');
+  await game.locator('.cutaway .pcb').waitFor();
+  await screen.waitFor();
+  await frame(801).waitFor();
+  await game.getByRole('main', { name: 'Game Boy cutaway' }).waitFor();
+  await screenshot(page, 'desktop');
+
+  await control('step').press('Enter');
+  await frame(802).waitFor();
+  await control('layers').click();
+  await game.locator('.cutaway[data-assembled]').waitFor();
+  await frame(802).waitFor();
+  await control('layers').click();
+  await game.locator('.cutaway:not([data-assembled])').waitFor();
+  await control('reset').click();
+  await frame(801).waitFor();
+
+  await control('run').click();
+  await control('run').getByText('Pause', { exact: true }).waitFor();
+  await frame(801).waitFor({ state: 'hidden' });
+  await screen.focus();
+  await page.keyboard.down('ArrowRight');
+  await game.locator('[data-key=right][data-held]').waitFor();
+  await game.locator('.pin-rail a').getByText('$FE', { exact: true }).waitFor();
+  await page.keyboard.up('ArrowRight');
+  await game.locator('.pin-rail a').getByText('$FF', { exact: true }).waitFor();
+  await control('run').click();
+  await control('run').getByText('Play', { exact: true }).waitFor();
+  await control('reset').click();
+  await frame(801).waitFor();
+
+  await page.getByRole('link', { name: 'Look inside this Game Boy' }).click();
+  const inspector = page.frameLocator('#example iframe');
+  await inspector.locator('[data-pin=frame]').getByText('801', { exact: true }).waitFor();
+  await inspector.getByRole('button', { name: '+1 dot', exact: true }).click();
+  await inspector.getByLabel('Signal inspector').getByText('dot 57332729', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Close inspector' }).click();
+  await page.locator('#example iframe').waitFor({ state: 'detached' });
+  await frame(801).waitFor();
+}
+
 async function adder(page) {
   const bench = page.locator('#circuit');
   const total = n => bench.locator('#adder-total').getByText(String(n), { exact: true }).waitFor();
@@ -161,25 +206,10 @@ export async function checkHomepage(page, books, screenshot) {
     await page.getByRole('link', { name: 'Embedding', exact: true }).getAttribute('href'),
     '/docs/tools/embedding'
   );
-  assert.equal(await page.locator('circt-widget').count(), 0);
-  await screenshot(page, 'desktop');
+  assert.equal(await page.locator('circt-widget:not(#handheld)').count(), 0);
+  await handheld(page, screenshot);
   await adder(page);
   await systems(page);
-
-  // Check the recorded button press against the same frame in the inspector.
-  await page.locator('#hero-right').click();
-  await page.locator('#hero-frame').getByText('848', { exact: true }).waitFor();
-  assert.equal(await page.locator('#key-light').getAttribute('visibility'), 'hidden');
-  await page.getByRole('link', { name: 'Inspect signals', exact: true }).click();
-  await page.locator('#system-tab-schematic[aria-selected=true]').waitFor();
-  await page.locator('#system .range-label').getByText('Frame 848').waitFor();
-  await page.locator('#system-tab-simulation').click();
-  assert.equal(
-    await page.locator('.dmg-output img').getAttribute('src'),
-    await page.locator('#hero-lcd').getAttribute('href')
-  );
-  await page.locator('#hero-right').click();
-  assert.equal(await page.locator('#hero-frame').innerText(), '801');
 
   for (const book of books) {
     await page.locator('[data-vol="' + book.slug + '"]').click();

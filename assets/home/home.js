@@ -1,6 +1,6 @@
 import '../copy.js';
-import { $, $$, icon } from './ui.js';
-import { loadRecording, machines } from './recordings.js';
+import { $, $$ } from './ui.js';
+import { machines } from './recordings.js';
 import { mountCircuit } from './circuit.js';
 import { mountSystems } from './systems.js';
 
@@ -37,67 +37,13 @@ function menu() {
   });
 }
 
-function handheld(inspect) {
-  const button = $('#hero-right'),
-    screen = $('#hero-lcd'),
-    caption = $('#hero-frame');
-  const initial = machines.find(machine => machine.key === 'gameboy').start;
-  const light = $('#key-light');
-  let position = initial,
-    player,
-    replayed = false,
-    generation = 0;
-  const label = button.innerHTML;
-  button.disabled = false;
-  button.onclick = async () => {
-    const playback = ++generation;
-    cancelAnimationFrame(player);
-    replayed = !replayed;
-    button.dataset.replayed = String(replayed);
-    button.innerHTML = replayed ? 'Reset input ' + icon('reset') : label;
-    button.title = replayed
-      ? 'Return to the first frame of Level 1'
-      : 'Replay a recorded press of the Right button';
-    if (!replayed) {
-      position = initial;
-      light.setAttribute('visibility', 'hidden');
-      screen.setAttribute('href', '/assets/home/level-1.png');
-      caption.textContent = '801';
-      return;
-    }
-    try {
-      const { events, pins } = await loadRecording('game-boy');
-      if (playback !== generation) return;
-      const joypad = pins.indexOf('joystick');
-      const start = performance.now(),
-        last = events.length - 1;
-      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      function paint(time) {
-        position = reduced ? last : Math.min(last, initial + Math.floor(Math.max(time - start, 0) / 30));
-        const { frame, rows, screen: image } = events[position];
-        const input = rows[Math.floor(rows.length / 2)][joypad];
-        light.setAttribute('visibility', input & 1 ? 'hidden' : 'visible');
-        screen.setAttribute('href', image);
-        caption.textContent = frame;
-        if (position < last) player = requestAnimationFrame(paint);
-      }
-      paint(start);
-    } catch {
-      if (playback !== generation) return;
-      button.click();
-      notify('Could not load the recorded input. Try again.');
-    }
-  };
-  for (const link of $$('#game a')) {
-    link.addEventListener('click', event => {
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      generation++;
-      cancelAnimationFrame(player);
-      if (location.hash !== '#gameboy') history.pushState(null, '', '#gameboy');
-      inspect('gameboy', position);
-    });
-  }
+// The cutaway and the full inspector use the same Game Boy widget. Give
+// the cutaway a distinct name when both are present in the accessibility tree.
+function labelCutaway() {
+  const frame = $('#handheld').shadowRoot?.querySelector('iframe');
+  if (!frame) return;
+  frame.title = 'Game Boy cutaway simulator';
+  frame.contentDocument?.querySelector('main')?.setAttribute('aria-label', 'Game Boy cutaway');
 }
 
 function bookshelf() {
@@ -164,7 +110,8 @@ function bookmarks(inspect) {
     gates: 'Logic gates',
     counter: 'Four-bit counter',
     alu: 'Arithmetic logic unit',
-    apple2: 'Apple II'
+    apple2: 'Apple II',
+    gameboy: 'Game Boy'
   };
   const embedding = '/docs/tools/embedding#configure-an-embed';
   const pages = {
@@ -180,29 +127,40 @@ function bookmarks(inspect) {
   const follow = () => {
     const key = location.hash.slice(1);
     if (Object.hasOwn(pages, key)) return location.replace(pages[key]);
-    if (machines.some(board => board.key === key)) return inspect(key);
     if (['adder', 'components', 'features'].includes(key)) $('#circuit').scrollIntoView();
     if (Object.hasOwn(labs, key)) {
       $('h2', example).textContent = labs[key];
       const widget = document.createElement('circt-widget');
       widget.setAttribute('demo', key);
       widget.setAttribute('view', 'inspect');
+      $('#gameboy', example).hidden = key !== 'gameboy';
+      if (key === 'gameboy') {
+        $('#handheld').action('pause');
+        widget.setAttribute('probe', 'joystick');
+        widget.setAttribute('probes', 'debug_pc,debug_ir,joystick,lcd_on,lcd_data_gb');
+      }
       $('circt-widget', example)?.remove();
       example.append(widget);
       example.showModal();
-    } else if (example.open) example.close();
+    } else {
+      if (example.open) example.close();
+      if (machines.some(board => board.key === key)) inspect(key);
+    }
   };
   example.addEventListener('close', () => {
     $('circt-widget', example)?.remove();
-    if (Object.hasOwn(labs, location.hash.slice(1))) history.replaceState(null, '', '#examples');
+    if (location.hash === '#gameboy') history.replaceState(null, '', location.pathname + location.search);
+    else if (Object.hasOwn(labs, location.hash.slice(1))) history.replaceState(null, '', '#examples');
   });
   window.addEventListener('hashchange', follow);
   follow();
 }
 
+$('#main').setAttribute('aria-labelledby', 'hero-title');
+$('#handheld').addEventListener('ready', labelCutaway);
+labelCutaway();
 menu();
 mountCircuit(notify);
 const inspect = mountSystems();
-handheld(inspect);
 bookshelf();
 bookmarks(inspect);
