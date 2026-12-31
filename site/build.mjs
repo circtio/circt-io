@@ -134,7 +134,7 @@ const content = (await read('index.html'))
   .replace('{{gates-source}}', await rubySource('gates'))
   .replace('{{counter-source}}', await rubySource('counter'));
 await page('home', '/', 'CIRCT — Hardware design for developers and agents',
-  'Describe hardware in Ruby, simulate compiled models, test changes with coding agents and export Verilog through LLVM CIRCT.', content);
+  'Build hardware in Ruby. Test circuits like software, trace a CPU one clock at a time, and boot xv6 on RISC-V in your browser.', content);
 
 await page('blog', '/blog/', 'Hardware architecture in Ruby · CIRCT engineering blog',
   'Implementation guides with executable Ruby examples, live hardware simulations and regression tests for logic circuits, CPUs and complete systems.', journalIndex(catalog));
