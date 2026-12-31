@@ -34,7 +34,8 @@ sum   = adder.get_output(:sum)
 carry = adder.get_output(:carry)
 
 p [carry, sum]  # [1, 0]`,
-  export: `# Needs the compiler: https://circt.io/docs/installation/dev-environment
+  export: `# Install the compiler before this step:
+# https://circt.io/docs/installation/dev-environment
 require 'circt/core'
 
 design = CIRCT.compile(
