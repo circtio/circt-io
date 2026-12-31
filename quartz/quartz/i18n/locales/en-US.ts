@@ -66,9 +66,9 @@ export default {
       lastFewNotes: ({ count }) => `Last ${count} notes`,
     },
     error: {
-      title: "Not Found",
-      notFound: "Either this page is private or doesn't exist.",
-      home: "Return to Homepage",
+      title: "Page not found",
+      notFound: "We can't find that page. It may have moved. Try one of these instead.",
+      home: "Go to the homepage",
     },
     folderContent: {
       folder: "Folder",

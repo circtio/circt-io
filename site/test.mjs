@@ -102,7 +102,7 @@ async function home() {
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /class HalfAdder/);
   await page.getByRole('heading', { name: 'Hardware design for developers and agents', exact: true }).waitFor();
   assert.deepEqual(await page.locator('.section-bar .cap').allTextContents(), [
-    '01 / Toolchain', '02 / Simulation', '03 / System simulation', '04 / Books'
+    '01 / How it works', '02 / Examples', '03 / Systems', '04 / Books'
   ]);
   assert.equal(await page.locator('#embed, [data-embed-config], a[href="/#embed"]').count(), 0);
   assert.equal(await page.getByRole('link', { name: 'Embedding', exact: true }).getAttribute('href'), '/docs/tools/embedding');

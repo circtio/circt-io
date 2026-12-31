@@ -8,9 +8,19 @@ const NotFound: QuartzComponent = ({ cfg }: QuartzComponentProps) => {
 
   return (
     <article class="popover-hint">
-      <h1>404</h1>
+      <h1>{i18n(cfg.locale).pages.error.title}</h1>
       <p>{i18n(cfg.locale).pages.error.notFound}</p>
-      <a href={baseDir}>{i18n(cfg.locale).pages.error.home}</a>
+      <ul>
+        <li>
+          <a href="/docs/">Browse the documentation</a>
+        </li>
+        <li>
+          <a href="/simulator/">Open the simulator</a>
+        </li>
+        <li>
+          <a href={baseDir}>{i18n(cfg.locale).pages.error.home}</a>
+        </li>
+      </ul>
     </article>
   )
 }

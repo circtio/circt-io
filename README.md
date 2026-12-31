@@ -8,8 +8,8 @@ site shows a pinned revision of them.
 For work with a coding agent, share the
 [agent instructions](https://circt.io/docs/tools/coding-agents) and the design to inspect.
 
-Front ends are swappable. Ruby is the first one featured on the site.
-JavaScript, Python and Rust appear only as upcoming front ends.
+Ruby is the only language available on the site today. JavaScript, Python and
+Rust are described as planned.
 
 Choose a model, program, checkpoint, inputs and view in the
 [embed builder](https://circt.io/docs/tools/embedding#configure-an-embed).

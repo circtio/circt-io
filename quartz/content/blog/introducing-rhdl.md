@@ -12,7 +12,7 @@ The first idea behind RHDL was small. A Ruby method could describe a piece of ha
 
 ## One line of state
 
-Save this as `four.rb` at the [workspace root](https://circt.io/docs/installation/getting-started). The counter has a clock, a reset pin and a four-bit output. Each rising edge adds one to the previous count.
+Save this as `four.rb`. The counter has a clock, a reset pin and a four-bit output. Each rising edge adds one to the previous count.
 
 ```ruby
 require 'circt/dsl'
@@ -41,7 +41,7 @@ dut = Four.new('four')
 end
 ```
 
-Run `RHDL_MINIMAL_RUNTIME=1 ruby --disable-gems -Ilib four.rb`. After reset the output is zero. The next fifteen rising edges fill the register with ones. On the sixteenth increment, the answer needs five bits and the four-bit register wraps to zero.
+[Install the gem](https://circt.io/docs/installation/getting-started) with `gem install circt --pre`, then run `ruby four.rb`. After reset the output is zero. The next fifteen rising edges fill the register with ones. On the sixteenth increment, the answer needs five bits and the four-bit register wraps to zero.
 
 The class defines the circuit. The loop chooses how long to run it. Double the loop length and you see another rollover. Widen the register and the circuit itself changes.
 
