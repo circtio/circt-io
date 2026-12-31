@@ -585,7 +585,7 @@ try {
   }
   await checkGuideRedirects(browser, base);
   await home();
-  console.log('Game Boy cutaway, homepage adder, recorded outputs, signal probes, CSV exports and six program traces passed.');
+  console.log('Game Boy cutaway, homepage adder, recorded outputs, signal probes, CSV exports and six book programs passed.');
   await external(await copiedEmbed());
   console.log('All twelve widgets responded to commands from a second origin.');
   await navigation();

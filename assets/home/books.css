@@ -104,4 +104,5 @@
 #reading { margin-top:46px;scroll-margin-top:18px }
 #reading .dialog-head { border-top:1px solid var(--line);padding-inline:0;padding-block:20px }
 #program-title:focus { outline:none }
+#reading #program-about { max-width:46em;margin-bottom:20px;font-size:17px }
 circt-widget { display:block;width:100%;min-height:440px }

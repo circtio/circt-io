@@ -38,7 +38,7 @@ const showTime = (tick, unit) => (unit === 'dot' ? 'Dot ' : 'Clock ') + decimal(
 function probeNote(selection) {
   const source = selection.record,
     machine = selection.board;
-  return `<div class="instrument-foot"><b style="color:${colors[selection.probe]}">${source.pins[selection.probe]} = ${selection.value(selection.probe)}</b><span>${machine.tips[selection.probe]}</span><button class="return-event" data-col="${selection.middle}" title="Return to the center of the recorded window">${showTime(selection.event.tick, machine.unit)} ${icon('reset')}</button></div>`;
+  return `<div class="instrument-foot"><b style="color:${colors[selection.probe]}">${source.pins[selection.probe]} = ${selection.value(selection.probe)}</b><span>${machine.tips[selection.probe]}</span><button class="return-event" data-col="${selection.middle}" title="Back to the recorded moment">${showTime(selection.event.tick, machine.unit)} ${icon('reset')}</button></div>`;
 }
 function sampleWindow(selection, root) {
   const machine = selection.board,
@@ -132,13 +132,13 @@ export function mountSystems() {
       : continuing
         ? 'Resume playback'
         : inWindow()
-          ? 'Replay the captured signal window'
+          ? 'Replay these signals'
           : caption === 'Play'
-            ? 'Play from the selected capture'
-            : 'Replay the recorded output';
+            ? 'Play from here'
+            : 'Play the recording from the start';
     prev.title = 'Previous ' + unit;
     next.title = 'Next ' + unit;
-    reset.title = inWindow() ? 'Return to the recorded event' : 'Reset capture';
+    reset.title = inWindow() ? 'Back to the recorded moment' : 'Back to the first view';
     for (const button of [prev, next, reset]) button.setAttribute('aria-label', button.title);
     $('span', next).innerHTML = 'Step<span class="step-unit"> ' + unit + '</span>';
     prev.disabled = position() === 0;

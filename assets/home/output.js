@@ -103,7 +103,7 @@ export function displayPane(selection, playing) {
       <div class="display-area">${output(selection, playing)}</div>
     </div>
     <div class="signal-pane">
-      ${pane('wave', 'Runner signals', expand)}
+      ${pane('wave', 'Signals', expand)}
       <div class="wave-host"></div>
       ${pane('terminal', 'State', board.task)}
       <div class="lab-state">${values.join('')}</div>

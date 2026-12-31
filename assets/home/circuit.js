@@ -38,9 +38,9 @@ export function mountCircuit(notify) {
     const pager = timeControls(
       state.slot,
       state.series.length,
-      'Vector ' + vector.seq,
+      'Sample ' + vector.seq,
       state.series.length - 1,
-      'Return to the latest vector'
+      'Back to the latest inputs'
     );
     const toolbar = `<div class="bit-toolbar"><span>${sideBySide ? 'Bit position' : 'Signal group'}</span><div role="group" aria-label="Select adder bit">${sideBySide ? '' : `<button class="bus-group" data-stage="word" aria-pressed="${word}">Bus</button>`}${bits.map(i => `<button data-stage="${i}" aria-pressed="${!word && i === state.bit}">${i}</button>`).join('')}</div><small>${word ? '8-bit adder' : 'One-bit full adder'}</small></div>`;
     const body = sideBySide
@@ -49,7 +49,7 @@ export function mountCircuit(notify) {
           'Full adder · Bit ' + state.bit + (sign ? ' and overflow' : ''),
           'Waveforms'
         )
-      : '<div class="pane-title">' + icon('wave') + 'Waveforms<span>Input vectors</span></div>' + singleTrace();
+      : '<div class="pane-title">' + icon('wave') + 'Waveforms<span>One sample for each change</span></div>' + singleTrace();
     const pins = word
       ? ['A', 'B', 'Sum', 'Carry', 'Overflow']
       : [`A[${state.bit}]`, `B[${state.bit}]`, 'Cin', `Sum[${state.bit}]`, 'Cout'];

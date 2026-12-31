@@ -88,7 +88,8 @@ function bookshelf() {
     const widget = document.createElement('circt-widget');
     widget.setAttribute('view', 'inspect');
     for (const name of ['demo', 'preset', 'checkpoint']) widget.setAttribute(name, button.dataset[name]);
-    title.textContent = $('h3', choices[current]).textContent + ' program trace';
+    title.textContent = $('h3', choices[current]).textContent + ' program';
+    $('#program-about').textContent = button.dataset.about;
     program.replaceChildren(widget);
     button.setAttribute('aria-expanded', 'true');
     trace.hidden = false;

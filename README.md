@@ -13,8 +13,8 @@ Rust are described as planned.
 
 Choose a model, program, checkpoint, inputs and view in the
 [embed builder](https://circt.io/docs/tools/embedding#configure-an-embed).
-This example traces signed
-overflow with adjustable operands.
+This example shows
+signed overflow, with inputs that the reader can change.
 
 ```html
 <script type="module" src="https://circt.io/embed/v1/embed.js"></script>
@@ -25,8 +25,9 @@ The [embedding guide](https://github.com/circtio/circt-web#embeddable-widgets)
 covers the twelve demos, iframe embeds and host controls. The full simulator,
 widget code, workers and hardware plans live in
 [circt-web](https://github.com/circtio/circt-web). This repository maintains
-the site, the presentation of the books and the documentation, and tests. Building the site creates a
-static `_site/` directory with no server-side runtime.
+the site, its tests, and the presentation of the books and the documentation.
+Building the site creates a static `_site/` directory with no server-side
+runtime.
 
 ## Reproduce the Pages build
 
@@ -102,11 +103,13 @@ artwork used for social previews.
 `node site/test-labs.mjs` runs the downloaded half adder against a checkout,
 checks all four inputs and makes sure that its test catches the fault. To
 repeat this against RubyGems, install `circt` at `0.1.0.pre.1` and run
-`node site/test-labs.mjs --installed`. The labs of the books are run in
-their own repository. `--compiled` also exports and verifies Verilog. `ruby site/test-docs.rb` checks component pins and runs lightweight
-examples without building a native backend. Add `--compiled` with a compiler
-installed or `--native` to run every example with the interpreter extensions
-built. These checks use the same `CIRCT_WEB` setting as the build.
+`node site/test-labs.mjs --installed`. Add `--compiled` to export and verify
+Verilog too. The labs of the books are run in their own repository.
+
+`ruby site/test-docs.rb` checks component pins and runs lightweight examples
+without building a native backend. Add `--compiled` if a compiler is
+installed, or `--native` to run every example once the interpreter extensions
+are built. These checks use the same `CIRCT_WEB` setting as the build.
 
 ## Update the books
 
@@ -134,10 +137,11 @@ rejects that option. Short names, covers and simulator links are in
 [site/book-pages.mjs](site/book-pages.mjs). The [moved pages](site/moved.json)
 send the addresses of the former articles to the chapters that cover them.
 When a chapter gets a new title its address changes too, so add the old one.
+The one-line descriptions of the chapters are in the `[summaries]` table of
+each volume's `book.toml`.
 
 The [embedding guide](https://circt.io/docs/tools/embedding) covers program
-IDs, time units, input settings, replay and the distinction between the
-live run and the independent reference suite.
+IDs, time units, input settings, checkpoints and the built-in tests.
 
 The fixture check replays two CPU8 programs one clock at a time and
 compares two Game Boy runs with and without input. The browser suite

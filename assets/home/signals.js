@@ -28,13 +28,13 @@ export function renderTiming(
   const focus = slot - first,
     cell = room / count;
   const clockName = unit === 'dot' ? 'Dot' : 'Clock';
-  const label = i => (vectorNumbers ? 'Vector ' + vectorNumbers[i] : clockName + ' ' + decimal(origin + i));
+  const label = i => (vectorNumbers ? 'Sample ' + vectorNumbers[i] : clockName + ' ' + decimal(origin + i));
   const longClocks = !vectorNumbers && String(origin + rows.length).length * digit > cell - 19;
   const center = Math.floor(rows.length / 2);
   const title = vectorNumbers
-    ? 'Vector'
+    ? 'Sample'
     : longClocks
-      ? clockName + ' offset from the selected event at ' + decimal(origin + center)
+      ? clockName + ' counted from the recorded moment at ' + decimal(origin + center)
       : clockName;
   const colTitles = windowRows
     .map((_, i) => {
@@ -90,7 +90,7 @@ export function renderTiming(
  <div class="wave-col-bg"></div>${fields}<div class="wave-columns">${selectors}</div></div>`;
 }
 export function timeControls(slot, total, label, center, centerName) {
-  const name = 'vector';
+  const name = 'sample';
   return `<div class="sample-control" role="group" aria-label="Select ${name}"><button data-shift="-1" aria-label="Previous ${name}" title="Previous ${name}" ${slot === 0 ? 'disabled' : ''}>${icon('prev')}</button><button class="origin" data-col="${center}" aria-label="${centerName}" title="${centerName}">${label} ${icon('reset')}</button><button data-shift="1" aria-label="Next ${name}" title="Next ${name}" ${slot === total - 1 ? 'disabled' : ''}>${icon('next')}</button></div>`;
 }
 export function bindScope(host, state, redraw, move, resize = redraw) {

@@ -199,7 +199,7 @@ export async function checkHomepage(page, books, screenshot) {
   await page.getByRole('heading', { name: 'Hardware design for developers and agents', exact: true }).waitFor();
   assert.deepEqual(
     await page.locator('main section > .inner > :is(.adder-intro,.lab-intro,.book-bound) h2').allTextContents(),
-    ['Circuit simulation', 'System simulation', 'Engineering books']
+    ['Circuit simulation', 'System simulation', 'Digital logic books']
   );
   assert.equal(await page.locator('#embed, [data-embed-config], a[href="/#embed"]').count(), 0);
   assert.equal(
@@ -221,8 +221,9 @@ export async function checkHomepage(page, books, screenshot) {
       await page.getByRole('link', { name: 'Open book', exact: true }).getAttribute('href'),
       bookURL(book)
     );
-    const button = page.getByRole('button', { name: 'Program trace', exact: true });
+    const button = page.getByRole('button', { name: 'Try a program', exact: true });
     await button.click();
+    assert.equal(await page.locator('#program-about').innerText(), await button.getAttribute('data-about'));
     const frame = page.frameLocator('#program iframe');
     await frame.locator('.program [data-input=seek]').waitFor();
     assert.equal(

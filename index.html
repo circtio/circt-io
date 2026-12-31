@@ -82,7 +82,7 @@
     <div class="inner" id="showcase">
       <div class="lab-intro">
         <h2 id="system-heading">System simulation</h2>
-        <p>Replay a processor trace. Pause at a display update or a serial write to inspect the signals at that clock.</p>
+        <p>Play a recording of a processor or a whole computer. Pause it anywhere to see what the signals were doing at that moment.</p>
       </div>
       <div class="board-tabs" role="tablist" aria-label="Select system">{{machines}}</div>
       <div class="lab instrument" id="system-console" role="tabpanel" aria-labelledby="board-cpu8">
@@ -95,10 +95,10 @@
             <button id="play-recording" class="tool-primary" data-act="play">{{icon:run}} Replay</button>
             <button data-act="prev" aria-label="Previous cell" class="tool-square">{{icon:prev}}</button>
             <button data-act="next" aria-label="Next cell">{{icon:step}} <span>Step cell</span></button>
-            <button data-act="reset" aria-label="Reset capture" class="tool-square tool-faint">{{icon:reset}}</button>
+            <button data-act="reset" aria-label="Back to the first view" class="tool-square tool-faint">{{icon:reset}}</button>
           </div>
           <div class="lab-meta"><span class="lab-status">Paused</span><strong class="lab-clock"></strong></div>
-          <button data-act="csv" class="save-window" aria-label="Save CSV" title="Save the signal window as CSV">{{icon:save}}<span>Save CSV</span></button>
+          <button data-act="csv" class="save-window" aria-label="Save CSV" title="Save these signals as CSV">{{icon:save}}<span>Save CSV</span></button>
         </div>
         <div class="lab-panels">
           <div class="demo-panel simulation-panel" role="tabpanel" id="system-view-simulation" aria-labelledby="system-tab-simulation"></div>
@@ -108,7 +108,7 @@
         </div>
         <div class="lab-transport" inert>
           <label for="event-position" class="range-label">Cell</label>
-          <input class="x-track" id="event-position" min="0" type="range" step="1" aria-label="Select recorded output">
+          <input class="x-track" id="event-position" min="0" type="range" step="1" aria-label="Position in the recording">
           <select id="checkpoint" aria-label="Load checkpoint"></select>
         </div>
         <div class="lab-foot"><span id="capture-kind">CPU8 / Mandelbrot</span><span id="capture-note">Recorded output</span></div>
@@ -117,23 +117,23 @@
         <a class="read-system" href="/books/cpu8/">{{icon:book}} Read the CPU8 book {{icon:right}}</a>
         <a class="x-link" href="/docs/showcase/">All systems {{icon:right}}</a>
       </div>
-      <noscript><div class="direct-links">The interactive simulator requires JavaScript.{{systemLinks}}</div></noscript>
+      <noscript><div class="direct-links">The recordings need JavaScript. You can open these systems in the simulator:{{systemLinks}}</div></noscript>
     </div>
   </section>
 
   <section class="book-library" id="books" aria-labelledby="book-heading">
     <div class="inner" id="articles">
       <div class="book-top">
-        <span class="x-tag">Hardware design &nbsp; / &nbsp; Six volumes</span>
+        <span class="x-tag">Free to read online or as PDF</span>
         <a class="x-link" href="/books/">All books {{icon:right}}</a>
       </div>
       <div class="book-bound">
         <div class="book-title">
-          <h2 id="book-heading">Engineering books</h2>
-          <p>Each book follows a program through a working hardware design. Select a volume to read the first chapter or step through a program.</p>
+          <h2 id="book-heading">Digital logic books</h2>
+          <p>Six books, from a single gate to a computer that runs Linux. You don’t need to know anything about hardware. Read them in order, because each one uses what the earlier ones have taught.</p>
           <noscript><div class="direct-links">{{bookLinks}}</div></noscript>
         </div>
-        <div class="book-shelf" role="group" aria-label="Choose an engineering book">{{spines}}</div>
+        <div class="book-shelf" role="group" aria-label="Choose a book">{{spines}}</div>
         <div class="book-info">
           <div class="book-info-h">
             <span class="x-tag" id="book-volume-number">{{volume}}</span>
@@ -147,9 +147,10 @@
       </div>
       <div id="reading" hidden>
         <div class="dialog-head">
-          <h3 tabindex="-1" id="program-title">Program trace</h3>
-          <button id="close-reading" aria-label="Close program trace">{{icon:close}}</button>
+          <h3 tabindex="-1" id="program-title">Program</h3>
+          <button id="close-reading" aria-label="Close program">{{icon:close}}</button>
         </div>
+        <p id="program-about"></p>
         <div id="program"></div>
       </div>
     </div>

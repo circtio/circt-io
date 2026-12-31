@@ -62,55 +62,62 @@ async function source(web, name, note) {
   </div>`;
 }
 
-// Each selection can open a real editable checkpoint in the published widget.
+// What each book builds, and the program that its button opens in the
+// published widget, with what to look at there.
 const traces = {
   'digital-logic': [
     'cpu',
     'wrap',
     'write',
-    'Start with gates and registers. Follow a four-byte program through a processor to see how a clock edge controls a memory write.'
+    'Start with a single gate, and build a machine that adds up a list of numbers: an adder, registers, a memory and the circuit that controls them.',
+    'This program loads a number and stores it in memory. It runs on CPU8, the small processor in the last chapter. Its four bytes begin at the end of the memory and carry on at address 0.'
   ],
   cpu8: [
     'cpu',
     'checksum',
     'display',
-    'Trace instruction fetch, arithmetic and branching as an eight-bit processor checks a sum and writes the result to a text display.'
+    'Build an eight-bit processor, one instruction at a time. Write an assembler for it, and a program that draws the Mandelbrot set.',
+    'This program adds a byte and its check byte. If the sum is 0, it writes Y on the text display. If not, it writes N. You can change both bytes.'
   ],
   'mos-6502': [
     'mos6502',
     'checksum',
     'exit',
-    'Follow a subroutine call through the 6502. Inspect the stack, the accumulator and the memory bus as the program returns to its caller.'
+    'Build the processor of the Apple II, with every instruction and the right signals in every clock cycle. In the end it runs FORTH.',
+    'Here a subroutine adds up some bytes and returns to the program that called it. Watch the stack, the accumulator and the memory bus on the way.'
   ],
   'apple-ii': [
     'apple2',
     'echo',
     'write',
-    'Follow a keystroke from the keyboard to video memory. Trace the bus cycles that let the 6502 share RAM with the display.'
+    'Build a computer around the 6502, with text, color graphics, a keyboard, sound and a floppy disk. Then write a game for it.',
+    'This program waits for a key and puts the letter on the screen. Follow it from the keyboard to the memory that holds the text.'
   ],
   'game-boy': [
     'gameboy',
     'palette',
     'pixels',
-    'Trace a button press from the joypad to the LCD. Inspect tile data, the palette register and the timing of each pixel.'
+    'Build a handheld console: a new processor, a display made of tiles and sprites, and four sound channels. Then write a game for it.',
+    'This cartridge draws a pattern, and changes its shades when Right is pressed. Follow the button to the program, and the dots to the display.'
   ],
   'risc-v-linux': [
     'riscv',
     'echo',
     'transmit',
-    'Follow a byte through a 32-bit processor, from a serial input register to the output pin. Then trace the Linux boot process on the same architecture.'
+    'Build a 32-bit processor with a pipeline, caches and virtual memory. Give it a disk and a serial port, and start xv6 and Linux on it.',
+    'This program waits for a byte at the serial port and sends it back. You can change the byte, and the clock cycle in which it arrives.'
   ]
 };
 const volume = book => `Vol. ${String(book.number).padStart(2, '0')}   /   ${chapters(book).length} chapters`;
 
 function choice(book, selected) {
-  const [demo, preset, checkpoint, summary] = traces[book.slug];
+  const [demo, preset, checkpoint, summary, about] = traces[book.slug];
   return `<div data-book="${book.slug}" data-label="${volume(book)}"${selected ? '' : ' hidden'}>
     <h3>${escape(book.name)}</h3><p>${summary}</p>
     <div class="act">
       <a class="btn small" href="${bookURL(book)}">Open book ${icon('right')}</a>
-      <button class="x-link" data-demo="${demo}" data-preset="${preset}" data-checkpoint="${checkpoint}"
-        aria-controls="reading" aria-expanded="false">Program trace ${icon('down')}</button>
+      <button class="x-link" data-demo="${demo}" data-preset="${preset}" data-checkpoint="${checkpoint}" data-about="${escape(about)}"
+        aria-controls="reading" aria-expanded="false">Try a program ${icon('down')}</button>
     </div>
   </div>`;
 }

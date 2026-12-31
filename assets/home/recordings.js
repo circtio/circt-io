@@ -19,10 +19,10 @@ export const machines = [
     widths: [1, 16, 8, 1, 16],
     start: 986,
     tips: [
-      'The next edge writes a byte when mem_write_en is high.',
+      'When this signal is high, the next clock edge writes a byte.',
       'The 1,920 display cells occupy addresses $0800–$0F7F.',
       'The processor writes one character to display memory at a time.',
-      'The processor reads memory when mem_read_en is high.',
+      'When this signal is high, the processor reads memory.',
       'The program counter addresses the current instruction.'
     ]
   },
@@ -33,18 +33,18 @@ export const machines = [
     task: 'Karateka',
     heading: 'High-resolution display',
     sub: '280 × 192',
-    range: 'Capture',
+    range: 'Picture',
     unit: 'clock',
-    step: 'capture',
+    step: 'picture',
     rate: 9,
     widths: [1, 16, 8, 1, 16, 8, 8, 8],
     tips: [
       'The 6502 drives R/W high to read and low to write.',
       'The address bus selects a byte in the 64 KiB address space.',
-      'Reads sample data_in. Writes drive data_out.',
+      'This is the byte that the processor reads or writes.',
       'SYNC goes high when the processor fetches an opcode.',
-      'The program counter points into the running program.',
-      'The accumulator holds an eight-bit arithmetic or load result.',
+      'The program counter holds the address of the next byte of the program.',
+      'The accumulator holds the result of the last load or calculation.',
       'The X register provides an offset for indexed addressing.',
       'The Y register provides an offset for indexed addressing.'
     ]
@@ -63,12 +63,12 @@ export const machines = [
     widths: [1, 2, 2, 1, 16, 8, 8, 8],
     start: 2,
     tips: [
-      'The LCD controller uses this enable to advance the display.',
+      'The LCD controller moves on by one dot when this signal is high.',
       'Mode 3 transfers pixels. Mode 0 is horizontal blanking.',
       'Each pixel is a two-bit value that selects one of four shades.',
-      'The LCD samples video data when the pixel clock is enabled.',
-      'The SM83 program counter identifies the instruction address.',
-      'The joypad uses active-low inputs. Pressing Right clears bit 0.',
+      'The LCD takes a pixel only when this signal is high.',
+      'The program counter holds the address of the current instruction.',
+      'A button that is pressed makes its bit 0. Right is bit 0.',
       'The instruction register holds the current opcode.',
       'LY counts scanlines from 0 to 153. The first 144 lines are visible.'
     ]
@@ -93,8 +93,8 @@ export const machines = [
       'A store to the UART sends the next byte of console output.',
       'The serial driver writes to the UART at 0x10000000.',
       'The low eight bits of the store carry the byte sent to the console.',
-      'The data read signal is high during a load.',
-      'The program counter identifies the instruction executing on the core.'
+      'This signal is high while the processor loads a value.',
+      'The program counter holds the address of the current instruction.'
     ]
   }
 ];
