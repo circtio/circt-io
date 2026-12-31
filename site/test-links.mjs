@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { articles, series } from './articles.mjs';
+import { bookURL, booksProject, booksRevision, pageURL, readBooks } from './books.mjs';
 import { docsProject } from './docs.mjs';
 
 // Previous public links include headings in the guides and 19 standalone
@@ -45,8 +45,9 @@ export async function checkLinks(browser, web) {
       if (doc.querySelector('parsererror')) throw new Error('Invalid XML');
       return Array.from(doc.querySelectorAll(selector), el => el.textContent);
     }, [await readFile(join('_site', name), 'utf8'), selector]);
-    const published = articles.map(a => origin + '/blog/' + a.slug + '/');
-    assert.deepEqual(await parse('blog/feed.xml', 'item > link'), published);
+    const books = await readBooks();
+    const published = books.map(book => origin + bookURL(book));
+    for (const feed of ['books/feed.xml', 'blog/feed.xml']) assert.deepEqual(await parse(feed, 'item > link'), published);
     const locations = await parse('sitemap.xml', 'url > loc');
     assert.equal(new Set(locations).size, locations.length, 'Duplicate sitemap entry');
     const search = JSON.parse(await readFile('_site/static/contentIndex.json', 'utf8'));
@@ -66,9 +67,11 @@ export async function checkLinks(browser, web) {
       const slug = file.slice(0, -5);
       assert.ok(search[slug] && locations.includes(origin + '/' + slug.replace(/\/index$/, '/')), file);
     }
-    for (const url of [...published, ...series.map(group => origin + '/blog/series/' + group.id + '/')]) {
+    for (const url of [origin + '/books/', ...published, ...books.flatMap(book => book.pages.map(item => origin + pageURL(book, item)))]) {
       assert.ok(locations.includes(url), 'Missing from sitemap: ' + url);
     }
+    // The archived article is the only page left under the former address.
+    assert.deepEqual(locations.filter(url => url.startsWith(origin + '/blog/')), [origin + '/blog/introducing-rhdl']);
     docs.set('sitemap.xml', { links: locations });
 
     for (const file of files) {
@@ -110,6 +113,7 @@ export async function checkLinks(browser, web) {
     await page.close();
   }
 
+  const moved = JSON.parse(await readFile('site/moved.json', 'utf8'));
   const errors = new Set();
   let checked = 0;
   const github = new Set();
@@ -125,6 +129,15 @@ export async function checkLinks(browser, web) {
     }
     return trees.get(key).has(path.replace(/\/$/, ''));
   }
+  const counted = new Map();
+  function lineCount(root, revision, source, fullPath) {
+    if (!counted.has(fullPath)) {
+      const content = revision === 'main' ? readFileSync(fullPath, 'utf8')
+        : execFileSync('git', ['-C', root, 'show', revision + ':' + source], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+      counted.set(fullPath, content.trimEnd().split('\n').length);
+    }
+    return counted.get(fullPath);
+  }
   for (const [file, { links }] of docs) {
     const path = origin + '/' + file.replace(/index\.html$/, '');
     for (const link of links) {
@@ -133,16 +146,18 @@ export async function checkLinks(browser, web) {
         const match = decodeURIComponent(pathname).match(/^\/circtio\/([^/]+)\/(?:blob|tree)\/(main|[0-9a-f]{40})\/(.+)$/);
         if (!match) continue;
         const [, repo, revision, source] = match;
-        if (revision === 'main' && /^(?:blog\/[^/]+\/index\.html$|docs\/)/.test(file)) {
+        if (revision === 'main' && /^(?:books|docs)\//.test(file)) {
           errors.add(file + ' → floating source revision ' + link);
         }
-        const root = repo === 'circt-io' ? '.' : repo === 'circt-workspace' ? resolve(web, '../..') : resolve(web, '..', repo);
+        const root = repo === 'circt-io' ? '.' : repo === 'circt-books' ? booksProject : repo === 'circt-workspace' ? resolve(web, '../..') : resolve(web, '..', repo);
         const fullPath = join(root, source);
-        if (!existsSync(fullPath) || (revision !== 'main' && !tracked(root, revision, source))) {
+        // A checkout of the books may be at a later revision than the site.
+        if (repo === 'circt-books' ? revision !== booksRevision || !tracked(root, revision, source)
+          : !existsSync(fullPath) || (revision !== 'main' && !tracked(root, revision, source))) {
           errors.add(file + ' → ' + link);
         } else if (hash.startsWith('#L')) {
           const [, first, last = first] = hash.match(/^#L(\d+)(?:-L(\d+))?$/) || [];
-          const lines = (await readFile(fullPath, 'utf8')).trimEnd().split('\n').length;
+          const lines = lineCount(root, revision, source, fullPath);
           if (!(first >= 1 && Number(first) <= Number(last) && last <= lines)) errors.add(file + ' → ' + link);
         }
         github.add(pathname);
@@ -153,7 +168,9 @@ export async function checkLinks(browser, web) {
       const route = decodeURIComponent(pathname.slice(1));
       const index = route.endsWith('/') || !route ? route + 'index.html' : route + '/index.html';
       const target = [index, route, route + '.html'].find(candidate => files.has(candidate));
-      if (!target || (hash && docs.has(target) && !docs.get(target).ids.includes(decodeURIComponent(hash.slice(1))))) {
+      // A former article sends every visitor to the same chapter, whatever
+      // section an older link asks for.
+      if (!target || (hash && !Object.hasOwn(moved, pathname) && docs.has(target) && !docs.get(target).ids.includes(decodeURIComponent(hash.slice(1))))) {
         errors.add(file + ' → ' + link);
       }
     }

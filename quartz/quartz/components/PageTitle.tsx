@@ -11,8 +11,8 @@ const PageTitle: QuartzComponent = ({ cfg, fileData, displayClass }) => (
       <a href="/docs/" aria-current={fileData.slug?.startsWith("docs/") ? "true" : undefined}>
         Docs
       </a>
-      <a href="/blog/" aria-current={fileData.slug?.startsWith("blog/") ? "true" : undefined}>
-        Blog
+      <a href="/books/">
+        Books
       </a>
       <a href="/simulator/" aria-label="Open simulator">
         Simulator

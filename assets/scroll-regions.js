@@ -1,7 +1,7 @@
 // Let a keyboard user scroll a wide example. Avoid adding tab stops for
 // short commands that fit. Quartz scrolls the code itself, essays the pre.
 const blocks = document.querySelectorAll(
-  '#quartz-body article pre > code, #quartz-body article .table-container, .essay-body pre, .essay-body .table-wrap'
+  '#quartz-body article pre > code, #quartz-body article .table-container, .essay-body pre, .essay-body .table-wrap, .essay-body .drawing'
 );
 if (blocks.length) {
   const update = block => {

@@ -28,7 +28,7 @@ const explorerSortFn = (a: FileTrieNode, b: FileTrieNode) => {
         }
       : {
           docs: 0,
-          blog: 1,
+          books: 1,
           introduction: 0,
           installation: 1,
           "getting-started": 0,
@@ -65,7 +65,7 @@ export const sharedPageComponents: SharedLayout = {
     links: {
       Home: "/",
       Docs: "/docs/",
-      Blog: "/blog/",
+      Books: "/books/",
       Simulator: "/simulator/",
       GitHub: "https://github.com/circtio",
       "X @circtai": "https://x.com/circtai",

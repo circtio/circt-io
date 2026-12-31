@@ -47,4 +47,4 @@ The class defines the circuit. The loop chooses how long to run it. Double the l
 
 ## Follow the same idea into a processor
 
-[Step the four-bit counter](https://circt.io/blog/counter/) and compare the samples with the printed values. Then follow [the CPU8 implementation](https://circt.io/blog/series/cpu8/) to see a program counter that can also load a new address. The [component library](https://circt.io/docs/components/) documents the reusable parts, and the [compiler guide](https://circt.io/docs/architecture/) explains how a Ruby design reaches a simulation engine or Verilog export.
+[Step the four-bit counter](https://circt.io/#counter) and compare the samples with the printed values. Then follow [the CPU8 book](https://circt.io/books/cpu8/) to see a program counter that can also load a new address. The [component library](https://circt.io/docs/components/) documents the reusable parts, and the [compiler guide](https://circt.io/docs/architecture/) explains how a Ruby design reaches a simulation engine or Verilog export.

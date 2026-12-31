@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { articles, series } from './articles.mjs';
+import { bookURL, chapters, pageURL, text } from './books.mjs';
 
-export async function testSearch(browser, baseURL) {
+export async function testSearch(browser, baseURL, books) {
   const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -21,20 +21,21 @@ export async function testSearch(browser, baseURL) {
     const card = path => page.locator(`a.result-card[href="${baseURL + path}"]`);
 
     // Hold an older request until the next result has already been drawn.
-    // A slow response must not replace the current article preview.
-    const first = baseURL + '/blog/gates/';
+    // A slow response must not replace the current preview.
+    const [slow, quick] = chapters(books[0]);
+    const first = baseURL + pageURL(books[0], slow);
     const { promise: delay, resolve: release } = Promise.withResolvers();
     await page.route(first, async route => {
       await delay;
       await route.continue();
     }, { times: 1 });
     const requested = page.waitForRequest(first);
-    const latest = articles.find(article => article.slug === 'counter').title;
+    const latest = text(quick.title);
     const heading = page.locator('.preview-inner h1');
     try {
-      await bar.fill(articles.find(article => article.slug === 'gates').title);
+      await bar.fill(books[0].name + ' · ' + text(slow.title));
       await requested;
-      await bar.fill(latest);
+      await bar.fill(books[0].name + ' · ' + latest);
       await heading.filter({ hasText: latest }).waitFor();
       const finished = page.waitForEvent('requestfinished', r => r.url() === first);
       release();
@@ -52,9 +53,9 @@ export async function testSearch(browser, baseURL) {
     await bar.fill('Embedding');
     await card('/docs/tools/embedding').waitFor();
     assert.equal(await page.locator('a.result-card').first().getAttribute('href'), baseURL + '/docs/tools/embedding');
-    for (const { id, name } of series) {
-      await bar.fill(name + ' · Architecture and contents');
-      await card('/blog/series/' + id + '/').waitFor();
+    for (const book of books) {
+      await bar.fill(book.name + ' · Contents of volume ' + book.number);
+      await card(bookURL(book)).waitFor();
     }
     const published = await page.evaluate(() => fetch('/static/contentIndex.json').then(r => r.json()));
     const guides = Object.values(published).filter(({ slug }) => slug.startsWith('docs/'));
@@ -63,40 +64,39 @@ export async function testSearch(browser, baseURL) {
       await bar.fill(title);
       await card('/' + slug.replace(/\/index$/, '/')).waitFor();
     }
-    for (const { topic, slug, title } of articles) {
-      await bar.fill(title);
-      const result = card('/blog/' + slug + '/');
-      await result.waitFor();
-      assert.ok((await result.locator('h3').innerText()).includes(title), topic);
-    }
-    for (const { slug, demo } of articles.filter(article => ['apple2', 'gameboy'].includes(article.demo))) {
-      await bar.fill(demo);
-      await card('/blog/' + slug + '/').waitFor();
+    for (const book of books) {
+      for (const item of chapters(book)) {
+        const title = book.name + ' · ' + text(item.title);
+        await bar.fill(title);
+        const result = card(pageURL(book, item));
+        await result.waitFor();
+        assert.equal(await result.locator('h3').innerText(), title);
+      }
     }
 
-    // Also check a term that occurs in the article body, outside its title.
-    await bar.fill('alu__overflow');
-    const path = '/blog/cpu8-alu/';
+    // Also check a name that occurs in the chapter, outside its title.
+    await bar.fill('mem_write_en');
+    const [volume, item] = books.flatMap(book => chapters(book).map(item => [book, item])).find(([, item]) => item.slug === 'the-first-processor');
+    const path = pageURL(volume, item);
     await card(path).hover();
-    const { title } = articles.find(article => article.slug === 'cpu8-alu');
-    await page.locator('.preview-inner h1').filter({ hasText: title }).waitFor();
+    await heading.filter({ hasText: text(item.title) }).waitFor();
     await card(path).click();
     await page.waitForURL(baseURL + path);
-    assert.equal(await page.locator('h1').innerText(), title);
+    assert.equal(await page.locator('h1').innerText(), text(item.title));
     // Exercise regex punctuation in both titles and previews independently
-    // of the wording of the production posts. Use the published search code.
-    const fixture = 'blog/highlight-test/index';
+    // of the wording of the books. Use the published search code.
+    const fixture = 'books/highlight-test/index';
     const special = 'Bus test $8001 + 3 twice?';
     const index = await page.evaluate(() => fetch('/static/contentIndex.json').then(r => r.json()));
-    index[fixture] = { slug: fixture, filePath: 'posts/highlight-test.html', title: special, content: special, links: [], tags: [] };
+    index[fixture] = { slug: fixture, filePath: fixture + '.html', title: special, content: special, links: [], tags: [] };
     await page.route('**/static/contentIndex.json', route => route.fulfill({ json: index }));
-    await page.route(baseURL + '/blog/highlight-test/', route => route.fulfill({
+    await page.route(baseURL + '/books/highlight-test/', route => route.fulfill({
       contentType: 'text/html', body: '<main class="popover-hint"><h1>' + special + '</h1></main>'
     }));
     await page.goto(baseURL + docs);
     await page.locator('.search-button').click();
     await bar.fill(special);
-    const result = card('/blog/highlight-test/');
+    const result = card('/books/highlight-test/');
     await result.hover();
     for (const literal of ['+', '$8001', 'twice?']) {
       await result.locator('h3 .highlight').filter({ hasText: literal }).waitFor();

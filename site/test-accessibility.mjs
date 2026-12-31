@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { articles } from './articles.mjs';
+import { bookURL, pageURL, readBooks } from './books.mjs';
 import { serve } from './serve.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
@@ -13,6 +13,7 @@ const full = process.argv.includes('--full');
 const { app, base } = process.env.SITE_URL ? { base: new URL(process.env.SITE_URL).origin } : await serve();
 const browser = await chromium.launch();
 const errors = [];
+const books = await readBooks();
 let checked = 0;
 
 async function check(page, path, theme) {
@@ -77,24 +78,6 @@ async function checkDebugger(page, demo) {
   await scan(page, path + '#tests');
 }
 
-// The default article snapshot has no expanded source, live assertions or
-// failing comparison. Check those states on a real chapter from each book.
-async function checkChapter(page, article) {
-  const path = '/blog/' + article.slug + '/';
-  await page.goto(base + path + '#machine');
-  await page.addScriptTag({ path: axe });
-  const checks = page.locator('.checkpoint-checks');
-  await checks.locator('[data-result=pass]').waitFor();
-  await checks.locator('summary').press('Enter');
-  await checks.locator('input').first().fill('invalid');
-  await checks.locator('[data-result=Invalid]').waitFor();
-  await scan(page, path + '#machine');
-  await checks.locator('[data-reset-checks]').press('Enter');
-  await checks.locator('[data-result=pass]').waitFor();
-  await page.locator('.lab-source summary').press('Enter');
-  await scan(page, path + '#lab');
-}
-
 async function checkSimulator(page) {
   const path = '/simulator/';
   await page.goto(base + path, { waitUntil: 'commit' });
@@ -135,8 +118,9 @@ try {
   const catalog = await (await fetch(base + '/embed/v1/catalog.json')).json();
   const examples = catalog.map(item => item.demo);
   const site = new Set([
-    '/', '/blog/', '/embed/v1/index.html?demo=gameboy&view=cutaway',
-    ...articles.map(a => '/blog/' + a.slug + '/'),
+    '/', '/books/', '/embed/v1/index.html?demo=gameboy&view=cutaway',
+    // One page with everything in it from each book. The full scan has all of them.
+    ...books.flatMap(book => [bookURL(book), pageURL(book, book.pages[full ? 0 : 3])]),
     ...examples.map(demo => '/embed/v1/index.html?demo=' + demo)
   ]);
   if (full) {
@@ -155,7 +139,7 @@ try {
     docs = paths.filter(path => path.startsWith('/docs/'));
     assert.ok(docs.includes(guide));
     for (const path of paths) {
-      if (path.startsWith('/blog/') || path.endsWith('.html')) site.add(path);
+      if (path.startsWith('/books/') || path.startsWith('/blog/') || path.endsWith('.html')) site.add(path);
     }
   }
 
@@ -178,7 +162,6 @@ try {
       for (const path of site) await check(page, path);
       await checkDebugger(page, 'cpu');
       if (full) {
-        for (const article of articles.filter(a => a.number === 1)) await checkChapter(page, article);
         await checkDebugger(page, 'riscv&preset=store');
         await checkSimulator(page);
       }

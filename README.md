@@ -1,10 +1,10 @@
 # circt.io
 
-[Simulate a circuit](https://circt.io/#examples), [read the engineering blog](https://circt.io/blog/)
-or [open the simulator](https://circt.io/simulator/). Six engineering books
-follow programs through digital logic, CPU8, MOS 6502, Apple II, Game Boy
-and RISC-V. Each of the 56 chapters includes a running hardware model with a
-named checkpoint, editable assertions and a downloadable Ruby test.
+[Simulate a circuit](https://circt.io/#examples), [read the books](https://circt.io/books/)
+or [open the simulator](https://circt.io/simulator/). Six books teach digital
+logic design from a single gate to a computer that runs Linux. They are
+written in [circt-books](https://github.com/circtio/circt-books), and this
+site shows a pinned revision of them.
 For work with a coding agent, share the
 [agent instructions](https://circt.io/docs/tools/coding-agents) and the design to inspect.
 
@@ -13,7 +13,7 @@ JavaScript, Python and Rust appear only as upcoming front ends.
 
 Choose a model, program, checkpoint, inputs and view in the
 [embed builder](https://circt.io/docs/tools/embedding#configure-an-embed).
-The articles use the same public widgets. This example traces signed
+This example traces signed
 overflow with adjustable operands.
 
 ```html
@@ -25,7 +25,7 @@ The [embedding guide](https://github.com/circtio/circt-web#embeddable-widgets)
 covers the twelve demos, iframe embeds and host controls. The full simulator,
 widget code, workers and hardware plans live in
 [circt-web](https://github.com/circtio/circt-web). This repository maintains
-the site, articles, documentation and tests. Building the site creates a
+the site, the presentation of the books and the documentation, and tests. Building the site creates a
 static `_site/` directory with no server-side runtime.
 
 ## Reproduce the Pages build
@@ -82,7 +82,7 @@ python3.12 -m venv .vendor/slang
 .vendor/slang/bin/python -m pip install --only-binary=:all: pyslang==10.0.0
 export CIRCT_SLANG_PYTHON="$PWD/.vendor/slang/bin/python"
 (cd quartz && npm ci)
-node --test site/test-docs-source.mjs
+node --test site/test-docs-source.mjs site/test-books-source.mjs
 node site/build.mjs
 node site/test-books.mjs
 node site/test-labs.mjs --compiled
@@ -95,65 +95,45 @@ node site/serve.mjs
 
 Open [localhost:8080](http://127.0.0.1:8080/). Set `PORT` to use a different
 port. `node site/build.mjs --content-only` updates the authored HTML,
-site styles, article scripts, search index and feed in an existing build.
+books, site styles, search index and feed in an existing build.
 Repeat the full build after changing the widget assets, documentation or
 artwork used for social previews.
 
-`node site/test-labs.mjs` runs the downloaded labs against a checkout and
-checks all four half-adder inputs. To repeat the exercises against RubyGems,
-install `circt` and `circt-examples` at `0.1.0.pre.1` and run
-`node site/test-labs.mjs --installed`. Both modes run all 56 chapter
-downloads and check that each test catches a fault injected in memory.
-`--compiled` also exports and verifies Verilog. `ruby site/test-docs.rb` checks component pins and runs lightweight
+`node site/test-labs.mjs` runs the downloaded half adder against a checkout,
+checks all four inputs and makes sure that its test catches the fault. To
+repeat this against RubyGems, install `circt` at `0.1.0.pre.1` and run
+`node site/test-labs.mjs --installed`. The labs of the books are run in
+their own repository. `--compiled` also exports and verifies Verilog. `ruby site/test-docs.rb` checks component pins and runs lightweight
 examples without building a native backend. Add `--compiled` with a compiler
 installed or `--native` to run every example with the interpreter extensions
 built. These checks use the same `CIRCT_WEB` setting as the build.
 
-## Author a chapter
+## Update the books
 
-1. Define the program, checkpoint IDs and tests in the
-   [web package](https://github.com/circtio/circt-web/tree/main/widgets/books).
-   The Ruby program emits the same image used by the compiled simulator.
-   In a workspace, run `bundle exec ruby web/tools/compile_widgets.rb --check`
-   and the program tests before updating `site/workspace.rev`.
-2. Register the chapter in [site/books](site/books). Give it a stable slug,
-   a specific title, a short description, the checkpoint ID and a mutation
-   with the exact failure it must produce. The order in each book controls
-   the chapter menu, previous and next links, search results, previews,
-   RSS and sitemap.
-3. Write the chapter in `posts/<slug>.html`. Start with the observation to
-   explain. Use `{{machine}}` and `{{lab}}` once each. Reference a Ruby
-   implementation with an exact source range, such as
-   `{{source:circt-rb/gems/circt-components/lib/rhdl/hdl/sequential/program_counter.rb#L16-L33}}`.
-   Use `{{program:L1-L6}}` for lines in the shared Ruby program. The build
-   inserts the actual source text and links to the revision in the workspace.
-   For a supplemental component experiment, use a tag such as
-   `{{widget:adder}}`. Keep the main program visible.
-4. Include `{{architecture}}` in chapter one. Supply the named blocks,
-   responsibilities, Ruby locations, chapter links and directed connections
-   in the book definition. Lay out their ports and routes in
-   [site/maps.mjs](site/maps.mjs). The series page and first chapter use
-   the same topology. Simulated values come from the worker in the live lab.
-5. Put the chapter checks in `labs/<slug>/check.rb`. The build appends them
-   to the book's `program.rb` and publishes the generated file at
-   `/labs/<slug>/example.rb`. The lab test runs the exact download, makes
-   the proposed mutation in memory and requires the expected failure.
-6. Run `node site/build.mjs --series=cpu8` to preview one book in an
-   existing build. Run the full build and test commands before publishing.
+The text, drawings and listings of the [books](https://circt.io/books/) are
+edited in [circt-books](https://github.com/circtio/circt-books), never here.
+There `python3 build/web.py` writes each volume's `web/` folder: a `book.json`
+with the parts and pages in order, one HTML file for each page, and pictures.
+Commit that folder and the PDF with the manuscript.
 
-Inside a chapter, target the main model with a button. The host wires it
-to the same public API available to other publishers.
+[site/books.rev](site/books.rev) names the revision that the site shows, as
+[site/workspace.rev](site/workspace.rev) does for the documentation. Clone the
+repository next to this one, or set `CIRCT_BOOKS` to a checkout.
 
-```html
-<p>At <button type="button" data-control="seek" data-value="32">clock 32</button>,
-   observe the CPU8 write strobe <output data-pin="mem_write_en">…</output>.</p>
-<p class="cursor-note"><span>Cursor · clock {{read:ticks}}</span>
-   The address bus reads {{read:mem_addr:4}} and write enable is {{read:mem_write_en}}.</p>
+```sh
+git clone https://github.com/circtio/circt-books.git ../circt-books
+git -C ../circt-books rev-parse HEAD > site/books.rev
+node site/build.mjs --content-only
 ```
 
-`{{read:signal}}` follows the selected waveform sample. An optional digit
-count formats the value in hexadecimal. Use a signal from the chapter's
-opening probes. An ordinary `data-pin` output follows the live worker.
+The build reads the committed files of that revision and nothing else. It
+colors the code, adds the menus, and makes the index, search entries, feed and
+sitemap. Add `--books-working-tree` to preview uncommitted text locally. CI
+rejects that option. Short names, covers and simulator links are in
+[site/books.mjs](site/books.mjs), and the page layout is in
+[site/book-pages.mjs](site/book-pages.mjs). The [moved pages](site/moved.json)
+send the addresses of the former articles to the chapters that cover them.
+When a chapter gets a new title its address changes too, so add the old one.
 
 The [embedding guide](https://circt.io/docs/tools/embedding) covers program
 IDs, time units, input settings, replay and the distinction between the
@@ -161,15 +141,15 @@ live run and the independent reference suite.
 
 The fixture check replays two CPU8 programs one clock at a time and
 compares two Game Boy runs with and without input. The browser suite
-checks local links, source paths, mobile layout, live prose controls,
-all twelve widgets on another origin, documentation search and the full
+reads every book from beginning to end and checks local links, source paths,
+mobile layout, all twelve widgets on another origin, documentation search and the full
 simulator. Set `CIRCT_SCREENSHOTS` to save test screenshots. To exercise a
 deployed site, run `SITE_URL=https://circt.io node site/test.mjs`.
 
 The accessibility check uses axe-core in Chromium, verifies keyboard
 scrolling in wide code examples and exercises both documentation themes.
 The full scan runs on the assembled site in CI. Use `--full` to scan all guides,
-articles and reference pages at both widths. Set `SITE_URL` to check the
+books and reference pages at both widths. Set `SITE_URL` to check the
 public build. The browser loads axe-core only during testing.
 
 ## Publish

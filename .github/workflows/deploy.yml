@@ -19,6 +19,7 @@ jobs:
     timeout-minutes: 40
     env:
       CIRCT_WEB: ${{ github.workspace }}/.vendor/circt-workspace/packages/circt-web
+      CIRCT_BOOKS: ${{ github.workspace }}/.vendor/circt-books
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,6 +36,18 @@ jobs:
           repository: circtio/circt-workspace
           ref: ${{ steps.workspace.outputs.revision }}
           path: .vendor/circt-workspace
+      - id: books
+        name: Read the pinned revision of the books
+        run: |
+          revision="$(cat site/books.rev)"
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          repository: circtio/circt-books
+          ref: ${{ steps.books.outputs.revision }}
+          path: .vendor/circt-books
       - name: Initialize the pinned hardware and libraries
         working-directory: .vendor/circt-workspace
         run: git submodule update --init --jobs 4 --depth 1 -- packages
@@ -96,7 +109,7 @@ jobs:
       - name: Assemble the site and exercise the published files
         run: |
           ruby --disable-gems "$CIRCT_WEB/../circt-docs/test/links.rb" "$CIRCT_WEB/../.." .
-          node --test site/test-docs-source.mjs
+          node --test site/test-docs-source.mjs site/test-books-source.mjs
           node site/build.mjs
           node site/test-books.mjs
           node site/test-labs.mjs --compiled

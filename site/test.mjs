@@ -6,8 +6,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from './serve.mjs';
-import { articles } from './articles.mjs';
-import { testArticles } from './test-articles.mjs';
+import { bookURL, pageURL, readBooks, text } from './books.mjs';
 import { checkGuideRedirects, checkLinks } from './test-links.mjs';
 import { testSearch } from './test-search.mjs';
 import { docsProject } from './docs.mjs';
@@ -18,6 +17,7 @@ const { chromium } = createRequire(resolve(web, 'package.json'))('playwright');
 const remote = process.env.SITE_URL;
 const { app, base } = remote ? { base: new URL(remote).origin } : await serve();
 const browser = await chromium.launch();
+const books = await readBooks();
 const errors = [];
 
 async function open(path, width = 1360, height = 950) {
@@ -102,7 +102,7 @@ async function home() {
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /class HalfAdder/);
   await page.getByRole('heading', { name: 'Hardware design for developers and agents', exact: true }).waitFor();
   assert.deepEqual(await page.locator('.section-bar .cap').allTextContents(), [
-    '01 / Toolchain', '02 / Simulation', '03 / System simulation', '04 / Engineering blog'
+    '01 / Toolchain', '02 / Simulation', '03 / System simulation', '04 / Books'
   ]);
   assert.equal(await page.locator('#embed, [data-embed-config], a[href="/#embed"]').count(), 0);
   assert.equal(await page.getByRole('link', { name: 'Embedding', exact: true }).getAttribute('href'), '/docs/tools/embedding');
@@ -299,10 +299,10 @@ async function navigation() {
   assert.equal(await menu.getAttribute('aria-expanded'), 'false');
   assert.ok(await menu.evaluate(el => el === document.activeElement));
   await menu.tap();
-  await phone.locator('#navigation a[href="/blog/"]').tap();
-  await phone.waitForURL(base + '/blog/');
+  await phone.locator('#navigation a[href="/books/"]').tap();
+  await phone.waitForURL(base + '/books/');
   await fits(phone);
-  assert.equal(await phone.locator('a.story').count(), articles.length);
+  assert.equal(await phone.locator('.series-links a').count(), books.length);
   // Bookmarks to the former homepage exercise should open the shared guide.
   await phone.goto(base + '/#agent', { waitUntil: 'commit' });
   await phone.waitForURL(base + '/docs/tools/coding-agents');
@@ -322,47 +322,99 @@ async function navigation() {
   await fits(page);
   await page.close();
 
-  const tablet = await open('/blog/mos-6502/', 768, 1024);
-  await tablet.locator('.essay-meta a[href="#machine"]').click();
-  await tablet.frameLocator('#machine iframe').locator('.waves').waitFor();
-  await fits(tablet);
-  await tablet.close();
-
-  // Enter the text directly, with the lazy iframe above the viewport.
-  const passage = await open('/blog/cpu8-alu/', 390, 740);
-  const reading = passage.locator('.cursor-note');
-  await reading.evaluate(el => el.scrollIntoView({ block: 'start' }));
-  await reading.locator('[data-pin=ticks]').filter({ hasText: /^29$/ }).waitFor();
-  await passage.close();
-
-  const blog = await open('/blog/', 1320, 1010);
-  await screenshot(blog, 'blog');
-  const filter = blog.locator('[data-book-search]');
-  await filter.fill('mem_write_en');
-  await blog.locator('a.story[href="/blog/cpu8/"] p').waitFor();
-  await filter.fill('cpu8  alu__overflow');
-  await blog.locator('a.story[href="/blog/cpu8-alu/"] p').waitFor();
-  await filter.fill('  mAndELBroT ');
-  await blog.locator('.story:visible[href="/blog/cpu8-mandelbrot/"]').waitFor();
-  await filter.fill('no such instruction zzz');
-  await blog.getByText('No chapters match this search.').waitFor();
-  assert.equal(await blog.locator('.journal-group:visible').count(), 0);
+  const shelf = await open('/books/', 1320, 1010);
+  await screenshot(shelf, 'books');
+  const filter = shelf.locator('[data-book-search]');
+  const found = slug => shelf.locator('a.story[href="/books/' + slug + '/"]');
+  await filter.fill('  PaRKing ');
+  await shelf.getByText('No chapters match this search.').waitFor();
+  assert.equal(await shelf.locator('.journal-group:visible').count(), 0);
+  // A section title opens the part that has the chapter.
+  await filter.fill('cpu8  FLIP');
+  await shelf.getByText('No chapters match this search.').waitFor();
+  await filter.fill('famous mistake');
+  await found('mos-6502/pointers-and-a-famous-mistake').waitFor();
+  assert.equal(await shelf.locator('a.story:visible').count(), 1);
+  await filter.fill('Keeping your place');
+  await found('digital-logic/boxes-full-of-instructions').waitFor();
   await filter.fill('');
-  assert.equal(await blog.locator('.story p:visible').count(), 0);
-  assert.equal(await blog.locator('a.story:visible').count(), articles.length);
-  for (const article of articles) {
-    const path = '/blog/' + article.slug + '/';
-    assert.equal(await blog.locator('a.story[href="' + path + '"]').count(), 1);
-    if (process.env.CIRCT_SCREENSHOTS) {
-      const post = await open(path, 1200, 1150);
-      await post.locator('#machine').scrollIntoViewIfNeeded();
-      await post.frameLocator('#machine iframe').locator('.waves').waitFor();
-      await post.evaluate(() => scrollTo(0, 0));
-      await screenshot(post, article.slug);
-      await post.close();
-    }
+  assert.equal(await shelf.locator('a.story:visible').count(), 0);
+  assert.equal(await shelf.locator('.book-part:visible').count(), books.reduce((n, book) => n + book.parts.length, 0));
+  await shelf.close();
+}
+
+// Read each book as a visitor would, on a phone, a tablet and a desktop.
+async function read(book, size) {
+  const [width, height] = size;
+  const page = await open(bookURL(book), width, height);
+  const label = path => path + ' at ' + width;
+  assert.equal(await page.locator('h1').innerText(), book.title);
+  assert.equal(await page.locator('.series-body a.story').count(), book.pages.length);
+  await fits(page);
+  await screenshot(page, book.slug + '-' + width);
+  await page.getByRole('link', { name: 'Start reading' }).click();
+  // Go through the whole book with the links at the end of each page.
+  const chapters = book.pages.filter(item => item.kind !== 'appendix');
+  for (const [i, item] of chapters.entries()) {
+    const path = pageURL(book, item);
+    await page.waitForURL(base + path);
+    await page.evaluate(() => document.fonts.ready);
+    assert.equal(await page.locator('h1').innerText(), text(item.title), label(path));
+    assert.equal(await page.locator('.book-menu a[aria-current=page]').getAttribute('href'), path);
+    assert.equal(await page.locator('.essay-toc nav a').count(), item.sections.length > 1 ? item.sections.length : 0, label(path));
+    const broken = await page.evaluate(async () => {
+      const images = [...document.querySelectorAll('.essay-body img')];
+      for (const image of images) image.loading = 'eager';
+      await Promise.allSettled(images.map(image => image.decode()));
+      // Text drawn in the site's font has to stay inside its drawing.
+      const loose = [...document.querySelectorAll('.drawing svg')].flatMap(svg => {
+        const frame = svg.parentElement.getBoundingClientRect(), all = svg.getBoundingClientRect();
+        return [...svg.querySelectorAll('text')].filter(el => {
+          const box = el.getBoundingClientRect();
+          return box.left < all.left - 14 || box.right > all.right + 14 || box.top < frame.top || box.bottom > frame.bottom;
+        }).map(el => el.textContent);
+      });
+      return [...images.filter(image => !image.naturalWidth).map(image => image.src), ...loose];
+    });
+    assert.deepEqual(broken, [], label(path));
+    await fits(page);
+    if (i === 1) await screenshot(page, book.slug + '-chapter-' + width);
+    await page.locator('.next-story > a').click();
   }
-  await blog.close();
+  const next = books[book.number];
+  await page.waitForURL(base + (next ? bookURL(next) : '/docs/'));
+  if (width === 390) for (const item of book.pages.filter(item => item.kind === 'appendix')) {
+    await page.goto(base + pageURL(book, item));
+    await fits(page);
+  }
+  await page.close();
+}
+
+async function reading() {
+  const sizes = [[390, 844], [820, 1100], [1360, 950]];
+  await Promise.all(books.map((book, i) => read(book, sizes[i % 3])));
+  // A listing is copied without its line numbers, and an answer leads to its exercise.
+  const page = await open('/books/digital-logic/the-first-circuit/', 1600, 1000);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const listing = page.locator('.source-excerpt').first();
+  await listing.locator('[data-copy-text]').click();
+  await listing.getByText('Copied', { exact: true }).waitFor();
+  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^class Accept < CIRCT::Component\n  input :valid\n/);
+  await page.locator('.essay-toc nav a').last().click();
+  await page.locator('.essay-toc a[aria-current=location]').filter({ hasText: 'Exercises' }).waitFor();
+  await page.locator('.answers a').click();
+  await page.waitForURL(/\/answers-to-selected-exercises\/#./);
+  await page.locator('.exercise-ref').filter({ hasText: /^3\.1$/ }).click();
+  await page.waitForURL(base + '/books/digital-logic/the-first-circuit/#ex-3-1');
+  await page.close();
+  // Links to the articles that the books replaced still lead somewhere.
+  const moved = JSON.parse(await readFile('site/moved.json', 'utf8'));
+  const visitor = await browser.newPage({ javaScriptEnabled: false });
+  for (const [old, target] of Object.entries(moved)) {
+    await visitor.goto(base + old, { waitUntil: 'commit' });
+    await visitor.waitForURL(base + target, { waitUntil: 'commit' });
+  }
+  await visitor.close();
 }
 
 async function guides() {
@@ -502,7 +554,7 @@ async function secureLinks() {
   try {
     for (const [path, file] of [
       ['/#cpu', 'index.html'],
-      ['/blog/cpu8-alu/#machine', 'blog/cpu8-alu/index.html'],
+      ['/books/cpu8/the-first-processor/#exercises', 'books/cpu8/the-first-processor/index.html'],
       ['/docs/tools/embedding', 'docs/tools/embedding.html'],
       ['/simulator/?runner=apple2&view=editor', 'simulator/index.html']
     ]) {
@@ -562,32 +614,21 @@ async function simulator() {
   await screenshot(editor, 'editor-and-terminal');
   await editor.close();
 
-  // Match the final chapter's instructions to the runner the link opens.
-  // The short inline interrupt experiment stays in the original tab.
-  const chapter = await open('/blog/risc-v-xv6/');
-  const link = chapter.getByRole('link', { name: 'Open the RISC-V xv6 runner' });
-  assert.equal(await link.getAttribute('target'), '_blank');
-  const board = await open(await link.getAttribute('href'));
-  const labels = chapter.locator('.essay-body strong');
-  const checkLabel = async label => {
-    assert.ok(await labels.and(chapter.getByText(label, { exact: true })).count(), label);
-  };
-  await checkLabel('Show settings');
+  // The book on RISC-V links to the runner that boots xv6.
+  const volume = await open('/books/risc-v-linux/');
+  const board = await open(await volume.locator('.actions').getByRole('link', { name: 'Simulator' }).getAttribute('href'));
+  await volume.close();
   await board.getByRole('button', { name: 'Show settings' }).click();
   await board.locator('#simStatus').filter({ hasText: 'Cycle 0' }).waitFor({ timeout: 45000 });
   for (const [selector, value] of [['#runnerSelect','riscv'], ['#backendSelect','compiler']]) {
     assert.equal(await board.inputValue(selector), value);
-    await checkLabel(await board.locator(selector).evaluate(el => el.selectedOptions[0].text));
   }
   await board.getByRole('button', { name: 'Hide settings' }).click();
-  await checkLabel('System');
   await board.getByRole('tab', { name: 'System', exact: true }).click();
-  await checkLabel('xv6 console');
   await board.getByRole('heading', { name: 'xv6 console', exact: true }).waitFor();
   await board.locator('#runBtn').click();
   await board.locator('#apple2TextScreen').filter({ hasText: 'xv6 kernel is booting' }).waitFor({ timeout: 60000 });
   await board.close();
-  await chapter.close();
 
   // Follow the SPARC guide link all the way to both guest completion flags.
   const sparc = await open('/docs/showcase/sparc64');
@@ -657,12 +698,13 @@ try {
   await external(await copiedEmbed());
   console.log('All twelve widgets responded to commands from a second origin.');
   await navigation();
-  await testArticles(browser, base);
-  console.log('Mobile navigation, architecture diagrams and all chapter checkpoints passed.');
+  console.log('Mobile navigation and the shelf of books passed.');
+  await reading();
+  console.log('All', books.reduce((n, book) => n + book.pages.length, 0), 'pages of the books and the former addresses passed.');
   await guides();
-  console.log('All', articles.length, 'chapters, documentation labs and embed configurations passed.');
-  await testSearch(browser, base);
-  console.log('Documentation search, previews and article navigation passed.');
+  console.log('Documentation labs and embed configurations passed.');
+  await testSearch(browser, base, books);
+  console.log('Documentation search, previews and navigation passed.');
   await simulator();
   console.log('Simulator traced Apple II reset, executed Ruby, started xv6, completed the dual-core SPARC triangle, booted both MS-DOS demos and restored Game Boy Level 1.');
   assert.deepEqual(errors, []);

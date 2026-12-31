@@ -3,8 +3,6 @@ import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { articles, series } from './articles.mjs';
-import { labSource } from './labs.mjs';
 import { halfAdder, workflow } from './workflow.mjs';
 
 // Exercise the downloaded files with either the pinned checkout or a
@@ -53,32 +51,4 @@ if (process.argv.includes('--compiled')) {
     assert.match(rtl, /assign carry\s*=\s*a\s*&\s*b/);
     console.log('Half adder passed its Ruby truth table and exported both outputs.');
   } finally { await rm(cwd, { recursive: true, force: true }); }
-}
-assert.equal(articles.length, new Set(articles.map(a => a.slug)).size);
-assert.equal(series.length, 6);
-for (const group of series) {
-  const chapters = articles.filter(a => a.series === group.id);
-  assert.ok(chapters.length >= 3, group.name);
-  const path = '_site/blog/series/' + group.id + '/index.html';
-  const index = await readFile(path, 'utf8');
-  for (const chapter of chapters) {
-    const { slug, demo } = chapter;
-    const page = await readFile('_site/blog/' + slug + '/index.html', 'utf8');
-    const example = resolve('_site/labs', slug, 'example.rb');
-    assert.ok(index.includes('/blog/' + slug + '/'), path);
-    assert.ok(page.includes('demo="' + demo + '"'), slug);
-    assert.ok(page.includes('/labs/' + slug + '/example.rb'), slug);
-    assert.ok(!page.includes('{{lab}}'), slug);
-    assert.equal(await readFile(example, 'utf8'), await labSource(chapter));
-    assert.ok(page.includes('<code>ruby example.rb</code>'), slug);
-    const result = execFileSync('ruby', [...ruby, example], options);
-    // Inject a fault only in memory to verify that the download detects it.
-    const { from, to, failure } = chapter.mutation;
-    const source = await readFile(example, 'utf8');
-    assert.equal(source.split(from).length, 2, slug + ' needs a unique edit');
-    const modified = spawnSync('ruby', [...ruby, '-'], { ...options, input: source.replace(from, () => to) });
-    assert.equal(modified.status, 1, slug + ' must catch the injected fault');
-    assert.ok(failure && modified.stderr.includes(failure), slug + ' expected ' + failure + ' in ' + modified.stderr);
-    console.log(slug, '→', result.trim().split('\n').at(-1));
-  }
 }

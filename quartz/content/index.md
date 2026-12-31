@@ -8,5 +8,5 @@ CIRCT provides a Ruby SDK for digital hardware design, simulation and testing. C
 - [Agent instructions](./docs/tools/coding-agents)
 - [Inspect signals and memory](./docs/tools/debugging)
 - [Export a Verilog module](./docs/synthesis/verilog-export)
-- [Read the implementation series](./blog/)
+- [Read the books](https://circt.io/books/)
 - [Browse the documentation](./docs/)

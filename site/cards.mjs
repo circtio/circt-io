@@ -4,18 +4,17 @@ import { serve } from './serve.mjs';
 
 // Render link previews from the same typography and artwork as the site.
 // Chromium and the fonts are already installed for the browser checks.
-export async function renderCards(web, out, articles, series) {
+export async function renderCards(web, out, books) {
   const { chromium } = createRequire(join(web, 'package.json'))('playwright');
   const browser = await chromium.launch();
   const { app, base } = await serve();
   try {
     const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, reducedMotion: 'reduce' });
-    await page.goto(base + '/blog/');
+    await page.goto(base + '/books/');
     const covers = [
       { slug: 'site', topic: 'circt.io', title: 'Hardware design for developers and agents', demo: 'gates' },
-      { slug: 'blog', topic: 'Engineering blog', title: 'Hardware architecture in Ruby', demo: 'gameboy' },
-      ...series.map(({ id, art, name, title }) => ({ slug: 'series-' + id, demo: art, title, topic: name })),
-      ...articles.map(a => ({...a, demo: a.art}))
+      { slug: 'books', topic: 'Books', title: 'Digital logic design with circt', demo: 'gameboy' },
+      ...books.map(({ slug, art, number, title }) => ({ slug: 'book-' + slug, demo: art, title, topic: 'Volume ' + number }))
     ];
     await page.addStyleTag({ content: `
       body { display: grid; grid-template-columns: 53% 47%; height: 630px }

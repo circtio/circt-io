@@ -32,10 +32,8 @@
 .crumb { display: flex; flex-wrap:wrap; align-items: center; gap: 14px }
 .crumb a:hover { text-decoration: underline }
 .crumb span { color: #97a2ba }
-.crumb time { margin-left: auto; color: var(--muted); font: 470 14px Geist, sans-serif; letter-spacing: 0; text-transform: none }
 @media (max-width: 390px) {
   .crumb { gap: 8px; font-size: 11px; letter-spacing: .055em }
-  .crumb time { font-size: 13px }
 }
 .essay-head h1 { margin-top: 26px; font-size: clamp(44px, 4.25vw, 62px); line-height: 1.06; letter-spacing: -.051em }
 .essay-head p { font-size: clamp(20px, 1.7vw, 23px); margin-top: 20px; line-height: 1.45; letter-spacing: -.022em }
@@ -54,10 +52,7 @@
 }
 .essay-body > figure { margin-block: 36px 44px }
 
-.essay-body figure circt-widget { max-width: 1080px; margin-inline: auto; box-shadow: 0 16px 34px -25px #0e22443d }
-.essay-body figcaption { margin: 16px auto 0; color: var(--muted); max-width: 685px; font-size: 15px; line-height: 1.6; text-wrap: pretty }
-.essay-body figure input[type=range] { accent-color: var(--blue) }
-.essay-body input:not([type=range]) { font: inherit }
+.essay-body figcaption { margin: 16px auto 0; color: var(--muted); max-width: var(--body); font-size: 15px; line-height: 1.6; text-wrap: pretty }
 .next-story { display: grid; gap: 12px; border-top: 1px solid var(--line); padding-top: 30px; margin-top: 62px }
 .next-story > a { display: flex; align-items: center; justify-content: space-between; gap: 20px; font-size: clamp(26px, 2.5vw, 38px); font-weight: 570; letter-spacing: -.04em; line-height: 1.2 }
 .next-story .ico { width: 30px; height: 30px }
@@ -88,30 +83,13 @@
 .series-page .art { margin:0 }
 .series-body { max-width:850px; margin:auto; border-top:1px solid var(--line); padding-top:42px }
 .series-body h2 { font-size:34px; margin-bottom:12px }
-.essay-meta { display:flex; gap:10px 18px; align-items:center; flex-wrap:wrap; margin-top:24px; color:var(--muted); font-size:14px; font-weight:490 }
-.essay-meta a { color:var(--blue) }
-.essay-meta a:hover { text-decoration:underline; text-underline-offset:4px }
-.essay-meta time { margin-left:auto }
-.essay-body h2,.essay-body circt-widget,.local-lab { scroll-margin-top:2rem }
+.essay-body h2 { scroll-margin-top:2rem }
 .essay-body :is(p,li) code { overflow-wrap:anywhere }
 .essay-body > pre.shiki { background:#171e2a!important }
 .essay-toc { max-width:710px; margin:0 auto 1.6rem; font-size:15px; color:var(--muted) }
 .essay-toc nav { display:grid; gap:8px; padding-top:15px }
 .essay-toc summary { cursor:pointer; font-weight:540; color:var(--blue) }
 .essay-toc a[aria-current] { color:var(--blue) }
-.local-lab { margin-block:3.5rem; border-top:1px solid var(--line); padding-top:36px }
-.local-lab h2 { font-size:34px; margin-block:10px 16px }
-.local-lab p { font-size:17px; line-height:1.67 }
-.local-lab .lab-checkout { margin-top:14px; font-size:14px; color:var(--muted) }
-.local-lab .lab-checkout code { overflow-wrap:anywhere }
-.local-lab p .ico { width:15px; height:15px }
-.local-lab details { margin-top:16px; background:#eef0f5; border-radius:9px; overflow:hidden }
-.local-lab summary { padding:15px 18px; font-size:16px; font-weight:550; cursor:pointer }
-.local-lab summary:focus-visible { outline-offset:-3px }
-.local-lab summary span { float:right; font:480 12px/2 var(--mono); color:var(--muted) }
-.local-lab pre { max-height:min(66vh,680px) }
-.lab-command { display:flex; align-items:center; justify-content:space-between; gap:18px; padding:14px 18px; background:#171e2a; border-radius:8px; color:#eef6ff; margin-top:20px }
-.lab-command code { overflow-wrap:anywhere; font:450 13px/1.65 var(--mono) }
 .next-story nav { display:flex; align-items:baseline; justify-content:space-between; gap:20px; font-size:15px; color:var(--muted); margin-top:16px }
 .next-story nav a:last-child { text-align:right }
 @media (max-width:980px) {
@@ -136,7 +114,6 @@
   .essay-head p { font-size:21px }
   .essay-body > h2 { font-size:clamp(26px,7vw,31px) }
   .essay-body > pre { font-size:13px; padding:14px 16px }
-  .essay-body iframe { max-width:100% }
 }
 @media (max-width:545px) {
   .story-grid { grid-template-columns:1fr; row-gap:33px }
@@ -156,10 +133,6 @@
   .essay-body > figure { margin-block:28px 32px }
   .essay-body figcaption { font-size:14px }
   .essay-body > h2 { margin-top:46px }
-  .essay-meta { font-size:13px; gap:12px }
-  .essay-meta time { margin-left:0 }
-  .local-lab summary span { display:none }
-  .lab-command { align-items:start; flex-direction:column; gap:6px; padding:12px }
   .next-story nav { flex-wrap:wrap }
   .next-story nav a:last-child { text-align:left }
 }
@@ -180,8 +153,6 @@
 .compact-chapters .story:hover .ico { color:var(--blue) }
 .series-page .actions { margin:25px 0 0; gap:24px; flex-wrap:wrap }
 .series-page .actions .text-link { font-size:16px }
-.book-context { display:grid; grid-template-columns:1fr 1fr; gap:60px; margin-bottom:42px; padding-top:34px; border-top:1px solid var(--line) }
-.book-context h2 { font-size:23px; margin-bottom:13px; letter-spacing:-.03em }
 .series-body { margin-top:65px }
 .series-body .story:first-of-type { margin-top:32px }
 #contents { scroll-margin-top:40px }
@@ -190,7 +161,6 @@
 }
 @media (max-width:790px) {
   .group-intro { position:static }
-  .book-context { grid-template-columns:1fr; gap:26px }
   .book-filter label { flex-wrap:wrap; width:100%; gap:8px }
   .book-filter input { min-width:0; flex:1 1 210px; font-size:16px }
   .series-page .actions { flex-direction:row; align-items:center; gap:16px }
@@ -223,35 +193,14 @@
 .book-menu a span { min-width:17px; font:480 12px/1.65 var(--mono) }
 .book-menu [aria-current] { background:#e3eaff; color:#103ebd; font-weight:560 }
 .book-menu :focus-visible,.essay-toc :focus-visible { outline-offset:-2px }
-.essay-meta a { display:inline-flex; align-items:center; gap:6px }
-.essay-meta .ico { width:16px; height:16px }
 .essay-toc { max-width:var(--body); font-size:15px }
 .essay-toc summary { color:var(--blue) }
 .essay-toc nav a { padding:4px; border-left:2px solid transparent }
 .essay-toc nav a[aria-current] { border-color:currentColor }
 .essay-body { min-width:0 }
 .essay-body > :is(p,ul,ol):first-child { margin-top:0 }
-.essay-body > h2,.essay-body > h3,.essay-body .local-lab h2 { line-height:1.18; overflow-wrap:anywhere }
+.essay-body > h2,.essay-body > h3 { line-height:1.18; overflow-wrap:anywhere }
 .essay-body > h3 { font-size:clamp(22px,2vw,26px); letter-spacing:-.03em }
-.essay-body :is(p,li) button[data-target] {
-  display:inline; font:inherit; letter-spacing:inherit; line-height:1.36; text-align:left;
-  color:#113fab; background:#e5edff; border-radius:4px; padding:1px .32em; box-decoration-break:clone; -webkit-box-decoration-break:clone
-}
-.essay-body :is(p,li) button[data-target]:hover { background:#d3e1ff; text-decoration:underline }
-.essay-body td button[data-target] {
-  min-height:32px; min-width:36px; border:1px solid #bdcef6; padding:3px 8px; border-radius:5px;
-  background:#edf3ff; color:#103eae; font:530 14px/1.4 var(--mono); white-space:nowrap
-}
-.essay-body td button[data-target]:hover { background:#dce8ff; border-color:var(--blue) }
-.essay-body td button[data-target][aria-current] { background:#1544c6; border-color:#1544c6; color:#fff }
-.essay-body tr:has(td button[data-target][aria-current]) { background:#f3f7ff }
-@media (pointer:coarse) {
-  .essay-body td button[data-target] { min-width:44px; min-height:44px }
-}
-.essay-body :is(p,li) output { font:560 .875em var(--mono); color:#075e4a }
-.essay-body .cursor-note { padding-left:16px; border-left:2px solid #24856f; color:#293248; font-size:16px }
-.essay-body .cursor-note > span { display:block; margin-bottom:3px; color:#075e4a; font:520 13px/1.6 var(--mono) }
-.essay-body .cursor-note > span output { font:inherit }
 .essay-body > :is(pre,.table-wrap,.source-excerpt) { max-width:820px; margin-inline:auto }
 .essay-body .table-wrap { margin-block:27px; overflow:auto; border:1px solid #d7dce5; border-radius:9px; background:#fff }
 .essay-body table { border-collapse:collapse; width:100%; font-size:15px; line-height:1.52; color:#293248; text-align:left; font-variant-numeric:tabular-nums }
@@ -270,14 +219,12 @@
 .essay-body .source-excerpt a span { color:#b0bed4; margin-left:6px; font-size:12px; white-space:nowrap }
 .source-excerpt a .ico { width:14px; height:14px; vertical-align:middle }
 .essay-body .shiki { margin:0; padding:16px 20px; background:#171e2a!important; line-height:1.72; overflow:auto; text-align:left }
-.essay-body .shiki:focus-visible,.source-excerpt :focus-visible,.local-lab :focus-visible { outline-offset:-3px }
+.essay-body .shiki:focus-visible,.source-excerpt :focus-visible { outline-offset:-3px }
 .essay-body .shiki code { font:435 14px/1.72 var(--mono); counter-reset:line var(--start,0) }
 .essay-body .source-excerpt .line::before {
   counter-increment:line; content:counter(line); display:inline-block; width:3ch; margin-right:2.25ch;
   color:#92a2b9; text-align:right; user-select:none
 }
-.local-lab .lab-source pre { border-radius:0 0 9px 9px }
-.essay-body .local-lab h2 { font-size:clamp(26px,2.8vw,34px) }
 @media (min-width:1140px) {
   .reader {
     display:grid; grid-template-columns:clamp(238px,19vw,270px) minmax(0,1080px);
@@ -316,131 +263,80 @@
   .essay-body table { font-size:14px }
 }
 
-/* System drawings link to the same pinned sources as the numbered excerpts. */
-.architecture {
-  --diagram-paper:#f8faff; --input:#12695b; --output:#1848cc;
-  max-width:1030px; margin-inline:auto; border-radius:12px; overflow:clip; container-type:inline-size;
-  background:white; border:1px solid #cdd6e6; color:var(--ink)
-}
-figure.architecture > figcaption, .essay-body .live-lab > figcaption {
-  display:flex; justify-content:space-between; align-items:center; gap:8px 18px; flex-wrap:wrap;
-  margin:0; max-width:none; font-size:15px; font-weight:550; color:var(--ink)
-}
-figure.architecture > figcaption { padding:16px 23px; border-bottom:1px solid #d7ddea }
-.architecture figcaption span { font:500 12px var(--mono); color:#455574 }
-.map-canvas {
-  position:relative; background:radial-gradient(#c5d1e1 .7px,transparent .9px) 50% 50%/13px 13px,var(--diagram-paper)
-}
-.map-canvas svg { display:block; font-family:var(--mono); color:#445478 }
-.map-canvas [data-from] { color:#677b9e }
-.map-canvas text.link-caption:not([data-direction]) { color:#42577e }
-.map-canvas [data-direction=in] { color:var(--input) }
-.map-canvas [data-direction=out] { color:var(--output) }
-.map-canvas [data-direction] polyline:last-of-type { stroke-width:3.2 }
-.map-canvas .link-caption { font-size:14px; font-weight:520 }
-.map-canvas .link-caption[data-direction] { font-weight:650 }
-.map-canvas rect { fill:white; fill-opacity:1; stroke:#8c9ab5; stroke-opacity:1; stroke-width:1.4 }
-.map-canvas .block-label { font:590 17px Geist,sans-serif; letter-spacing:-.02em; color:#142345 }
-.map-canvas .block-note { font-weight:480; font-size:13px }
-.map-canvas [data-active] rect { fill:var(--blue); stroke:#10369f }
-.map-canvas [data-active] text { color:white }
-.map-canvas .map-target { position:absolute; display:grid; place-items:center; text-align:center; text-decoration:none; border-radius:6px }
-.map-target span { display:none }
-.map-target:hover { box-shadow:0 0 0 3px #1748d963 }
-.map-target:focus-visible { outline-width:3px; outline-offset:3px }
-.part-index { border-top:1px solid #d7ddea }
-.part-index section { display:grid; grid-template-columns:minmax(0,.95fr) minmax(0,1fr); gap:28px; padding:24px 25px 20px; scroll-margin-top:12px }
-.part-index section + section:not([hidden]) { border-top:1px solid #e0e6f0 }
-.part-index h3 { font-size:22px; line-height:1.3; letter-spacing:-.03em }
-.part-index p { font-size:15px; line-height:1.55; margin:8px 0 12px }
-.map-references { display:grid; gap:9px; justify-items:start }
-.map-references a,.essay-body .map-references a { font-size:14px; font-weight:560; color:var(--blue); text-decoration:none }
-.map-references a:hover,.essay-body .map-references a:hover { text-decoration:underline }
-.map-references .ico { margin-left:-.15em; width:15px; vertical-align:middle }
-.map-references a.map-source,.essay-body .map-references a.map-source { font:500 12px var(--mono); overflow-wrap:anywhere; color:#2e4565 }
-.part-index dl { display:flex; flex-direction:column; margin:0; gap:10px; align-self:start }
-.part-index dl div { display:grid; grid-template-columns:66px minmax(0,1fr); align-items:baseline; gap:8px }
-.part-index dt { font:580 12px var(--mono); color:var(--input) }
-.part-index dl div:has(+div) + div dt { color:var(--output) }
-.part-index dd { margin:0 }
-.part-index dd a,.essay-body .part-index dd a {
-  display:block; font-size:13px; line-height:1.45; color:#455574; padding:2px 0; text-decoration:none
-}
-.part-index dd a:hover,.essay-body .part-index dd a:hover { color:var(--blue); text-decoration:underline }
-.part-index dd span { font-weight:575; color:#172445 }
-.map-help { padding:0 25px 20px; font-size:13px; line-height:1.55; color:var(--muted) }
-@container (max-width:720px) {
-  .part-index section { grid-template-columns:minmax(0,1fr); gap:18px; padding:17px }
-  .part-index dl { border-top:1px solid var(--line); padding-top:13px }
-  .part-index dl div { grid-template-columns:52px minmax(0,1fr) }
-  .map-help { padding:0 17px 14px }
-  .map-target span { display:block; padding:2px; color:#162448; font-size:clamp(11px,3.2cqw,15px); line-height:1.2; font-weight:605 }
-  .map-target[aria-current=true] span { color:white }
-  .map-canvas [data-block] text,.map-canvas .link-caption { display:none }
-  .map-canvas g[data-from] polyline:last-of-type { stroke-width:3 }
-  .map-canvas g[data-direction] polyline:last-of-type { stroke-width:5 }
-  .map-canvas rect { stroke-width:2.8 }
-  .map-canvas { padding-block:0 }
-  .map-canvas [data-from] path { stroke:currentColor; stroke-width:2.5; stroke-linejoin:round }
-  figure.architecture > figcaption { padding:13px 17px }
-}
+/* Parts of a book, on the shelf, on its contents page and in the menu. */
+.book-part { border-bottom:1px solid var(--line) }
+.book-part summary { display:flex; align-items:baseline; gap:14px; cursor:pointer; list-style:none; padding:17px 0; font-size:clamp(18px,1.52vw,22px); font-weight:550; letter-spacing:-.026em; line-height:1.32 }
+.book-part summary::-webkit-details-marker { display:none }
+.book-part summary:hover { color:var(--blue) }
+.book-part summary span,.book-part-list h2 span { flex:none; font:500 14px var(--mono); letter-spacing:0; color:var(--blue) }
+.book-part summary span { width:74px; white-space:nowrap }
+.book-part summary small { margin-left:auto; white-space:nowrap; font:480 13px var(--mono); letter-spacing:0; color:var(--muted) }
+.book-part[open] { padding-bottom:20px }
+.compact-chapters .book-part .story { padding-block:11px; border-bottom:0 }
+.compact-chapters .book-part .story .story-title { font-size:17px }
+.compact-chapters .book-part .story p { display:none }
+.book-part-list { margin-top:64px }
+.book-part-list h2 { display:flex; align-items:baseline; gap:16px }
+.part-text p { font-size:17px; line-height:1.65; max-width:42em }
+.part-text p + p { margin-top:.8em }
+.series-body .story { padding-block:20px }
+.series-body .book-part-list .story:first-of-type { margin-top:12px }
+.series-body .story .story-title { font-size:21px; font-weight:560; letter-spacing:-.026em }
+.series-body .story p { margin-top:5px; font-size:15.5px; line-height:1.55 }
+.edition { margin-top:64px; padding-top:34px; border-top:1px solid var(--line) }
+.edition p { font-size:15.5px; line-height:1.65; max-width:46em; color:var(--muted); overflow-wrap:anywhere }
+.edition p + p { margin-top:.8em }
+.edition a,.part-text a { color:var(--blue); text-decoration:underline; text-underline-offset:.15em }
+.book-menu nav p { margin:16px 10px 5px; font-size:13px; font-weight:600; line-height:1.35; color:#17244d }
+.book-menu a b { font-weight:inherit }
 
-/* The live debugger and its editable assertions use the same measured sample. */
-.essay-body .live-lab { scroll-margin-top:18px }
-.essay-body .live-lab > figcaption { padding:0 3px 12px; font-size:15px; letter-spacing:-.01em }
-.live-lab [data-return-to-text] { color:var(--blue); font:inherit; font-size:14px; margin-left:auto }
-.live-lab [data-return-to-text]:hover { text-decoration:underline }
-.live-lab [data-return-to-text]:focus-visible { outline-offset:3px }
-.essay-body .live-lab figcaption a { display:flex; gap:5px; align-items:center; text-decoration:none; font-size:14px }
-.essay-body .live-lab figcaption a:hover { text-decoration:underline }
-.live-lab .ico { width:16px }
-.live-lab circt-widget { --circt-height:820px; scroll-margin-top:36px }
-.checkpoint-checks { margin-top:12px; border:1px solid #ccd7e6; border-radius:10px; background:#f7f9fd; overflow:clip }
-.checkpoint-checks summary { padding:12px 18px; cursor:pointer; color:#172445; font-size:15px; font-weight:570 }
-.checkpoint-checks summary span { float:right; margin:3px 0; font:500 12px var(--mono); color:#4d5976 }
-.checkpoint-checks p { font-size:15px; margin:0 18px }
-.checkpoint-checks [data-result=pass], .checkpoint-checks [data-result=Pass] span { color:#00684f }
-.checkpoint-checks [data-result=fail], .checkpoint-checks [data-result=Fail] span, .checkpoint-checks [data-result=Invalid] span { color:#a72c14 }
-.checkpoint-checks .table-wrap { margin:12px 16px }
-.checkpoint-checks table { font:500 13px/1.4 var(--mono) }
-.checkpoint-checks table thead th { font:540 14px Geist,sans-serif }
-.checkpoint-checks table :is(td,th) { padding:6px 12px; vertical-align:middle; text-align:left }
-.checkpoint-checks button { color:var(--blue); font:inherit; text-align:left }
-.checkpoint-checks button:hover { text-decoration:underline }
-.checkpoint-checks input { background:white; width:13ch; padding:6px; border:1px solid #adbed3; border-radius:4px; color:#14274f }
-.checkpoint-checks input[aria-invalid=true] { border-color:#a72c14 }
-.checkpoint-checks :focus-visible { outline-offset:-2px }
-.check-actions { display:flex; padding:0 18px 15px; gap:8px 24px; flex-wrap:wrap; font-size:14px; font-weight:540 }
-.check-actions button { min-height:30px }
-@media (max-width:875px) {
-  .live-lab circt-widget { --circt-height:1480px }
+/* The text of a chapter */
+.essay-body > :is(p,ul,ol,h2,h3,aside,blockquote,.exercises,.part-intro,.ports) { max-width:var(--body); margin-inline:auto }
+.essay-body :is(aside,blockquote,.exercise,.part-intro,.ports) :is(p,li) { font-size:17px; line-height:1.68; color:#262f45 }
+.essay-body :is(aside,blockquote,.exercise,.part-intro,.ports) > * + * { margin-top:.8em }
+.essay-body h2 .number { margin-right:.35em; font-weight:480; color:#5d6985 }
+.essay-body :is(h2,h3,figure,[id]) { scroll-margin-top:2rem }
+.essay-body sup { font-size:.7em; line-height:0 }
+.essay-body dt { font-weight:600 }
+.part-intro { margin-bottom:42px; padding:22px 26px; border-radius:10px; background:#eaf0fd }
+.essay-body .part-intro .title,.essay-body aside .title { font-weight:620; letter-spacing:-.012em; color:var(--ink) }
+.essay-body > aside { margin-block:34px; padding:20px 26px 22px; border-radius:10px; background:#f0f2f6 }
+.essay-body > aside.example { border:1px solid #cdd6e6; background:#fff }
+.essay-body > blockquote { margin-block:28px; padding-left:22px; border-left:3px solid #b9c6e4 }
+.essay-body aside pre { max-width:100%; overflow-x:auto; border-radius:8px }
+.essay-body :is(aside,.exercise,blockquote) .table-wrap { margin-block:16px }
+.essay-body .exercises h3 { margin:1.7em 0 .7em; font-size:21px; letter-spacing:-.025em }
+.essay-body .exercise { position:relative; padding-left:58px }
+.essay-body .exercise + .exercise { margin-top:18px }
+.essay-body .exercise-number { position:absolute; left:0; top:.1em; font:530 14px/2 var(--mono); text-decoration:none }
+.essay-body .answers { font-size:16px }
+.essay-body .answers .ico { width:17px; height:17px; vertical-align:middle }
+.essay-body > :is(pre,.table-wrap,.source-excerpt) { max-width:820px; margin-inline:auto }
+.essay-body figure > pre,.essay-body > pre,.essay-body :is(aside,.exercise,li) > pre { font:435 14px/1.72 var(--mono) }
+.essay-body pre.output { margin-block:24px; padding:16px 20px; overflow-x:auto; border:1px solid #d3dae6; border-radius:10px; background:#eef1f6; color:#1c2942 }
+.essay-body > pre.shiki { margin-block:28px }
+.essay-body .source-excerpt { box-shadow:none }
+.essay-body .source-excerpt figcaption { align-items:baseline; font:450 14px/1.5 Geist,sans-serif }
+.essay-body .source-excerpt figcaption code { padding:0; background:none; color:inherit; font-size:.92em }
+.essay-body .source-excerpt figcaption span a { text-decoration:underline }
+.essay-body .source-excerpt figcaption .file { margin-left:auto; font:460 12.5px var(--mono); color:#b0bed4; white-space:nowrap }
+.essay-body :is(td,th,caption,figcaption) code { font-size:.9em }
+.essay-body .drawing { overflow-x:auto; padding:20px; border:1px solid #d7dce5; border-radius:10px; background:#fff }
+.essay-body .drawing svg { display:block; overflow:visible; width:var(--width); max-width:100%; height:auto; margin-inline:auto; font-family:Geist,sans-serif }
+.essay-body .drawing :is(text,tspan).mono { font-family:var(--mono) }
+.essay-body > figure:not(.source-excerpt) { max-width:820px; margin-inline:auto }
+.essay-body figure img { display:block; max-width:100%; height:auto; margin-inline:auto; border-radius:6px; image-rendering:pixelated }
+@media (max-width:600px) {
+  .book-part summary { gap:8px }
+  .book-part summary span { width:68px; font-size:13px }
+  .book-part-list h2 { flex-wrap:wrap; gap:4px 12px }
+  .essay-body :is(aside,blockquote,.exercise,.part-intro,.ports) :is(p,li) { font-size:16.5px }
+  .essay-body > :is(aside,.part-intro) { padding:17px 18px }
+  .essay-body .exercise { padding-left:0 }
+  .essay-body .exercise-number { position:static; display:inline; margin-right:.5em }
+  .essay-body .source-excerpt figcaption { flex-wrap:wrap; gap:2px 14px; font-size:13px }
+  .essay-body figure > pre,.essay-body > pre,.essay-body :is(aside,.exercise,li) > pre { font-size:12.5px }
+  .essay-body pre.output { padding:12px 14px }
+  .essay-body .drawing { padding:12px }
+  .essay-body .drawing svg { min-width:min(var(--width),480px) }
 }
-@media (max-width:580px) {
-  .checkpoint-checks summary { padding:12px }
-  .checkpoint-checks summary span { display:block; float:none }
-  .checkpoint-checks p { margin:0 12px }
-  .checkpoint-checks .table-wrap { margin:10px }
-  .checkpoint-checks table thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
-  .checkpoint-checks tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding:8px; gap:8px }
-  .checkpoint-checks tr:not(:last-child) { border-bottom:1px solid #d7dcea }
-  .checkpoint-checks table :is(td,th) { padding:0; border:0; overflow-wrap:anywhere }
-  .checkpoint-checks tr th { grid-column:1/-1 }
-  .checkpoint-checks table input { font-size:16px; width:100% }
-  .checkpoint-checks table output { display:block; padding-top:7px }
-  .checkpoint-checks td:first-of-type::before, .checkpoint-checks td:nth-of-type(2)::before { font:500 12px Geist,sans-serif; color:var(--muted); display:block; margin-bottom:5px; content:'Expected' }
-  .checkpoint-checks td:nth-of-type(2)::before { content:'Observed' }
-  .check-actions { padding:0 13px 12px; gap:4px 20px }
-}
-
-.essay-body .terminal-capture { max-width:820px; margin-inline:auto; container-type:inline-size }
-.terminal-capture pre {
-  padding:4cqw; margin:0; overflow:auto; text-align:center; color:#baf4de; background:#101d34;
-  box-shadow:inset 0 0 0 1px #263c60; border-radius:12px; font:500 1.83cqw/1.22 var(--mono)
-}
-.terminal-capture pre code { font:inherit }
-.terminal-capture label {
-  display:flex; align-items:center; gap:8px; width:fit-content; margin-top:10px; font-size:14px; cursor:pointer
-}
-.terminal-capture input { accent-color:var(--blue) }
-.terminal-capture:has(input:checked) pre { text-align:left; font-size:16px }
-@container (min-width:810px) { .terminal-capture label { display:none } }

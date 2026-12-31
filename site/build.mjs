@@ -1,13 +1,14 @@
-import { architecture } from './architecture.mjs';
 import { execFileSync } from 'node:child_process';
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { halfAdder, workflow } from './workflow.mjs';
-import { highlight, publishLab } from './labs.mjs';
-import { articles, articlePage, icon, journalIndex, series, seriesCard, seriesPage, seriesURL } from './articles.mjs';
+import { highlight } from './highlight.mjs';
+import { bookCard, bookPage, booksIndex, chapterPage } from './book-pages.mjs';
+import { bookURL, booksDate, booksRevision, chapters, pageURL, readBooks, text } from './books.mjs';
+import { escape, icon } from './source.mjs';
 import { buildDocs } from './docs.mjs';
-import { indexArticles } from './search.mjs';
+import { indexBooks } from './search.mjs';
 import { renderCards } from './cards.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
@@ -26,17 +27,16 @@ const write = async (path, content) => {
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, content);
 };
-const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const fromWeb = path => join(web, path);
 // Line anchors must keep pointing at the implementation readers are running.
 // Use the same Git tree as the Pages build, including during a local rebuild.
 const revision = (await read('site/workspace.rev')).trim();
 if (!/^[0-9a-f]{40}$/.test(revision)) throw new Error('Invalid workspace revision');
 const tree = execFileSync('git', ['-C', resolve(web, '../..'), 'ls-tree', revision + ':packages'], { encoding: 'utf8' });
-const pins = new Map([['circt-workspace', revision]]);
+const pins = new Map([['circt-workspace', revision], ['circt-books', booksRevision]]);
 for (const [, hash, repo] of tree.matchAll(/^160000 commit ([0-9a-f]{40})\t([\w-]+)$/gm)) pins.set(repo, hash);
 function pinSources(html) {
-  // Keep visits to the blog and simulator on the current build. Preserve
+  // Keep visits to the books and simulator on the current build. Preserve
   // absolute canonical URLs and the embeddable markup intended for other sites.
   html = html.replace(/(<a\b[^>]*?\shref=")https:\/\/circt\.io\//gi, '$1/');
   return html.replace(/(https:\/\/github\.com\/circtio\/([\w-]+)\/(?:blob|tree)\/)main\//g, (_, prefix, repo) => {
@@ -45,26 +45,20 @@ function pinSources(html) {
   });
 }
 const wrapper = securePage(await read('site/template.html'));
-const catalog = JSON.parse(await read(fromWeb('dist/embed/v1/catalog.json')));
-const probes = JSON.parse(await read(fromWeb('widgets/models/probes.json')));
-const maps = new Map(series.map(book => [book.id, architecture(book)]));
-if (!catalog.length) throw new Error('The v1 embed catalog is empty');
-const page = (page, path, title, description, content, extras = '') => {
+const page = (page, path, title, description, content, extras = '', card = 'site') => {
   if (page === 'article' || page === 'blog') extras += '<script type="module" src="/assets/books.js"></script>';
   const values = { title: escape(title), description: escape(description), path, page, content: pinSources(content), extras,
-    card: page === 'article' ? path.split('/')[2] : path.startsWith('/blog/series/')
-      ? 'series-' + path.split('/')[3] : page === 'blog' ? 'blog' : 'site',
-    type: page === 'article' ? 'article' : 'website' };
+    card, type: page === 'article' ? 'article' : 'website' };
   return write(path.endsWith('.html') ? path : path + 'index.html', wrapper.replace(/{{(\w+)}}/g, (_, name) => values[name]));
 };
 
 // Build from an explicit allowlist so neither the checkout nor third-party
 // sources, tests or build tools can be served by Pages.
-const only = process.argv.find(arg => arg.startsWith('--series='))?.split('=')[1];
-if (only && !series.some(s => s.id === only)) throw new Error('Unknown series ' + only);
-const full = !only && !process.argv.includes('--content-only');
+const full = !process.argv.includes('--content-only');
 const preview = process.argv.includes('--docs-working-tree');
 if (preview && !full) throw new Error('Documentation preview needs a full build.');
+const books = await readBooks({ preview: process.argv.includes('--books-working-tree') });
+const pageCount = books.reduce((n, book) => n + book.pages.length, 0);
 if (full) {
   await buildDocs(web, pins.get('circt-docs'), preview);
   for (const entry of ['quartz-output/docs/index.html', 'dist/index.html', 'dist/embed/v1/embed.js']) {
@@ -88,25 +82,27 @@ await cp(fromWeb('dist/embed/v1'), join(out, 'embed/v1'), { recursive: true });
 await cp('assets', join(out, 'assets'), { recursive: true });
 await cp('brand', join(out, 'brand'), { recursive: true });
 // Pages cannot serve server-side redirects. Point bookmarks directly at
-// the migrated example, even if the browser has JavaScript disabled.
-const redirects = JSON.parse(await read('site/redirects.json'));
-for (const [oldPath, destination] of Object.entries(redirects)) {
-  if (!/^\/[a-z0-9/-]+\.html$/.test(oldPath) || !/^\/docs\/[a-z0-9/-]+#[a-z0-9-]+$/.test(destination)) {
-    throw new Error('Invalid documentation redirect ' + oldPath + ' → ' + destination);
-  }
+// the new address, even if the browser has JavaScript disabled.
+async function redirect(from, destination, title, link) {
   const [path, anchor] = destination.split('#');
   const target = await read(join(out, path.endsWith('/') ? path + 'index.html' : path + '.html'));
-  if (!target.includes('id="' + anchor + '"')) throw new Error('Missing documentation section ' + destination);
-  await write(oldPath.slice(1), `<!doctype html>
+  if (anchor && !target.includes('id="' + anchor + '"')) throw new Error('Missing section ' + destination);
+  await write(from.slice(1) + (from.endsWith('/') ? 'index.html' : ''), `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Reference moved · CIRCT</title>
+<title>${title} · CIRCT</title>
 <link rel="canonical" href="https://circt.io${path}">
 <meta name="robots" content="noindex">
 <meta http-equiv="refresh" content="0; url=${destination}">
-</head><body><main><a href="${destination}">Open the example in the CIRCT documentation</a></main></body></html>
+</head><body><main><a href="${destination}">${link}</a></main></body></html>
 `);
+}
+for (const [from, destination] of Object.entries(JSON.parse(await read('site/redirects.json')))) {
+  if (!/^\/[a-z0-9/-]+\.html$/.test(from) || !/^\/docs\/[a-z0-9/-]+#[a-z0-9-]+$/.test(destination)) {
+    throw new Error('Invalid documentation redirect ' + from + ' → ' + destination);
+  }
+  await redirect(from, destination, 'Reference moved', 'Open the example in the CIRCT documentation');
 }
 
 async function rubySource(name) {
@@ -124,8 +120,8 @@ for (const file of ['half_adder.rb', 'check.rb']) {
 }
 const content = (await read('index.html'))
   .replace(/{{icon:(\w+)}}/g, (_, name) => icon(name))
-  .replace('{{stories}}', series.map(seriesCard).join(''))
-  .replace('{{chapter-count}}', String(articles.length))
+  .replace('{{books}}', () => books.map(bookCard).join(''))
+  .replace('{{chapter-count}}', String(books.reduce((n, book) => n + chapters(book).length, 0)))
   .replace('{{workflow-source}}', () => Object.entries(workflow).map(([id,ruby],i) =>
     `<section data-stage="${id}"${i === 0 ? '' : ' hidden'}><div class="code-header"><a href="/labs/half_adder.rb" download title="Download all four steps" aria-label="Download complete half_adder.rb">half_adder.rb ${icon('down')}</a>
       <button type="button" data-copy-text>${icon('copy')}<span>Copy</span></button></div>
@@ -136,37 +132,40 @@ const content = (await read('index.html'))
 await page('home', '/', 'CIRCT — Hardware design for developers and agents',
   'Describe hardware in Ruby, simulate compiled models, test changes with coding agents and export Verilog through LLVM CIRCT.', content);
 
-await page('blog', '/blog/', 'Hardware architecture in Ruby · CIRCT engineering blog',
-  'Implementation guides with executable Ruby examples, live hardware simulations and regression tests for logic circuits, CPUs and complete systems.', journalIndex(catalog));
-for (const group of series) {
-  await page('blog', seriesURL(group), group.title + ' · CIRCT', group.description, seriesPage(group, maps.get(group.id)));
+await page('blog', '/books/', 'Digital logic design with circt · Books',
+  'Six books that begin with a single gate and end with a computer that runs Linux. Free to read, with labs you can run in Ruby.', booksIndex(books), '', 'books');
+for (const book of books) {
+  const card = 'book-' + book.slug;
+  await page('blog', bookURL(book), book.title + ' · CIRCT', book.subtitle, bookPage(book, books), '', card);
+  for (const [name, data] of book.files) await write(bookURL(book).slice(1) + name, data);
+  for (const item of book.pages) {
+    await page('article', pageURL(book, item), text(item.title) + ' · ' + book.title, item.summary, chapterPage(book, item, books),
+      '<script type="module" src="/assets/scroll-regions.js"></script>', card);
+  }
 }
-
-for (const [i, article] of articles.entries()) {
-  if (only && article.series !== only) continue;
-  const { slug, title, description } = article;
-  const body = await publishLab(article, await read('posts/' + slug + '.html'), write, catalog, probes, maps.get(article.series));
-  if (!catalog.some(c => c.demo === article.demo) || !body.includes(`demo="${article.demo}"`)) throw new Error('Missing live model for ' + slug);
-  const extras = '<script type="module" src="/assets/scroll-regions.js"></script>';
-  await page('article', '/blog/' + slug + '/', title + ' · CIRCT', description,
-    articlePage(article, body, articles[i + 1]), extras);
+// The books replaced the articles that used to be at these addresses.
+const moved = JSON.parse(await read('site/moved.json'));
+for (const [from, destination] of Object.entries(moved)) {
+  if (!/^\/blog\/([a-z0-9-]+\/)*$/.test(from) || !/^\/books\/([a-z0-9-]+\/)*(#[a-z0-9-]+)?$/.test(destination)) {
+    throw new Error('Invalid book redirect ' + from + ' → ' + destination);
+  }
+  await redirect(from, destination, 'Moved to the books', 'Open the page in the CIRCT books');
 }
-if (only) {
-  console.log('Rebuilt ' + only + ' chapters for local development');
-  process.exit(0);
-}
-await indexArticles(out, articles, series);
-const links = articles.map(a => ({ ...a, url: 'https://circt.io/blog/' + a.slug + '/' }));
-await write('blog/feed.xml', `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>CIRCT</title><link>https://circt.io/blog/</link>
-<atom:link href="https://circt.io/blog/feed.xml" rel="self" type="application/rss+xml"/>
-<description>Hardware design, simulation and verification with CIRCT</description><language>en</language>
-${links.map(a => `<item><title>${escape(a.title)}</title><link>${a.url}</link>
-<guid>${a.url}</guid><category>${escape(a.topic)}</category><pubDate>${new Date(a.date).toUTCString()}</pubDate>
-<description>${escape(a.description)}</description></item>`).join('\n')}
-</channel></rss>\n`);
-const map = await read('quartz-output/sitemap.xml');
-const routes = [...links.map(a => a.url), ...series.map(g => 'https://circt.io' + seriesURL(g)), 'https://circt.io/simulator/'];
-await write('sitemap.xml', map.replace('</urlset>', routes.map(url => '<url><loc>' + url + '</loc></url>').join('\n') + '</urlset>'));
-if (full) await renderCards(web, out, articles, series);
-console.log('Built the homepage, blog, ' + articles.length + ' book chapters, docs, widgets and simulator in _site/');
+await indexBooks(out, books);
+const date = booksDate().toUTCString();
+const feed = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>CIRCT books</title><link>https://circt.io/books/</link>
+<atom:link href="https://circt.io/books/feed.xml" rel="self" type="application/rss+xml"/>
+<description>Digital logic design with circt, from a single gate to a computer that runs Linux</description><language>en</language>
+${books.map(book => `<item><title>${escape(book.title)}</title><link>https://circt.io${bookURL(book)}</link>
+<guid>https://circt.io${bookURL(book)}</guid><pubDate>${date}</pubDate>
+<description>${escape(book.subtitle)}</description></item>`).join('\n')}
+</channel></rss>\n`;
+await write('books/feed.xml', feed);
+// Readers who subscribed to the former blog find the books there.
+await write('blog/feed.xml', feed);
+const map = (await read('quartz-output/sitemap.xml')).replace(/<url>(?:(?!<\/url>)[\s\S])*?<loc>https:\/\/circt\.io\/blog\/<\/loc>[\s\S]*?<\/url>/, '');
+const routes = ['/books/', ...books.flatMap(book => [bookURL(book), ...book.pages.map(item => pageURL(book, item))]), '/simulator/'];
+await write('sitemap.xml', map.replace('</urlset>', routes.map(url => '<url><loc>https://circt.io' + url + '</loc></url>').join('\n') + '</urlset>'));
+if (full) await renderCards(web, out, books);
+console.log('Built the homepage, ' + books.length + ' books with ' + pageCount + ' pages, docs, widgets and simulator in _site/');

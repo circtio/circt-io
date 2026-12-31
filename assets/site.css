@@ -183,8 +183,8 @@ circt-widget:not(:defined) { height:var(--circt-height,410px) }
 .workflow-source pre { min-height:342px }
 .workflow-source pre:focus-visible,.local-lab pre:focus-visible { outline-offset:-3px }
 .code-header { font:450 13px var(--mono); color:#bfccdf; display:flex; justify-content:space-between; padding:11px 21px; align-items:center; background:#171e2a; border-bottom:1px solid #354154 }
-.code-header button,.lab-command button { display:inline-flex; align-items:center; gap:6px; color:#d9ebff; font:490 13px Geist,sans-serif; min-height:30px }
-.code-header button .ico, .lab-command button .ico { width:15px; height:15px }
+.code-header button { display:inline-flex; align-items:center; gap:6px; color:#d9ebff; font:490 13px Geist,sans-serif; min-height:30px }
+.code-header button .ico { width:15px; height:15px }
 .workflow-source .code-header a { display:inline-flex; align-items:center; gap:6px; color:inherit }
 .workflow-source .code-header a:hover { color:white; text-decoration:underline }
 .workflow-source .code-header a .ico { width:14px; height:14px }

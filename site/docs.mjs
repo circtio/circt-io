@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { cp, lstat, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { committed } from './stage.mjs';
 
 export const docsProject = web => resolve(web, '..', 'circt-docs');
 const publicFile = /\.(md|png|svg|webp|gif|jpe?g)$/i;
@@ -26,15 +27,11 @@ export async function stageDocs(project, pin, target, preview = false) {
     if (git('status', '--porcelain', '--untracked-files=all', '--', 'docs/public')) {
       throw new Error('Unpublished documentation changes. Use --docs-working-tree to preview them locally.');
     }
-    const entries = git('ls-tree', '-r', '-z', pin + ':docs/public').split('\0').filter(Boolean);
-    for (const entry of entries) {
-      const match = entry.match(/^100(?:644|755) blob ([\da-f]+)\t(.+)$/);
-      if (!match || !publicFile.test(match[2])) throw new Error('Invalid public documentation file ' + entry);
-      const [, blob, file] = match;
+    for (const { file, regular, read } of committed(project, pin, 'docs/public')) {
+      if (!regular || !publicFile.test(file)) throw new Error('Invalid public documentation file ' + file);
       const path = join(target, file);
       await mkdir(dirname(path), { recursive: true });
-      const data = execFileSync('git', ['cat-file', 'blob', blob], { cwd: project, maxBuffer: 32 * 1024 * 1024 });
-      await writeFile(path, data);
+      await writeFile(path, read());
     }
   }
   for (const path of ['index.md', 'reference/index.md', 'tools/coding-agents.md']) {

@@ -3,7 +3,7 @@ import './copy.js';
 const menu = document.querySelector('.hamburger');
 const nav = document.querySelector('#navigation');
 for (const link of nav.querySelectorAll('a')) {
-  if (link.pathname === '/blog/' && location.pathname.startsWith('/blog/')) link.setAttribute('aria-current', 'location');
+  if (link.pathname === '/books/' && location.pathname.startsWith('/books/')) link.setAttribute('aria-current', 'location');
 }
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const icon = (el, name) => el.querySelector('use').setAttribute('href', '/assets/icons.svg#' + name);

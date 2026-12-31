@@ -36,6 +36,6 @@ export function copier(control, source, feedback) {
 
 const root = document.querySelector('main') ?? document;
 for (const control of root.querySelectorAll('[data-copy-text]')) {
-  const source = control.closest('.install, .lab-command, .lab-source, .source-excerpt, [data-stage]')?.querySelector('code');
+  const source = control.closest('.install, .source-excerpt, [data-stage]')?.querySelector('code');
   if (source) copier(control, source);
 }
