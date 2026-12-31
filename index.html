@@ -1,197 +1,183 @@
-<section class="wrap hero" aria-labelledby="hero-title">
-  <div class="hero-copy">
-    <div class="popover-hint">
-      <div class="eyebrow"><span aria-hidden="true"></span> Open-source hardware toolkit</div>
-      <h1 id="hero-title">Hardware design<br>for developers<br><span>and agents</span></h1>
-      <p>Build hardware in Ruby. Test circuits like software, trace a CPU one clock at a time, and boot xv6 on RISC-V in your browser.</p>
-      <p class="origin">This is an independent project. It uses the compiler from <a href="https://circt.llvm.org/">LLVM CIRCT</a> to produce Verilog.</p>
-    </div>
-    <div class="actions">
-      <a class="btn primary" href="/docs/installation/getting-started">Quickstart {{icon:arrow}}</a>
-      <a class="btn light" href="/docs/tools/coding-agents">Agent instructions</a>
-    </div>
-    <div class="hero-note">
-      <button class="install" type="button" data-copy-text aria-label="Copy Ruby SDK install command"><code>gem install circt --pre</code>{{icon:copy}}<span aria-live="polite"></span></button>
-      <a href="/docs/installation/ruby-sdk">Ruby SDK {{icon:arrow}}</a>
+<section class="inner hero" aria-labelledby="hero-title">
+  <div class="hero-text">
+    <h1 id="hero-title">Hardware design<br> for developers<br> and agents</h1>
+    <p>CIRCT is an open-source framework for designing digital hardware in code. Test circuits in CI, simulate complete systems in the browser, and deploy designs to FPGAs.</p>
+    <div class="act">
+      <a class="btn" href="/docs/installation/getting-started">Quickstart {{icon:right}}</a>
+      <a class="plain subtle" href="/docs/tools/coding-agents">Agent instructions {{icon:out}}</a>
     </div>
   </div>
-  <figure class="hero-demo">
-    <circt-widget id="handheld" demo="gameboy" view="cutaway" loading="eager"></circt-widget>
-    <figcaption><a class="debug-link" href="#gameboy">Look inside this Game Boy</a><span class="divider">/</span> Built in Ruby <a aria-label="Game Boy Ruby source" href="https://github.com/circtio/circt-rb-examples/blob/main/gems/circt-gameboy/lib/circt/examples/gameboy/hdl/gameboy.rb">Source {{icon:diagonal}}</a></figcaption>
-    <noscript><a href="/books/game-boy/the-first-instructions-run/">Read how the Game Boy runs its first instructions</a></noscript>
+  <figure id="game">
+    <div class="hero-image dots">
+      <span class="plus" aria-hidden="true" style="top:0;left:0">+</span><span class="plus" aria-hidden="true" style="top:0;left:100%">+</span>
+      <span class="plus" aria-hidden="true" style="top:100%;left:0">+</span><span class="plus" aria-hidden="true" style="top:100%;left:100%">+</span>
+      <svg class="gb-cut" viewBox="0 0 1900 1759" role="img" aria-label="Exploded Game Boy displaying level one of Prince of Persia">
+        <image href="/assets/home/gb0.webp" width="1900" height="1759" fetchpriority="high"/>
+        <!-- LCD corners projected from the orthographic housing render. -->
+        <image id="hero-lcd" href="/assets/home/level-1.png" width="160" height="144"
+          transform="matrix(2.187804 .894993 -.383953 2.91642 291.844 504.347)" style="image-rendering:pixelated"/>
+      </svg>
+      <svg class="device-callout" viewBox="0 0 640 470" aria-hidden="true">
+        <path d="M90 62V91L146 150" stroke="#174ae7" stroke-width="1.6" fill="none"/>
+        <circle cx="146" cy="150" r="4.6" stroke="#174ae7" stroke-width="2" fill="#fff"/>
+        <text x="16" y="22" font-family="Geist Mono" fill="#415067" font-size="13" font-weight="500" letter-spacing=".55">LCD  /  160 × 144</text>
+        <path d="M16 35h36v18H16z" fill="#ddeda7"/><path d="M53 35h36v18H53z" fill="#99bc70"/>
+        <path d="M90 35h36v18H90z" fill="#486f53"/><path d="M127 35h36v18H127z" fill="#16302e"/>
+        <path d="M16 59v6m0-3h147m0-3v6" stroke="#6c798b" fill="none"/>
+        <g id="key-light" visibility="hidden" stroke="#fff" stroke-width="2">
+          <circle cx="157" cy="331" r="12.5" fill="#164ce9"/><path d="m155 326 5 5-5 5" fill="none"/>
+        </g>
+      </svg>
+      <a class="plain artlink" href="#system">Inspect signals {{icon:right}}</a>
+    </div>
+    <figcaption class="row game-under">
+      <div class="gname"><b>Game Boy</b><span class="soft"> / </span><span class="dim">Prince of Persia</span></div>
+      <button id="hero-right" class="btn light" title="Replay a recorded press of the Right button" disabled>
+        Press Right <kbd>{{icon:right}}</kbd>
+      </button>
+      <p class="dim">Level 1 · Frame <span id="hero-frame">801</span></p>
+      <a class="plain in-mobile" href="#system">Inspect signals {{icon:right}}</a>
+      <noscript><a href="/books/game-boy/the-first-instructions-run/">Read how the Game Boy runs its first instructions</a></noscript>
+    </figcaption>
   </figure>
 </section>
 
-<nav class="builds" aria-label="Systems built in Ruby">
-  <div class="wrap">
-    <p>Systems built in Ruby</p>
-    <a href="/books/cpu8/">{{icon:chip}} CPU8</a>
-    <a href="/books/mos-6502/">{{icon:dip}} MOS 6502</a>
-    <a href="/books/apple-ii/">{{icon:apple}} Apple II</a>
-    <a href="/books/game-boy/">{{icon:handheld}} Game Boy</a>
-    <a href="/books/risc-v-linux/">{{icon:board}} RISC-V <small>+ xv6</small></a>
-  </div>
-</nav>
+<div class="experiments" id="combined">
+  <section id="circuit" aria-labelledby="circuit-heading">
+    <div class="inner" id="examples">
+      <div class="adder-intro">
+        <h2 id="circuit-heading">Circuit simulation</h2>
+        <p>Set the inputs of an eight-bit adder. Each key controls one bit. The circuit computes the sum, carry and signed overflow together.</p>
+        <noscript><a href="/books/digital-logic/adding-two-bytes/">Read how an eight-bit adder computes the sum, carry and signed overflow.</a></noscript>
+      </div>
+      <div class="tab-row">
+        {{circuitTabs}}
+        <div class="circuit-actions">
+          <button id="adder-source" aria-haspopup="dialog" class="x-link">{{icon:code}} View source</button>
+          <button id="adder-test" title="Test the eight adder stages against every pair of input bytes">{{icon:run}} Run tests</button>
+        </div>
+      </div>
+      <div class="demo-stage">
+        <div class="demo-panel simulation-panel" id="circuit-view-simulation" role="tabpanel" aria-labelledby="circuit-tab-simulation" data-persistent>
+          <div id="bench">
+            <i class="metalbolt"></i><i class="metalbolt"></i><i class="metalbolt"></i><i class="metalbolt"></i>
+            <div class="adder-inset">
+              <div class="adder-meta">
+                <b>{{icon:circuit}}CIRCT</b> <span>8-bit adder</span><i></i>
+                <button id="adder-reset" title="Restore the initial inputs">{{icon:reset}} Reset</button>
+              </div>
+              <div class="adder-grid">
+                <div class="adder-keys">{{keys}}</div>
+                <div class="adder-digit">
+                  <div class="adder-screen">
+                    <div class="adder-unit"><span>SUM</span><span id="adder-hex">0x84</span></div>
+                    <div id="adder-digits">{{digits}}</div>
+                    <div class="adder-warnings">
+                      <span id="adder-carry">Carry</span><span id="adder-overflow" class="lit">Overflow</span>
+                    </div>
+                  </div>
+                  <div class="adder-print"><span>A + B</span><i></i><span>C<sub>IN</sub> = 0</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="demo-panel waveforms-panel" id="circuit-view-waveforms" role="tabpanel" aria-labelledby="circuit-tab-waveforms" hidden></div>
+        <div class="demo-panel schematic-panel" id="circuit-view-schematic" role="tabpanel" aria-labelledby="circuit-tab-schematic" hidden></div>
+      </div>
+      <div class="adder-under">
+        <div class="adder-presets">{{presets}}</div>
+        <span id="adder-answer" role="status"></span>
+      </div>
+      <p id="adder-explain" role="status"></p>
+      <dialog id="source" aria-labelledby="source-title">
+        <form method="dialog" class="dialog-head">
+          <h3 id="source-title">Ruby source</h3>
+          <button aria-label="Close source" autofocus>{{icon:close}}</button>
+        </form>
+        {{source}}
+      </dialog>
+    </div>
+  </section>
 
-<section id="architecture" class="work">
-  <div class="wrap">
-    <div class="section-bar"><div><p class="cap">01 / How it works</p><h2>From Ruby to Verilog</h2></div>
-      <a class="text-link" href="/docs/architecture/compilation-pipeline">How a design is compiled {{icon:arrow}}</a>
-    </div>
-    <div class="workflow">
-      <div class="workflow-text">
-        <div class="tabs" data-tabs="architecture" aria-label="Development workflow">
-          <a href="#design">Design</a><a href="#test">Test</a><a href="#inspect">Inspect</a><a href="#export">Export</a>
-        </div>
-        <div id="design" class="stage">
-          <h3>Define the circuit</h3>
-          <p>A half adder adds two bits. This Ruby class describes one gate for the sum and another for the carry. In the circuit, both gates work at the same time.</p>
-          <a href="/docs/basics/ruby-dsl-fundamentals" class="text-link">Ruby DSL basics {{icon:arrow}}</a>
-        </div>
-        <div id="test" class="stage" hidden>
-          <h3>Test all four input pairs</h3>
-          <p>Work out the right answer for each pair of inputs in plain Ruby. Then check that the circuit gives the same sum and carry.</p>
-          <a href="/docs/basics/testing-with-rspec" class="text-link">Test circuits with RSpec {{icon:arrow}}</a>
-        </div>
-        <div id="inspect" class="stage" hidden>
-          <h3>Look at the outputs</h3>
-          <p>Set both inputs to 1 and run the circuit. The answer is 2, which is 10 in binary, so the carry reads 1 and the sum reads 0. In larger circuits you can also record how a signal changes over time.</p>
-          <a href="/docs/tools/debugging" class="text-link">Debug a circuit {{icon:arrow}}</a>
-        </div>
-        <div id="export" class="stage" hidden>
-          <h3>Export it as Verilog</h3>
-          <p>Turn the tested circuit into a Verilog file that you can use on an FPGA or in another hardware project. The gem doesn't include the compiler, so <a href="/docs/installation/dev-environment">install it</a> before you run this step.</p>
-          <a href="/docs/synthesis/verilog-export" class="text-link">Export Verilog {{icon:arrow}}</a>
-        </div>
+  <section id="system" aria-labelledby="system-heading">
+    <div class="inner" id="showcase">
+      <div class="lab-intro">
+        <h2 id="system-heading">System simulation</h2>
+        <p>Replay a processor trace. Pause at a display update or a serial write to inspect the signals at that clock.</p>
       </div>
-      <div class="workflow-source">{{workflow-source}}</div>
+      <div class="board-tabs" role="tablist" aria-label="Select system">{{machines}}</div>
+      <div class="lab instrument" id="system-console" role="tabpanel" aria-labelledby="board-cpu8">
+        <div class="lab-top">
+          {{systemTabs}}
+          <a class="open-lab" href="/simulator/?runner=cpu&amp;demo=mandelbrot">Open full simulator {{icon:out}}</a>
+        </div>
+        <div class="lab-controls" inert>
+          <div class="lab-buttons">
+            <button id="play-recording" class="tool-primary" data-act="play">{{icon:run}} Replay</button>
+            <button data-act="prev" aria-label="Previous cell" class="tool-square">{{icon:prev}}</button>
+            <button data-act="next" aria-label="Next cell">{{icon:step}} <span>Step cell</span></button>
+            <button data-act="reset" aria-label="Reset capture" class="tool-square tool-faint">{{icon:reset}}</button>
+          </div>
+          <div class="lab-meta"><span class="lab-status">Paused</span><strong class="lab-clock"></strong></div>
+          <button data-act="csv" class="save-window" aria-label="Save CSV" title="Save the signal window as CSV">{{icon:save}}<span>Save CSV</span></button>
+        </div>
+        <div class="lab-panels">
+          <div class="demo-panel simulation-panel" role="tabpanel" id="system-view-simulation" aria-labelledby="system-tab-simulation"></div>
+          <div class="demo-panel waveforms-panel" role="tabpanel" id="system-view-waveforms" aria-labelledby="system-tab-waveforms" hidden></div>
+          <div class="demo-panel schematic-panel" role="tabpanel" id="system-view-schematic" aria-labelledby="system-tab-schematic" hidden></div>
+          <div class="loading" role="status" hidden></div>
+        </div>
+        <div class="lab-transport" inert>
+          <label for="event-position" class="range-label">Cell</label>
+          <input class="x-track" id="event-position" min="0" type="range" step="1" aria-label="Select recorded output">
+          <select id="checkpoint" aria-label="Load checkpoint"></select>
+        </div>
+        <div class="lab-foot"><span id="capture-kind">CPU8 / Mandelbrot</span><span id="capture-note">Recorded output</span></div>
+      </div>
+      <div class="lab-nav">
+        <a class="read-system" href="/books/cpu8/">{{icon:book}} Read the CPU8 book {{icon:right}}</a>
+        <a class="x-link" href="/docs/showcase/">All systems {{icon:right}}</a>
+      </div>
+      <noscript><div class="direct-links">The interactive simulator requires JavaScript.{{systemLinks}}</div></noscript>
     </div>
-    <div class="frontends">
-      <div><h3>Other languages</h3><p>Today you write circuits in Ruby. JavaScript, Python and Rust are planned. You will be able to switch languages and keep the same compiler and simulator.</p></div>
-      <div class="languages"><a href="/docs/installation/ruby-sdk">{{icon:ruby}} Ruby <small>Available now</small></a>
-        <span>JavaScript <small>Coming soon</small></span><span>Python <small>Coming soon</small></span><span>Rust <small>Coming soon</small></span></div>
-    </div>
-  </div>
-</section>
+  </section>
 
-<section class="lab" id="examples" aria-labelledby="example-title">
-  <div class="wrap">
-    <div class="section-bar">
-      <div><p class="cap">02 / Examples</p><h2 id="example-title">Try a circuit</h2></div>
-      <div class="tabs" data-tabs="examples" aria-label="Example">
-        <a href="#gates">Logic gates</a><a href="#counter">Counter</a><a href="#adder">Adder</a>
-        <a href="#alu">ALU</a><a href="#cpu">CPU8</a>
+  <section class="book-library" id="books" aria-labelledby="book-heading">
+    <div class="inner" id="articles">
+      <div class="book-top">
+        <span class="x-tag">Hardware design &nbsp; / &nbsp; Six volumes</span>
+        <a class="x-link" href="/books/">All books {{icon:right}}</a>
       </div>
-    </div>
-    <div class="experiment" id="gates" data-panel="examples">
-      <div class="guide">
-        <h3>See how logic gates work</h3>
-        <p>You don't need to know any hardware for this one. A gate looks at its inputs and turns its output on or off. XOR is on because only one of its inputs is on. Choose <strong>B</strong> to turn on the other input, and XOR turns off. Then choose <strong>OR</strong>, which stays on.</p>
-        <div class="source">
-          <div class="source-head"><span>gates.rb</span><a href="https://github.com/circtio/circt-web/blob/main/widgets/rtl/gates.rb">View source {{icon:diagonal}}</a></div>
-          <pre><code>{{gates-source}}</code></pre>
+      <div class="book-bound">
+        <div class="book-title">
+          <h2 id="book-heading">Engineering books</h2>
+          <p>Each book follows a program through a working hardware design. Select a volume to read the first chapter or step through a program.</p>
+          <noscript><div class="direct-links">{{bookLinks}}</div></noscript>
         </div>
-        <a href="/books/digital-logic/more-gates/" class="text-link">Read how gates make decisions {{icon:arrow}}</a>
-      </div>
-      <circt-widget view="inspect" demo="gates" id="truth"></circt-widget>
-    </div>
-    <div class="experiment" id="counter" data-panel="examples" hidden>
-      <div class="guide">
-        <h3>Watch a counter start over</h3>
-        <p>The counter adds one on every tick of its clock. It has four bits, so it can only count to 15. <button data-target="clock" data-action="step">Step</button> it once, or <button data-target="clock" data-until="count" data-value="0">run until it starts over</button>. Then compare clocks 15 and 16 in the waveform. All four bits go from 1 to 0.</p>
-        <div class="source">
-          <div class="source-head"><span>counter.rb</span><a href="https://github.com/circtio/circt-web/blob/main/widgets/rtl/counter.rb">View source {{icon:diagonal}}</a></div>
-          <pre><code>{{counter-source}}</code></pre>
+        <div class="book-shelf" role="group" aria-label="Choose an engineering book">{{spines}}</div>
+        <div class="book-info">
+          <div class="book-info-h">
+            <span class="x-tag" id="book-volume-number">{{volume}}</span>
+            <div class="book-nav">
+              <button id="book-previous" aria-label="Previous book">{{icon:prev}}</button>
+              <button id="book-next" aria-label="Next book">{{icon:next}}</button>
+            </div>
+          </div>
+          <div id="book-choice" aria-live="polite">{{choices}}</div>
         </div>
-        <a href="/books/digital-logic/boxes-full-of-instructions/#keeping-your-place" class="text-link">Read how a processor keeps its place {{icon:arrow}}</a>
       </div>
-      <circt-widget view="inspect" demo="counter" id="clock"></circt-widget>
-    </div>
-    <div class="experiment" id="adder" data-panel="examples" hidden>
-      <div class="guide">
-        <h3>Add with a carry</h3>
-        <p>When you add by hand, you carry a 1 to the next column. This circuit does the same for one column of bits. It starts with 1 + 0 and a carry of 1, so the sum is 0 and it carries 1. Turn on <strong>B</strong> to make 3, and both outputs are on. Choose any gate to see what it adds.</p>
-        <div class="source">
-          <div class="source-head"><span>adder.rb</span><a href="https://github.com/circtio/circt-web/blob/main/widgets/rtl/adder.rb">View source {{icon:diagonal}}</a></div>
-          <pre><code>{{adder-source}}</code></pre>
+      <div id="reading" hidden>
+        <div class="dialog-head">
+          <h3 tabindex="-1" id="program-title">Program trace</h3>
+          <button id="close-reading" aria-label="Close program trace">{{icon:close}}</button>
         </div>
-        <a href="/books/digital-logic/adding-two-bytes/" class="text-link">Read how eight of these add two bytes {{icon:arrow}}</a>
+        <div id="program"></div>
       </div>
-      <circt-widget view="inspect" demo="adder" id="one-bit"></circt-widget>
     </div>
-    <div class="experiment" id="alu" data-panel="examples" hidden>
-      <div class="guide"><h3>When a sum doesn't fit</h3>
-        <p>This is the part of a processor that does arithmetic, one byte at a time. A byte holds −128 to 127, or 0 to 255 without negative numbers.</p>
-        <p>Add 1 to <button data-target="byte-math" data-control="a" data-value="127">127</button> and you get −128, so <strong>Overflow</strong> turns on. Add 1 to <button data-target="byte-math" data-control="a" data-value="255">255</button> and you get 0, so <strong>Carry</strong> turns on.</p>
-        <a href="/books/digital-logic/taking-away/#flags" class="text-link">Read what carry and overflow are for {{icon:arrow}}</a>
-      </div>
-      <circt-widget view="inspect" demo="alu" probe="overflow" id="byte-math"></circt-widget>
-    </div>
-    <div class="experiment" id="cpu" data-panel="examples" hidden>
-      <div class="guide">
-        <h3>Watch a processor save a number</h3>
-        <p>This small processor adds 5 and 3. It starts paused as it saves the 5 in memory. <button data-target="program" data-until="mem_addr" data-value="15">Run until it saves the answer</button>, and an 8 is on its way to address $0F. The <code>mem_write_en</code> wire is on whenever the processor saves a number.</p>
-        <p>Now change the numbers to <button data-target="program" data-control="lhs" data-value="253">253</button> and <button data-target="program" data-control="rhs" data-value="3">3</button> and run it again. The answer is 0, because 256 doesn't fit in a byte.</p>
-        <a class="text-link" href="/books/cpu8/the-first-processor/">Read how to build this processor {{icon:arrow}}</a>
-      </div>
-      <circt-widget view="inspect" demo="cpu" probe="mem_write_en" data-start-clock="7" id="program"></circt-widget>
-    </div>
-  </div>
-</section>
-
-<section class="wrap systems" id="showcase" aria-labelledby="systems-title">
-  <div class="section-bar">
-    <div><p class="cap">03 / Systems</p><h2 id="systems-title">Look inside a real computer</h2></div>
-    <div class="tabs" data-tabs="showcase" aria-label="System">
-      <a href="#riscv">RISC-V</a><a href="#gameboy">Game Boy</a><a href="#apple2">Apple II</a><a href="#mos6502">6502</a>
-    </div>
-  </div>
-  <div class="experiment" id="riscv" data-panel="showcase">
-    <div class="guide">
-      <h3>See a processor make a decision</h3>
-      <p>Is −1 less than 1? That depends on how the processor reads the bits. As a <button data-target="branch" data-control="example" data-value="0">signed</button> number they mean −1. As an <button data-target="branch" data-control="example" data-value="1">unsigned</button> number they mean 4,294,967,295.</p>
-      <p>Choose one to run the program. The processor prints Y if the answer is yes and N if it's no. Open <strong>Trace</strong> and look at clock 3 to see the decision: <code>branch_taken</code> is 1 for yes and 0 for no.</p>
-      <a class="text-link" href="/books/risc-v-linux/somebody-elses-kernel/">Read how to boot xv6, a small Unix {{icon:arrow}}</a>
-      <a class="sim-open" href="/simulator/?runner=riscv">Open RISC-V in the simulator {{icon:diagonal}}</a>
-    </div>
-    <circt-widget view="inspect" demo="riscv" probe="pc_next" id="branch"></circt-widget>
-  </div>
-  <div class="experiment" id="gameboy" data-panel="showcase" hidden>
-    <div class="guide">
-      <h3>Play on a Game Boy built in Ruby</h3>
-      <p>The processor, buttons and screen are all circuits written in Ruby. Press <button data-target="console" data-action="run">Play</button> and use the pad, or select the screen and use the arrow keys, <kbd>Z</kbd> and <kbd>X</kbd>.</p>
-      <p>To look closer, press <strong>Pause</strong>. <strong>Frame</strong> moves on by one picture, and <strong>+1 dot</strong> by one tick of the screen's clock.</p>
-      <a class="text-link" href="/books/game-boy/eight-buttons-six-wires/">Read how the buttons work {{icon:arrow}}</a>
-      <a class="sim-open" href="/simulator/?runner=gameboy">Open Game Boy in the simulator {{icon:diagonal}}</a>
-    </div>
-    <circt-widget view="inspect" demo="gameboy" probe="joystick" probes="debug_pc,debug_ir,joystick,lcd_on,lcd_data_gb" id="console"></circt-widget>
-  </div>
-  <div class="experiment" id="apple2" data-panel="showcase" hidden>
-    <div class="guide">
-      <h3>See how the Apple II stores text</h3>
-      <p>The Apple II keeps its screen in memory, one byte for each character. The processor has just reached the end of line 1. Press <strong>Step</strong> to write the next byte, and it appears on line 9. You can also choose a place on the screen and another character.</p>
-      <a class="text-link" href="/books/apple-ii/forty-letters-twenty-four-lines/">Read how text gets to the screen {{icon:arrow}}</a>
-      <a class="sim-open" href="/simulator/?runner=apple2">Open Apple II in the simulator {{icon:diagonal}}</a>
-    </div>
-    <circt-widget view="inspect" demo="apple2" id="screen"></circt-widget>
-  </div>
-  <div class="experiment" id="mos6502" data-panel="showcase" hidden>
-    <div class="guide">
-      <h3>See a famous 6502 bug</h3>
-      <p>The 6502 can jump to an address that is stored in memory as two bytes. If the first byte is at <button data-target="jump" data-control="example" data-value="254">$12FE</button>, it finds the second one at $12FF. If the first byte is at <button data-target="jump" data-control="example" data-value="255">$12FF</button>, the second should be at $1300, but the original chip goes back to $1200. Choose either address to run the program, then open <strong>Trace</strong> to see what it read.</p>
-      <a class="text-link" href="/books/mos-6502/pointers-and-a-famous-mistake/">Read how 6502 jumps work {{icon:arrow}}</a>
-      <a class="sim-open" href="/simulator/?runner=mos6502">Open the 6502 in the simulator {{icon:diagonal}}</a>
-    </div>
-    <circt-widget view="inspect" demo="mos6502" id="jump"></circt-widget>
-  </div>
-</section>
-
-<section class="reading" aria-labelledby="articles">
-  <div class="wrap">
-    <div class="section-bar">
-      <div><p class="cap">04 / Books</p><h2 id="articles">From a single gate to Linux</h2></div>
-      <a class="text-link" href="/books/">All {{chapter-count}} chapters {{icon:arrow}}</a>
-    </div>
-    <div class="story-grid">{{books}}</div>
-  </div>
-</section>
+  </section>
+</div>
+<dialog id="example" aria-label="Circuit inspector">
+  <form method="dialog" class="dialog-head"><h2 id="counter"></h2><button aria-label="Close inspector" autofocus>{{icon:close}}</button></form>
+</dialog>
+<div id="notice" role="status"></div>

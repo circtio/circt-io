@@ -2,11 +2,11 @@ import { execFileSync } from 'node:child_process';
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { halfAdder, workflow } from './workflow.mjs';
-import { highlight } from './highlight.mjs';
-import { bookCard, bookPage, booksIndex, chapterPage } from './book-pages.mjs';
-import { bookURL, booksDate, booksRevision, chapters, pageURL, readBooks, text } from './books.mjs';
-import { escape, icon } from './source.mjs';
+import { halfAdder } from './workflow.mjs';
+import { homepage } from './home.mjs';
+import { bookPage, booksIndex, chapterPage } from './book-pages.mjs';
+import { bookURL, booksDate, booksRevision, pageURL, readBooks, text } from './books.mjs';
+import { escape } from './source.mjs';
 import { buildDocs } from './docs.mjs';
 import { indexBooks } from './search.mjs';
 import { renderCards } from './cards.mjs';
@@ -47,7 +47,13 @@ function pinSources(html) {
 const wrapper = securePage(await read('site/template.html'));
 const page = (page, path, title, description, content, extras = '', card = 'site') => {
   if (page === 'article' || page === 'blog') extras += '<script type="module" src="/assets/books.js"></script>';
-  const values = { title: escape(title), description: escape(description), path, page, content: pinSources(content), extras,
+  const home = page === 'home';
+  const styles = home ? ['home/home', 'home/adder', 'home/signals', 'home/systems', 'home/books'] : ['site', 'journal'];
+  const values = {
+    stylesheets: styles.map(name => `<link rel="stylesheet" href="/assets/${name}.css">`).join('\n  '),
+    entry: home ? 'home/home' : 'site',
+    firstLink: home ? '<a href="#system">Systems</a>' : '<a href="/#examples">Examples</a>',
+    title: escape(title), description: escape(description), path, page, content: pinSources(content), extras,
     card, type: page === 'article' ? 'article' : 'website' };
   return write(path.endsWith('.html') ? path : path + 'index.html', wrapper.replace(/{{(\w+)}}/g, (_, name) => values[name]));
 };
@@ -105,32 +111,13 @@ for (const [from, destination] of Object.entries(JSON.parse(await read('site/red
   await redirect(from, destination, 'Reference moved', 'Open the example in the CIRCT documentation');
 }
 
-async function rubySource(name) {
-  const ruby = await read(fromWeb('widgets/rtl/' + name + '.rb'));
-  const block = ruby.match(/^  (?:behavior|sequential)[\s\S]*?^  end$/m);
-  if (!block) throw new Error('Missing ' + name + ' model body');
-  return escape(block[0].replace(/^  /gm, ''))
-    .replace(/\b(behavior|sequential|do|end)\b/g, '<b>$1</b>')
-    .replace(/^  (\w+)_out( .+)$/gm, (_, gate, rhs) =>
-      `<button data-target="truth" data-control="gate" data-value="${gate}" aria-pressed="false">  <span>${gate}_out</span>${rhs}</button>`);
-}
 await write('labs/half_adder.rb', halfAdder);
 for (const file of ['half_adder.rb', 'check.rb']) {
   await write('labs/agent/' + file, await read('labs/agent/' + file));
 }
-const content = (await read('index.html'))
-  .replace(/{{icon:(\w+)}}/g, (_, name) => icon(name))
-  .replace('{{books}}', () => books.map(bookCard).join(''))
-  .replace('{{chapter-count}}', String(books.reduce((n, book) => n + chapters(book).length, 0)))
-  .replace('{{workflow-source}}', () => Object.entries(workflow).map(([id,ruby],i) =>
-    `<section data-stage="${id}"${i === 0 ? '' : ' hidden'}><div class="code-header"><a href="/labs/half_adder.rb" download title="Download all four steps" aria-label="Download complete half_adder.rb">half_adder.rb ${icon('down')}</a>
-      <button type="button" data-copy-text>${icon('copy')}<span>Copy</span></button></div>
-      ${highlight(ruby, id + ' example')}</section>`).join(''))
-  .replace('{{adder-source}}', await rubySource('adder'))
-  .replace('{{gates-source}}', await rubySource('gates'))
-  .replace('{{counter-source}}', await rubySource('counter'));
+const content = await homepage(await read('index.html'), books, web);
 await page('home', '/', 'CIRCT — Hardware design for developers and agents',
-  'Build hardware in Ruby. Test circuits like software, trace a CPU one clock at a time, and boot xv6 on RISC-V in your browser.', content);
+  'Design digital hardware in code. Test circuits in CI, simulate complete systems in the browser, and deploy designs to FPGAs.', content);
 
 await page('blog', '/books/', 'Digital logic design with circt · Books',
   'Six books that begin with a single gate and end with a computer that runs Linux. Free to read, with labs you can run in Ruby.', booksIndex(books), '', 'books');

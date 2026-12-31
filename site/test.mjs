@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from './serve.mjs';
+import { checkHomepage } from './test-home.mjs';
 import { bookURL, pageURL, readBooks, text } from './books.mjs';
 import { checkGuideRedirects, checkLinks } from './test-links.mjs';
 import { testSearch } from './test-search.mjs';
@@ -79,133 +80,7 @@ async function fits(page) {
 
 async function home() {
   const page = await open('/');
-  const instrument = page.frameLocator('#handheld iframe');
-  await instrument.locator('canvas').waitFor();
-  await pin(instrument, 'frame', '801');
-  await screenshot(page, 'desktop');
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
-  await page.getByRole('button', { name: 'Copy Ruby SDK install command' }).click();
-  await page.locator('.install span').getByText('Copied', { exact: true }).waitFor();
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'gem install circt --pre');
-  await instrument.locator('[data-action=step]').press('Enter');
-  await pin(instrument, 'frame', '802');
-  await instrument.locator('[data-action=layers]').click();
-  await instrument.locator('[data-assembled]').waitFor();
-  await instrument.locator('[data-action=reset]').click();
-  await pin(instrument, 'frame', '801');
-  for (const stage of ['test','inspect','export','design']) {
-    await page.locator('#tab-' + stage).click();
-    await page.locator('[data-stage=' + stage + '] pre').waitFor();
-  }
-  await page.locator('[data-stage=design] [data-copy-text]').click();
-  await page.locator('[data-stage=design]').getByText('Copied', { exact: true }).waitFor();
-  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /class HalfAdder/);
-  await page.getByRole('heading', { name: 'Hardware design for developers and agents', exact: true }).waitFor();
-  assert.deepEqual(await page.locator('.section-bar .cap').allTextContents(), [
-    '01 / How it works', '02 / Examples', '03 / Systems', '04 / Books'
-  ]);
-  assert.equal(await page.locator('#embed, [data-embed-config], a[href="/#embed"]').count(), 0);
-  assert.equal(await page.getByRole('link', { name: 'Embedding', exact: true }).getAttribute('href'), '/docs/tools/embedding');
-  await page.locator('#tab-adder').click();
-  const adder = await ready(page, 'adder');
-  await pin(adder, 'sum', '0');
-  await fits(page);
-  const probe = adder.locator('button[data-output="sum"]');
-  await probe.press('Enter');
-  await adder.locator('[data-gate=xor][data-probe=output]').waitFor();
-  await adder.locator('.readout').filter({ hasText: '1 XOR 1 = 0' }).waitFor();
-  await adder.locator('button[data-pin=b]').click();
-  await adder.locator('.readout').filter({ hasText: '0 XOR 1 = 1' }).waitFor();
-  await pin(adder, 'sum', '1');
-  await screenshot(page, 'probe');
-  await probe.click();
-
-  await page.locator('#tab-gates').click();
-  const gates = await ready(page, 'gates');
-  await page.locator('[data-value=xor][aria-pressed=true]').waitFor();
-  const pickGate = gates.getByLabel('Probe signal');
-  await pickGate.selectOption('nor_out');
-  await page.locator('[data-value=nor][aria-pressed=true][data-level="0"]').waitFor();
-  await pickGate.selectOption('xor_out');
-  await gates.locator('.waves [data-signal=xor_out] [data-tick="3"]').click();
-  await page.locator('[data-value=xor][aria-pressed=true][data-level="0"]').waitFor();
-  await pickGate.selectOption('a');
-  assert.equal(await page.locator('[data-value=xor]').getAttribute('aria-pressed'), 'true');
-  await gates.getByRole('button', { name: 'Live', exact: true }).click();
-  await page.locator('[data-value=xor][aria-pressed=true][data-level="1"]').waitFor();
-  await gates.locator('button[data-pin=b]').click();
-  await page.locator('[data-value=xor][data-level="0"]').waitFor();
-  await page.locator('[data-value=or]').click();
-  await pin(gates, 'or_out', '1');
-  await gates.locator('[data-gate-choice=and]').click();
-  await page.locator('[data-value=and][aria-pressed=true][data-level="1"]').waitFor();
-  if (process.env.CIRCT_SCREENSHOTS) {
-    await page.locator('#examples').evaluate(el => el.scrollIntoView({ block: 'start' }));
-    await screenshot(page, 'gates');
-  }
-
-  await page.locator('#tab-gates').press('ArrowRight');
-  const counter = await ready(page, 'counter');
-  await pin(counter, 'count', '9');
-  await page.locator('#counter [data-action=step]').click();
-  await pin(counter, 'count', '10');
-  await counter.getByRole('slider').press('ArrowLeft');
-  await pin(counter, 'count', '9');
-  await page.locator('#counter [data-until=count]').click();
-  await counter.getByText('Live · clock 16', { exact:true }).waitFor();
-  await pin(counter, 'count', '0');
-  await page.locator('#tab-cpu').click();
-  const cpu = await ready(page, 'cpu');
-  await cpu.getByText('Live · clock 7', { exact:true }).waitFor();
-  const graph = cpu.getByRole('region', { name: 'Schematic' });
-  assert.equal(await graph.locator('[data-probe=active]').getAttribute('data-signal'), 'mem_write_en');
-  assert.equal(await graph.locator('[data-signal=mem_write_en]').getAttribute('data-level'), '1');
-  assert.equal(await cpu.locator('.waves [data-probe=active] [data-tick]').count(), 8);
-  await checkSplitView(cpu);
-  await page.locator('#cpu [data-until=mem_addr]').click();
-  await cpu.getByText('Live · clock 18', { exact:true }).waitFor();
-  assert.equal(await cpu.locator('.inspect-value output').innerText(), '0x000F');
-  await graph.locator('[data-signal=mem_write_en]').click();
-  const write = cpu.locator('.waves [data-signal=mem_write_en][data-probe=active]');
-  await write.locator('[data-tick="17"]').click();
-  assert.equal(await graph.getAttribute('data-tick'), '17');
-  assert.equal(await graph.locator('[data-signal=mem_write_en]').getAttribute('data-level'), '0');
-  await write.locator('[data-tick="18"]').click();
-  assert.equal(await graph.locator('[data-signal=mem_write_en]').getAttribute('data-level'), '1');
-  await page.locator('#cpu [data-control=lhs]').click();
-  await cpu.getByText('#$FD', { exact: true }).waitFor();
-  assert.equal(await cpu.getByLabel('First byte').inputValue(), '253');
-  for (let i = 0; i < 6; i++) await cpu.locator('[data-action=step]').click();
-  await pin(cpu, 'result', '0');
-  await page.goBack();
-  await page.locator('#tab-counter[aria-selected=true]').waitFor();
-
-  await page.locator('#tab-gameboy').click();
-  const game = await ready(page, 'gameboy');
-  const frame = Number(await game.locator('[data-pin=frame]').innerText());
-  await page.locator('#gameboy [data-action=run]').click();
-  await game.locator('[data-action=run]').filter({ hasText: 'Pause' }).waitFor();
-  await game.locator('[data-pin=frame]').and(game.getByText(String(frame), { exact: true })).waitFor({ state: 'hidden' });
-  await game.locator('[data-action=run]').click();
-  assert.ok(Number(await game.locator('[data-pin=frame]').innerText()) > frame);
-
-  await page.locator('#tab-apple2').click();
-  const apple = await ready(page, 'apple2');
-  await apple.locator('[data-action=step]').click();
-  await pin(apple, 'addr', '$0428');
-  await page.locator('#tab-mos6502').click();
-  const jump = await ready(page, 'mos6502');
-  await page.locator('#mos6502 [data-value="254"]').click();
-  await pin(jump, 'pc', '$5634');
-  await page.locator('#mos6502 [data-value="255"]').click();
-  await pin(jump, 'pc', '$7856');
-  await page.locator('#tab-riscv').click();
-  const branch = await ready(page, 'riscv');
-  await page.locator('#riscv [data-value="1"]').click();
-  await pin(branch, 'uart', 'N');
-  await page.locator('#riscv [data-value="0"]').click();
-  await pin(branch, 'uart', 'Y');
-
+  await checkHomepage(page, books, screenshot);
   await page.getByRole('link', { name: 'Agent instructions', exact: true }).click();
   await page.waitForURL(base + '/docs/tools/coding-agents');
   await page.getByRole('heading', { name: 'Agent instructions', level: 1 }).waitFor();
@@ -288,13 +163,22 @@ async function external(snippet) {
 
 async function navigation() {
   const phone = await open('/', 390, 860);
-  await phone.frameLocator('#handheld iframe').locator('.pcb').waitFor();
+  await phone.locator('#hero-lcd').waitFor();
   await fits(phone);
   await screenshot(phone, 'mobile');
+  await phone.locator('#circuit [data-digit="7"]').tap();
+  await phone.locator('#circuit .pin-name[aria-pressed=true]').filter({ hasText: 'Sum[7]' }).waitFor();
+  await fits(phone);
+  await phone.locator('#system-tab-waveforms').tap();
+  await phone.locator('#board-game-boy').tap();
+  await phone.locator('#system .pin-name').filter({ hasText: 'lcd_data_gb' }).tap();
+  await phone.locator('#system-tab-schematic').tap();
+  await phone.locator('#system .probe-art [data-pick="2"][aria-pressed=true]').waitFor();
+  await fits(phone);
   const menu = phone.locator('.hamburger');
   await menu.press('Enter');
   await phone.keyboard.press('Tab');
-  assert.equal(await phone.evaluate(() => document.activeElement.getAttribute('href')), '/#examples');
+  assert.equal(await phone.evaluate(() => document.activeElement.getAttribute('href')), '#system');
   await phone.keyboard.press('Escape');
   assert.equal(await menu.getAttribute('aria-expanded'), 'false');
   assert.ok(await menu.evaluate(el => el === document.activeElement));
@@ -316,8 +200,9 @@ async function navigation() {
   }
   await phone.close();
   const page = await open('/#counter', 320, 565);
-  await page.locator('#tab-counter[aria-selected=true]').waitFor();
-  await page.locator('#counter [data-action=step]').tap();
+  await page.locator('#example[open]').waitFor();
+  const counter = await ready(page,'counter');
+  await counter.locator('[data-action=step]').tap();
   await pin(widget(page, 'counter'), 'count', '10');
   await fits(page);
   await page.close();
@@ -694,7 +579,7 @@ try {
   }
   await checkGuideRedirects(browser, base);
   await home();
-  console.log('Cutaway, workflow, live circuits, tabs and clipboard passed.');
+  console.log('Homepage adder, recorded outputs, signal probes, CSV exports and six program traces passed.');
   await external(await copiedEmbed());
   console.log('All twelve widgets responded to commands from a second origin.');
   await navigation();

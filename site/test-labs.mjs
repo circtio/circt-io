@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { halfAdder, workflow } from './workflow.mjs';
+import { add8 } from '../assets/home/adder.js';
 
 // Exercise the downloaded files with either the pinned checkout or a
 // separate installation of the SDK and example gems. The latter must not
@@ -51,4 +52,32 @@ if (process.argv.includes('--compiled')) {
     assert.match(rtl, /assign carry\s*=\s*a\s*&\s*b/);
     console.log('Half adder passed its Ruby truth table and exported both outputs.');
   } finally { await rm(cwd, { recursive: true, force: true }); }
+}
+
+// The homepage wires up eight one-bit stages. Check the displayed outputs
+// for every pair of inputs against the pinned, parameterized Ruby design.
+if (!installed) {
+  const results = execFileSync('ruby', [...ruby, '-'], { ...options, encoding: null, input: `require 'circt/components'
+adder = CIRCT::HDL::RippleCarryAdder.new('homepage', width: 8)
+adder.set_input(:cin, 0)
+output = []
+256.times do |a|
+  adder.set_input(:a, a)
+  256.times do |b|
+    adder.set_input(:b, b)
+    adder.propagate
+    output << adder.get_output(:sum) << adder.get_output(:cout) << adder.get_output(:overflow)
+  end
+end
+STDOUT.binmode.write(output.pack('C*'))
+` });
+  assert.equal(results.length, 3 * 65536);
+  for (let a = 0; a < 256; a++) {
+    for (let b = 0; b < 256; b++) {
+      const { total, carry, overflow } = add8(a, b);
+      const i = (256 * a + b) * 3;
+      assert.deepEqual([total, carry, overflow], [...results.subarray(i, i + 3)], 'Adder inputs ' + a + ', ' + b);
+    }
+  }
+  console.log('Homepage sum, carry and signed overflow match circt-rb for all 65,536 inputs.');
 }
