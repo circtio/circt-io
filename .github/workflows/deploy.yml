@@ -54,6 +54,7 @@ jobs:
       - name: Install the browser dependencies
         working-directory: .vendor/circt-workspace/packages/circt-web
         run: bun install --frozen-lockfile
+      - uses: ./.vendor/circt-workspace/.github/actions/setup-slang
       - name: Install the workspace compiler
         working-directory: .vendor/circt-workspace
         run: |
@@ -68,7 +69,7 @@ jobs:
           ref: 8a318c8b9a41a21936328f0fdff3498d46b7b518
           path: .vendor/emsdk
           persist-credentials: false
-      - name: Build the Ruby editor and terminal runtime
+      - name: Build the Ruby terminal runtime
         working-directory: .vendor/circt-workspace
         run: |
           ../emsdk/emsdk install 3.1.74
@@ -88,7 +89,7 @@ jobs:
           RHDL_REQUIRE_CHROMIUM=1 RHDL_TEST_DIST_ONLY=1 bun test \
             test/integration/simulator_workspace.test.ts test/integration/schematic_probe.test.ts \
             test/integration/terminal_mirb.test.ts test/integration/editor_tab.test.ts \
-            test/integration/editor_half_adder.test.ts test/integration/editor_verification_panel.test.ts
+            test/integration/editor_program.test.ts
       - name: Install documentation renderer
         working-directory: quartz
         run: npm ci

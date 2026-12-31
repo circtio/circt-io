@@ -36,7 +36,7 @@
   "/docs/showcase/": ["handwritten-ruby-designs", "imported-reference-designs"],
   "/docs/showcase/risc-v-rv32i": ["signed-and-unsigned-branches", "follow-a-byte-through-the-polling-loop", "a-pipeline-has-different-hazards", "follow-a-virtual-store-to-the-uart", "boot-a-guest"],
   "/docs/showcase/sparc64": ["check-the-workload-before-building-the-machine", "import-w1", "interpret-the-mailbox"],
-  "/docs/simulation/browser-simulation": ["runner-controls-and-settings", "supported-runners-and-engines", "breakpoints-and-signal-traces", "trace-a-6502-store-and-instruction-fetch", "stop-the-game-boy-after-one-dot", "schematic-navigation", "memory-dumps-and-checkpoints", "run-the-simulator-locally", "run-a-ruby-regression-in-the-editor"],
+  "/docs/simulation/browser-simulation": ["runner-controls-and-settings", "supported-runners-and-engines", "breakpoints-and-signal-traces", "trace-a-6502-store-and-instruction-fetch", "stop-the-game-boy-after-one-dot", "schematic-navigation", "memory-dumps-and-checkpoints", "run-the-simulator-locally", "run-a-ruby-regression-in-the-editor", "follow-a-program-and-stop-at-a-line", "run-ruby-in-terminal"],
   "/docs/simulation/gate-level-simulation": ["pack-full-adder-vectors-into-bit-masks", "check-clocked-state-against-rtl"],
   "/docs/simulation/": [],
   "/docs/simulation/performance-tuning": ["measure-a-repeatable-workload", "identify-simulation-bottlenecks"],

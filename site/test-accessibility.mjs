@@ -122,18 +122,11 @@ async function checkSimulator(page) {
       }
       await scan(page, path + '#' + id, theme);
     }
+    await page.getByRole('button', { name: 'Show Terminal' }).click();
+    await page.locator('#terminalOutput canvas').waitFor();
+    await scan(page, path + '#terminalPanel', theme);
+    await page.getByRole('button', { name: 'Hide Terminal' }).click();
   }
-  const exercise = path + '?example=half-adder';
-  await page.goto(base + exercise);
-  const status = page.locator('#editorVerification [data-summary]');
-  await status.getByText('3 of 4 passed', { exact: true }).waitFor({ timeout: 60000 });
-  await page.addScriptTag({ path: axe });
-  await scan(page, exercise + '#failed');
-  const source = page.locator('#exerciseSource');
-  await source.fill((await source.inputValue()).replace('a | b', 'a ^ b'));
-  await page.locator('#exerciseRun').click();
-  await status.getByText('4 of 4 passed', { exact: true }).waitFor({ timeout: 30000 });
-  await scan(page, exercise + '#passed');
 }
 
 try {

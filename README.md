@@ -30,9 +30,10 @@ static `_site/` directory with no server-side runtime.
 
 ## Reproduce the Pages build
 
-Use Node 22 or newer, npm, Ruby 3.3 with Bundler, Git with symlink support
-and Bun 1.4.5. The [workspace](https://github.com/circtio/circt-workspace)
-documents native build prerequisites. From this repository, create a
+Use Node 22 or newer, npm, Ruby 3.3 with Bundler, Python 3.12, Git with
+symlink support and Bun 1.4.5. The
+[workspace](https://github.com/circtio/circt-workspace) documents native
+build prerequisites. From this repository, create a
 **new** pinned workspace at the sibling path, or set `CIRCT_WEB` to the
 absolute path of `packages/circt-web` in an existing workspace checkout
 with the pinned revision available locally.
@@ -68,14 +69,18 @@ repository also supports a standalone build without Game Boy media.
   RHDL_REQUIRE_CHROMIUM=1 RHDL_TEST_DIST_ONLY=1 bun test \
     test/integration/simulator_workspace.test.ts test/integration/schematic_probe.test.ts \
     test/integration/terminal_mirb.test.ts test/integration/editor_tab.test.ts \
-    test/integration/editor_half_adder.test.ts test/integration/editor_verification_panel.test.ts
+    test/integration/editor_program.test.ts
 )
 ```
 
 On a minimal Linux machine, use Playwright's `--with-deps` option to install
-the browser's system libraries. Now run these commands in `circt-io`.
+the browser's system libraries. The SystemVerilog import example needs
+the workspace's pinned Slang reader. From `circt-io`, run the following.
 
 ```sh
+python3.12 -m venv .vendor/slang
+.vendor/slang/bin/python -m pip install --only-binary=:all: pyslang==10.0.0
+export CIRCT_SLANG_PYTHON="$PWD/.vendor/slang/bin/python"
 (cd quartz && npm ci)
 node --test site/test-docs-source.mjs
 node site/build.mjs

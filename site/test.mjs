@@ -504,7 +504,7 @@ async function secureLinks() {
       ['/#cpu', 'index.html'],
       ['/blog/cpu8-alu/#machine', 'blog/cpu8-alu/index.html'],
       ['/docs/tools/embedding', 'docs/tools/embedding.html'],
-      ['/simulator/?example=half-adder', 'simulator/index.html']
+      ['/simulator/?runner=apple2&view=editor', 'simulator/index.html']
     ]) {
       const html = await readFile('_site/' + file, 'utf8');
       await page.route('**/*', route => {
@@ -541,19 +541,25 @@ async function simulator() {
   await fits(page);
   await page.close();
 
-  // Serve the exact exercise under the Pages prefix, without injected
-  // isolation headers. The service worker must enable the Ruby runtime.
-  const editor = await open('/simulator/?example=half-adder', 1280, 880);
-  const source = editor.locator('#exerciseSource');
-  const results = editor.locator('#editorVerification');
-  await results.locator('[data-summary]').getByText('3 of 4 passed', { exact: true }).waitFor({ timeout: 60000 });
+  // Check the Pages prefix and service worker without injecting isolation
+  // headers. The terminal runs Ruby while Editor keeps its assembly buffer.
+  const editor = await open('/simulator/?runner=apple2&view=editor', 1280, 880);
+  const source = editor.getByRole('textbox', { name: 'Assembly source' });
+  await source.waitFor();
+  const draft = (await source.inputValue()).replace('HELLO, CIRCT!', 'HELLO, RUBY!');
+  assert.ok(draft.includes('HELLO, RUBY!'));
+  await source.fill(draft);
+  await editor.locator('#programBuild').click();
+  await editor.locator('#programLoad:enabled').waitFor();
   assert.equal(await editor.evaluate(() => crossOriginIsolated), true);
-  const design = await readFile('labs/agent/half_adder.rb', 'utf8');
-  assert.equal(await source.inputValue(), design);
-  await source.fill(design.replace('a | b', 'a ^ b'));
-  await editor.locator('#exerciseRun').click();
-  await results.locator('[data-summary]').getByText('4 of 4 passed', { exact: true }).waitFor({ timeout: 30000 });
-  await screenshot(editor, 'ruby-editor');
+  await editor.getByRole('button', { name: 'Show terminal' }).click();
+  await editor.locator('#terminalOutput').click();
+  await editor.keyboard.type('mirb 6 * 7');
+  await editor.keyboard.press('Enter');
+  await editor.waitForFunction(() => document.getElementById('terminalOutput').dataset.terminalText?.includes('=> 42'),
+    undefined, { timeout: 60000 });
+  assert.equal(await source.inputValue(), draft);
+  await screenshot(editor, 'editor-and-terminal');
   await editor.close();
 
   // Match the final chapter's instructions to the runner the link opens.
