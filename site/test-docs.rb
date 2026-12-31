@@ -70,7 +70,7 @@ catalog = {}
 if File.file?(catalog_path)
   guide = File.read("#{docs}/tools/embedding.md")
   summary = guide.split("## Circuit catalog\n").fetch(1).split("\n## ").first
-  examples = guide.split("## Reproduce a chapter checkpoint\n").fetch(1).split("\n## ").first
+  examples = guide.split("## Start at a checkpoint\n").fetch(1).split("\n## ").first
   JSON.parse(File.read(catalog_path)).each do |entry|
     demo = entry.fetch('demo')
     presets = entry.fetch('presets').keys
