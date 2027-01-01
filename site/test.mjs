@@ -462,22 +462,33 @@ async function secureLinks() {
   } finally { await page.close(); }
 }
 
+async function checkSimulatorDefaults(page) {
+  assert.equal(await page.inputValue('#backendSelect'), 'verilator');
+  assert.equal(await page.inputValue('#runSpeed'), 'max');
+}
+
 async function simulator() {
   const page = await open('/simulator/');
   await page.locator('#executionState').getByText('Paused', { exact: true }).waitFor();
   await page.locator('#cycleCount').getByText('0', { exact: true }).waitFor();
   assert.equal(await page.locator('#runnerSelect').inputValue(), 'apple2');
+  await checkSimulatorDefaults(page);
   await page.getByRole('tab', { name: 'Schematic' }).click();
   const search = page.getByLabel('Find a signal or module', { exact: true });
   await search.fill('pc_debug', { timeout: 60000 });
   await search.press('Enter');
   const pin = page.locator('.schematic-probe [data-value]');
-  await pin.getByText('0x0000', { exact: true }).waitFor();
+  // The default Verilator adapter has already clocked reset and fetched
+  // the preset's entry point. The branch at $B82D goes back to $B825.
+  await pin.getByText('0xB82F', { exact: true }).waitFor();
   await page.locator('.schematic-actions [data-trace]').click();
   await page.locator('.schematic-actions [aria-pressed=true]').waitFor();
   await page.locator('#stepBtn').click();
   await page.locator('#cycleCount').getByText('1', { exact: true }).waitFor();
-  await pin.getByText('0xFFFD', { exact: true }).waitFor();
+  await pin.getByText('0xB825', { exact: true }).waitFor();
+  await page.locator('#resetBtn').click();
+  await page.locator('#cycleCount').getByText('0', { exact: true }).waitFor();
+  await pin.getByText('0xB82F', { exact: true }).waitFor();
   await screenshot(page, 'simulator');
   await page.getByRole('tab', { name: 'Waveforms' }).click();
   await page.locator('#vcdTab.active').waitFor();
@@ -511,9 +522,8 @@ async function simulator() {
   await volume.close();
   await board.getByRole('button', { name: 'Show settings' }).click();
   await board.locator('#simStatus').filter({ hasText: 'Cycle 0' }).waitFor({ timeout: 45000 });
-  for (const [selector, value] of [['#runnerSelect','riscv'], ['#backendSelect','compiler']]) {
-    assert.equal(await board.inputValue(selector), value);
-  }
+  assert.equal(await board.inputValue('#runnerSelect'), 'riscv');
+  await checkSimulatorDefaults(board);
   await board.getByRole('button', { name: 'Hide settings' }).click();
   await board.getByRole('tab', { name: 'System', exact: true }).click();
   await board.getByRole('heading', { name: 'xv6 console', exact: true }).waitFor();
@@ -531,10 +541,16 @@ async function simulator() {
   const frame = triangle.locator('#sparcDisplay .sp-board[data-status=passed]');
   await frame.waitFor({ timeout: 120000 });
   assert.equal(await triangle.inputValue('#runnerSelect'), 'sparc64');
+  await checkSimulatorDefaults(triangle);
   assert.equal((await triangle.innerText('#cycleCount')).replace(/,/g, ''), '94039');
   assert.deepEqual(await frame.locator('.sp-core strong').allTextContents(), ['64/64', '64/64']);
   assert.equal(await triangle.innerText('.map-node[data-block=bus] span'), '22859 ACK');
+  await triangle.locator('#systemMap .block-history path[d*="M"]').first().waitFor({ state: 'attached' });
   await screenshot(triangle, 'sparc-triangle');
+  // The gallery run has stopped. Switching tabs must preserve its samples.
+  await triangle.getByRole('tab', { name: 'Hierarchy', exact: true }).click();
+  await triangle.locator('#componentTree .plot path[d*="M"]').first().waitFor({ state: 'attached' });
+  assert.match(await triangle.innerText('#traceStatus'), /^Trace disabled/);
   await triangle.close();
 
   // The full BIOS takes about 12.7 million system clocks to reach the DOS
@@ -544,7 +560,7 @@ async function simulator() {
     const fullBoard = runner === 'ao486';
     await pc.locator('#ioTab.active[data-runner="' + runner + '"] .map-node').first().waitFor({ timeout: 45000 });
     assert.equal(await pc.inputValue('#runnerSelect'), runner);
-    assert.equal(await pc.inputValue('#runSpeed'), 'max');
+    await checkSimulatorDefaults(pc);
     assert.equal(await pc.locator('dialog[open] input[type=file]').count(), 0);
     if (fullBoard) {
       await pc.waitForFunction(() => Number(document.getElementById('ddrTransfers')?.textContent) > 0,
@@ -558,6 +574,15 @@ async function simulator() {
       for (const id of ['ao486', 'cache', 'ddr', 'iobus', 'floppy', 'dma', 'pic', 'vga']) {
         assert.ok(Number(await pc.locator('.device[data-block="' + id + '"]').getAttribute('data-count')) > 0, id);
       }
+      await pc.locator('#pauseBtn').click();
+      await pc.locator('#executionState[data-state=Paused]').waitFor();
+      await pc.setViewportSize({ width: 390, height: 844 });
+      await pc.getByRole('tab', { name: 'Hierarchy', exact: true }).click();
+      await pc.locator('#componentTree .device .plot path[d*="M"]').first().waitFor({ state: 'attached' });
+      const charts = pc.locator('#componentTree .device .plot:visible');
+      assert.equal(await charts.count(), 18);
+      await fits(pc);
+      await screenshot(pc, 'simulator-dos-hierarchy-phone');
     }
     await pc.close();
   }
@@ -568,7 +593,7 @@ async function simulator() {
   const panel = handheld.locator('rhdl-gameboy');
   await panel.getByRole('button', { name: 'Pause', exact: true }).waitFor();
   assert.equal(await panel.locator('h2').innerText(), 'Prince of Persia');
-  assert.equal(await handheld.inputValue('#backendSelect'), 'verilator');
+  await checkSimulatorDefaults(handheld);
   assert.equal(await panel.locator('select').inputValue(), 'menu');
   await panel.locator('select').selectOption('level1');
   await handheld.locator('#resetBtn').click();
