@@ -36,7 +36,7 @@ async function open(path, width = 1360, height = 950) {
   assert.equal(result?.status(), 200, path);
   // A new Pages visitor loads a second document once the service worker
   // can supply isolation headers. Read fonts from the initialized board.
-  if (simulator) await page.locator('#runnerSelect:enabled').waitFor({ state: 'attached', timeout: 45000 });
+  if (simulator) await page.locator('#projectSearch:enabled').waitFor({ state: 'attached', timeout: 45000 });
   await page.evaluate(() => document.fonts.ready);
   return page;
 }
@@ -447,7 +447,8 @@ async function secureLinks() {
       ['/#cpu', 'index.html'],
       ['/books/cpu8/the-first-processor/#exercises', 'books/cpu8/the-first-processor/index.html'],
       ['/docs/tools/embedding', 'docs/tools/embedding.html'],
-      ['/simulator/?runner=apple2&view=editor', 'simulator/index.html']
+      ['/simulator/?runner=apple2&view=editor', 'simulator/index.html'],
+      ['/simulator/#archive/pdp1', 'simulator/index.html']
     ]) {
       const html = await readFile('_site/' + file, 'utf8');
       await page.route('**/*', route => {
@@ -467,11 +468,41 @@ async function checkSimulatorDefaults(page) {
   assert.equal(await page.inputValue('#runSpeed'), 'max');
 }
 
+async function hardwareArchive() {
+  // A fragment identifies a machine, so checking for simulator/index.html
+  // alone cannot detect stale archive links in the published guide.
+  const guide = await open('/docs/reference/historical-systems');
+  const hashes = links => links.map(link => link.hash).sort();
+  const documented = await guide.locator('article a[href^="/simulator/#archive/"]').evaluateAll(hashes);
+  await guide.close();
+  assert.equal(documented.length, 12);
+
+  const page = await open('/simulator/#archive/pdp1');
+  await page.locator('#archiveDisplay [data-machine=pdp1]').waitFor();
+  assert.deepEqual(await page.locator('#archiveSystems a').evaluateAll(hashes), documented);
+  const clocks = page.locator('#archiveClocks');
+  await clocks.filter({ hasText: /[1-9]/ }).waitFor();
+  const controls = page.locator('#archiveInspect');
+  await controls.getByRole('button', { name: 'Pause', exact: true }).click();
+  await controls.getByRole('button', { name: 'Run', exact: true }).waitFor();
+  const paused = Number((await clocks.innerText()).replaceAll(',', ''));
+  assert.ok(paused > 0);
+  await fits(page);
+  await screenshot(page, 'archive-pdp1');
+  await page.locator('#archiveOpen').click();
+  await page.locator('#ioTab.active[data-runner=pdp1]').waitFor();
+  await page.locator('#executionState[data-state=Paused]').waitFor();
+  assert.equal(Number((await page.innerText('#cycleCount')).replaceAll(',', '')), paused);
+  await page.locator('#stepBtn').click();
+  await page.waitForFunction(n => Number(document.getElementById('cycleCount').textContent.replaceAll(',', '')) === n, paused + 1);
+  await page.close();
+}
+
 async function simulator() {
   const page = await open('/simulator/');
   await page.locator('#executionState').getByText('Paused', { exact: true }).waitFor();
   await page.locator('#cycleCount').getByText('0', { exact: true }).waitFor();
-  assert.equal(await page.locator('#runnerSelect').inputValue(), 'apple2');
+  assert.equal(await page.getAttribute('#currentProjectName', 'data-runner'), 'apple2');
   await checkSimulatorDefaults(page);
   await page.getByRole('tab', { name: 'Schematic' }).click();
   const search = page.getByLabel('Find a signal or module', { exact: true });
@@ -522,7 +553,7 @@ async function simulator() {
   await volume.close();
   await board.getByRole('button', { name: 'Show settings' }).click();
   await board.locator('#simStatus').filter({ hasText: 'Cycle 0' }).waitFor({ timeout: 45000 });
-  assert.equal(await board.inputValue('#runnerSelect'), 'riscv');
+  assert.equal(await board.getAttribute('#currentProjectName', 'data-runner'), 'riscv');
   await checkSimulatorDefaults(board);
   await board.getByRole('button', { name: 'Hide settings' }).click();
   await board.getByRole('tab', { name: 'System', exact: true }).click();
@@ -540,7 +571,7 @@ async function simulator() {
   const triangle = await open(trianglePath);
   const frame = triangle.locator('#sparcDisplay .sp-board[data-status=passed]');
   await frame.waitFor({ timeout: 120000 });
-  assert.equal(await triangle.inputValue('#runnerSelect'), 'sparc64');
+  assert.equal(await triangle.getAttribute('#currentProjectName', 'data-runner'), 'sparc64');
   await checkSimulatorDefaults(triangle);
   assert.equal((await triangle.innerText('#cycleCount')).replace(/,/g, ''), '94039');
   assert.deepEqual(await frame.locator('.sp-core strong').allTextContents(), ['64/64', '64/64']);
@@ -559,7 +590,7 @@ async function simulator() {
     const pc = await open('/simulator/?runner=' + runner + '&demo=' + demo);
     const fullBoard = runner === 'ao486';
     await pc.locator('#ioTab.active[data-runner="' + runner + '"] .map-node').first().waitFor({ timeout: 45000 });
-    assert.equal(await pc.inputValue('#runnerSelect'), runner);
+    assert.equal(await pc.getAttribute('#currentProjectName', 'data-runner'), runner);
     await checkSimulatorDefaults(pc);
     assert.equal(await pc.locator('dialog[open] input[type=file]').count(), 0);
     if (fullBoard) {
@@ -621,6 +652,8 @@ try {
   console.log('Documentation labs and embed configurations passed.');
   await testSearch(browser, base, books);
   console.log('Documentation search, previews and navigation passed.');
+  await hardwareArchive();
+  console.log('All twelve archive links match the guide, and the simulator continued at the paused PDP-1 clock.');
   await simulator();
   console.log('Simulator traced Apple II reset, executed Ruby, started xv6, completed the dual-core SPARC triangle, booted both MS-DOS demos and restored Game Boy Level 1.');
   assert.deepEqual(errors, []);

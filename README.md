@@ -5,6 +5,12 @@ or [open the simulator](https://circt.io/simulator/). Six books teach digital
 logic design from a single gate to a computer that runs Linux. They are
 written in [circt-books](https://github.com/circtio/circt-books), and this
 site shows a pinned revision of them.
+
+Open the [hardware archive](https://circt.io/simulator/#archive) from
+**Projects** in the simulator. Try the [PDP-1](https://circt.io/simulator/#archive/pdp1),
+choose **Pause**, then **Open in simulator** to inspect the machine at the
+same clock.
+
 For work with a coding agent, share the
 [agent instructions](https://circt.io/docs/tools/coding-agents) and the design to inspect.
 
@@ -69,6 +75,7 @@ repository also supports a standalone build without Game Boy media.
   bun run test:widgets
   RHDL_REQUIRE_CHROMIUM=1 RHDL_TEST_DIST_ONLY=1 bun test \
     test/integration/simulator_workspace.test.ts test/integration/schematic_probe.test.ts \
+    test/integration/project_sidebar.test.ts test/integration/hardware_archive.test.ts \
     test/integration/terminal_mirb.test.ts test/integration/editor_tab.test.ts \
     test/integration/editor_program.test.ts
 )

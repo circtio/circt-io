@@ -91,6 +91,19 @@ async function checkSimulator(page) {
     if (mobile) await page.keyboard.press('Escape');
     else await page.getByRole('button', { name: 'Hide settings' }).click();
     await page.locator('#controlsPanel').waitFor({ state: 'hidden' });
+    await page.locator('#currentProjectBtn').click();
+    const projects = page.getByRole('combobox', { name: 'Search projects' });
+    await projects.fill('pdp');
+    await page.locator('#project-option-pdp1').waitFor();
+    await scan(page, path + '#projectsPanel', theme);
+    await projects.clear();
+    await page.getByRole('button', { name: 'Hardware archive' }).click();
+    await page.locator('#archiveDisplay [data-machine=atari2600]').waitFor();
+    await page.locator('#archiveInspect').getByRole('button', { name: 'Pause', exact: true }).click();
+    await page.locator('#archiveInspect').getByRole('button', { name: 'Run', exact: true }).waitFor();
+    await scan(page, path + '#archive/atari2600', theme);
+    await page.keyboard.press('Escape');
+    await page.locator('#appShell').waitFor();
     const tabs = page.getByRole('tab');
     assert.equal(await tabs.count(), 6);
     for (const tab of await tabs.all()) {
