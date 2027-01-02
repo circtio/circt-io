@@ -37,8 +37,8 @@ runtime.
 
 ## Reproduce the Pages build
 
-Use Node 22 or newer, npm, Ruby 3.3 with Bundler, Python 3.12, Git with
-symlink support and Bun 1.4.5. The
+Use Node 22 or newer, npm, Ruby 3.3 with Bundler, Python 3.12, Rust with
+Cargo, Git with symlink support and Bun 1.4.5. The
 [workspace](https://github.com/circtio/circt-workspace) documents native
 build prerequisites. From this repository, create a
 **new** pinned workspace at the sibling path, or set `CIRCT_WEB` to the
@@ -66,6 +66,7 @@ repository also supports a standalone build without Game Boy media.
   bundle exec rake deps:circt
   export PATH="$HOME/.local/bin:$PATH"
   export LD_LIBRARY_PATH="$HOME/.local/lib:${LD_LIBRARY_PATH:-}"
+  bundle exec circt-native build rust interpreter
   bundle exec rake web:mruby web:check
   bundle exec ruby web/tools/compile_widgets.rb --check
   cd packages/circt-web
@@ -114,9 +115,10 @@ repeat this against RubyGems, install `circt` at `0.1.0.pre.1` and run
 Verilog too. The labs of the books are run in their own repository.
 
 `ruby site/test-docs.rb` checks component pins and runs lightweight examples
-without building a native backend. Add `--compiled` if a compiler is
-installed, or `--native` to run every example once the interpreter extensions
-are built. These checks use the same `CIRCT_WEB` setting as the build.
+without building a native backend. The `--compiled` checks use the compiler
+and the native Rust interpreter to run the state machine example. Use
+`--native` to run every example once both interpreter extensions are built.
+These checks use the same `CIRCT_WEB` setting as the build.
 
 ## Update the books
 

@@ -75,6 +75,9 @@ jobs:
           bundle exec rake deps:circt
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           echo "LD_LIBRARY_PATH=$HOME/.local/lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+      - name: Build the native Rust interpreter for compiled documentation examples
+        working-directory: .vendor/circt-workspace
+        run: bundle exec circt-native build rust interpreter
       - name: Check out the Emscripten SDK installer
         uses: actions/checkout@v4
         with:
